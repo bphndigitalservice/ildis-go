@@ -13,7 +13,8 @@
 ## Global Constraints
 
 - **English naming:** All new PostgreSQL table names and column names MUST be in English (`snake_case`). Indonesian names are kept only where required for external compatibility (JDIHN `document.json` field keys and `/common/dokumen/{filename}` route).
-- **Dropped scope:** No physical library tables/features (`stock_opname_*`, `eksemplar`, `pola_eksemplar`, `circulation`), no public member accounts (`member`, `member_type`, `user_member`), no `-old.php` leftovers, no `pcounter_users`, no `auth_rule`.
+- **Dropped scope:** No physical library tables/features (`stock_opname*`, `eksemplar`, `pola_eksemplar`, `circulation`, `denda`, `peminjaman`, `detail_peminjaman`, `reservasi`, `detail_reservasi`, `item`, `lokasi`), no public member accounts (`member`, `member_type`, `user_member`, `user_member_profile`, `frontend/controllers/ProfileController.php`), no `-old.php` leftovers, no `pcounter_users`, no `auth_rule`, no dead zero-reference tables (`dasar_hukum`, `putusan_terkait`, `visi_misi`, `makna_logo`, `struktur_organisasi`, `update_log`, `audit_trail`, `log_user`, `sysparam`, `_new_konfigurasi_frontend`, `gmd_`, `rekaman_aktif`, `report`, `role`, `previleges`, `role_previleges`, `schema_migration`, `dokumen_data_subyek` view).
+- **Schema hygiene:** Normalized FKs on `documents` (`language_id`, `legal_field_id`, `publisher_id`, `document_type_id`, `government_affair_id`, `initiator_id`, `legal_status_id`, `classification_id`, `material_designation_id`, `region_id`); drop physical-library columns; unify `document_terkait` + `peraturan_terkait` into `document_relations`; real booleans (`is_published`, `is_featured`, `is_hidden`); `TIMESTAMPTZ` everywhere; `BIGINT REFERENCES users(id) ON DELETE SET NULL` audit FKs; `ON DELETE CASCADE` on owned document children; `UNIQUE NULLS NOT DISTINCT` on `visitor_stats`.
 - **Admin/staff-only auth:** Single `users` table with unique `username` (primary login identifier matching legacy `LoginForm.php`), bcrypt `password_hash` preserved, static RBAC (`roles`, `permissions`, `role_permissions`, `user_roles`).
 - **Dual storage backend:** Must work identically on `FILESYSTEM_DISK=local` and `FILESYSTEM_DISK=s3` (including custom `AWS_ENDPOINT` for MinIO/R2). DB stores relative keys only (`dokumen/<file>`, `uploads/backend/<path>`, `uploads/frontend/<path>`, `images/<path>`).
 - **Unpublished attachment privacy:** Files belonging to unpublished documents (`is_published = false`) or internal verification notes MUST be blocked from anonymous public access (`403`/`404`). Never emit public S3 redirects for unpublished files; assume a private S3 bucket by default.
@@ -132,9 +133,8 @@
 - Test: `services/slug/slug_test.go`
 - Test: `tests/feature/document_search_test.go`
 
-**Interfaces:**
-- Produces:
-  - Tables: `documents` (with regular `search_vector tsvector` + GIN index, `pg_trgm` GIN index on `regulation_number` and `title`), `document_attachments`, `document_abstracts`, `document_subjects`, `document_authors`, `document_statuses`, `related_documents`, `related_regulations`, `judicial_reviews`, `verification_notes`, `activity_logs`.
+- **Interfaces / Produces:**
+  - Tables: `documents` (normalized FKs, `is_published`/`is_featured`/`is_hidden` booleans, `CHECK (document_type_code IN (1,2,3,4))`, partial browse index on `(document_type_code, publication_year DESC) WHERE is_published = true`, unique partial index on `(slug) WHERE slug IS NOT NULL`, regular `search_vector tsvector` + GIN index, `pg_trgm` GIN index on `regulation_number` and `title`), `document_attachments`, `document_abstracts`, `document_subjects`, `document_authors` (`author_id`, `author_category_id`, `author_type_id`, `TIMESTAMPTZ`), `document_statuses` (`target_document_id BIGINT REFERENCES documents(id) ON DELETE SET NULL` + `target_reference_text TEXT`), `document_relations` (unified `document_terkait` + `peraturan_terkait` with `relation_type` `CHECK`), `judicial_reviews` (indexed `document_id`), `verification_notes`, `activity_logs`. All owned child tables enforce `ON DELETE CASCADE`.
   - Constants: `models.DocumentTypeRegulation = 1`, `DocumentTypeMonograph = 2`, `DocumentTypeArticle = 3`, `DocumentTypeCourtDecision = 4`.
   - `slug.Build(title, abbr, number, year string, maxLen int) string` and `slug.EnsureUnique(ctx, db, table, base string, excludeID int64) (string, error)`.
   - `search.RebuildDocumentVector(ctx, db, documentID int64) error`, `search.RebuildAllVectors(ctx, db) error`, and `search.QueryDocuments(ctx, db, filter search.Filter) (search.Result, error)`.
@@ -166,7 +166,7 @@
 **Interfaces:**
 - Produces: English-named schema tables and Go models for legislation formation, public/CMS content, and visitor analytics.
 
-- [ ] **Step 1: Write failing test verifying creation, FK integrity, and unique indexes on `visitor_stats(stat_type, stat_date, document_id)` and `news.slug`**
+- [ ] **Step 1: Write failing test verifying creation, FK integrity, `CHECK` constraints, `UNIQUE NULLS NOT DISTINCT` on `visitor_stats(stat_type, stat_date, document_id)` (inserting two site-wide rows with `NULL document_id` conflicts), and unique `news.slug`**
 - [ ] **Step 2: Run test to verify it fails**
   Run: `go test ./tests/feature -run TestCmsAnalyticsSchema`
   Expected: FAIL.
