@@ -10,4 +10,5 @@ var All = []db.Migration{
 	{Name: "2026_12_20_000001_create_rbac_tables", Run: createRBACTables},
 	{Name: "2026_12_20_000002_create_reference_tables", Run: createReferenceTables},
 	{Name: "2026_12_20_000003_create_documents_tables", Run: createDocumentsTables},
+	{Name: "2026_12_20_000004_create_cms_and_analytics_tables", Run: createCMSAndAnalyticsTables},
 }
