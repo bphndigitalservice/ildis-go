@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import { documentTypeLabel } from '@/lib/document-types';
 
 interface Props {
     document: {
@@ -34,15 +35,8 @@ interface Props {
     }>;
 }
 
-const typeLabels: Record<number, string> = {
-    1: 'Peraturan',
-    2: 'Monografi',
-    3: 'Artikel',
-    4: 'Putusan',
-};
-
 export default function DocumentShow({ document, regulation, attachments = [], subjects = [], statuses = [] }: Props) {
-    const typeLabel = typeLabels[document.document_type_code];
+    const typeLabel = documentTypeLabel(document.document_type_code);
     const statusLabels = uniqueLabels([
         regulation?.last_status,
         regulation?.status_note,

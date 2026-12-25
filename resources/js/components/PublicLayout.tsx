@@ -15,44 +15,57 @@ import {
 } from '@/components/ui/navigation-menu';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-
-interface SiteProps {
-    instansi: string;
-    alamat: string;
-    telepon: string;
-    email: string;
-    logo: string;
-}
-
-interface VisitorProps {
-    today: number;
-    week: number;
-    month: number;
-    year: number;
-}
-
-interface SharedProps {
-    name?: string;
-    site?: SiteProps;
-    visitor?: VisitorProps;
-    [key: string]: unknown;
-}
+import { DOCUMENT_TYPES } from '@/lib/document-types';
+import { plainText } from '@/lib/plain-text';
+import type { SharedProps, SiteProps, VisitorProps } from '@/types/inertia';
 
 interface Props {
     children: ReactNode;
 }
 
-const documentLinks = [
-    { href: '/peraturan', label: 'Peraturan' },
-    { href: '/monografi', label: 'Monografi' },
-    { href: '/artikel', label: 'Artikel' },
-    { href: '/putusan', label: 'Putusan' },
-] as const;
+interface NavLinkItem {
+    readonly kind: 'link';
+    readonly label: string;
+    readonly href: string;
+    readonly external?: boolean;
+}
 
-const relatedLinks = [
-    { href: 'https://jdihn.go.id/', label: 'JDIHN' },
-    { href: 'https://bphn.go.id/', label: 'BPHN' },
-] as const;
+interface NavGroupItem {
+    readonly kind: 'group';
+    readonly label: string;
+    readonly widthClass: string;
+    readonly items: readonly Omit<NavLinkItem, 'kind'>[];
+}
+
+type NavEntry = NavLinkItem | NavGroupItem;
+
+const navEntries: readonly NavEntry[] = [
+    { kind: 'link', label: 'Beranda', href: '/' },
+    {
+        kind: 'group',
+        label: 'Tentang Kami',
+        widthClass: 'w-44',
+        items: [{ label: 'Profil', href: '/profil' }],
+    },
+    {
+        kind: 'group',
+        label: 'Jenis Dokumen',
+        widthClass: 'w-48',
+        items: DOCUMENT_TYPES.map((type) => ({ label: type.label, href: type.path })),
+    },
+    { kind: 'link', label: 'Pembentukan PUU', href: '/pembentukan-puu' },
+    { kind: 'link', label: 'Berita', href: '/berita' },
+    {
+        kind: 'group',
+        label: 'Link Terkait',
+        widthClass: 'w-44',
+        items: [
+            { label: 'JDIHN', href: 'https://jdihn.go.id/', external: true },
+            { label: 'BPHN', href: 'https://bphn.go.id/', external: true },
+        ],
+    },
+    { kind: 'link', label: 'Statistik', href: '/statistik' },
+];
 
 const footerLinks = [
     { href: '/dokumen', label: 'Dokumen' },
@@ -88,19 +101,21 @@ export default function PublicLayout({ children }: Props) {
     const email = plainText(site.email);
     const logoUrl = site.logo.trim();
     const [menuOpen, setMenuOpen] = useState(false);
-    const [logoFailed, setLogoFailed] = useState(false);
+    const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
+
+    const closeMenu = () => setMenuOpen(false);
 
     return (
         <div className="flex min-h-screen flex-col bg-background text-foreground">
             <header className="fixed inset-x-0 top-0 z-40 border-b border-border bg-background">
                 <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
                     <Link href="/" className="flex min-w-0 items-center gap-2">
-                        {logoUrl && !logoFailed ? (
+                        {logoUrl && failedLogoUrl !== logoUrl ? (
                             <img
                                 src={logoUrl}
                                 alt=""
                                 className="h-8 w-auto shrink-0"
-                                onError={() => setLogoFailed(true)}
+                                onError={() => setFailedLogoUrl(logoUrl)}
                             />
                         ) : null}
                         <span className="truncate text-base font-semibold tracking-tight">{siteName}</span>
@@ -108,83 +123,45 @@ export default function PublicLayout({ children }: Props) {
 
                     <NavigationMenu className="hidden max-w-none flex-1 justify-end lg:flex">
                         <NavigationMenuList className="flex-wrap justify-end">
-                            <NavigationMenuItem>
-                                <NavigationMenuLink render={<Link href="/" />} className={navigationMenuTriggerStyle()}>
-                                    Beranda
-                                </NavigationMenuLink>
-                            </NavigationMenuItem>
-
-                            <NavigationMenuItem>
-                                <NavigationMenuTrigger>Tentang Kami</NavigationMenuTrigger>
-                                <NavigationMenuContent>
-                                    <ul className="grid w-44 gap-1">
-                                        <li>
-                                            <NavigationMenuLink render={<Link href="/profil" />}>
-                                                Profil
-                                            </NavigationMenuLink>
-                                        </li>
-                                    </ul>
-                                </NavigationMenuContent>
-                            </NavigationMenuItem>
-
-                            <NavigationMenuItem>
-                                <NavigationMenuTrigger>Jenis Dokumen</NavigationMenuTrigger>
-                                <NavigationMenuContent>
-                                    <ul className="grid w-48 gap-1">
-                                        {documentLinks.map((item) => (
-                                            <li key={item.href}>
-                                                <NavigationMenuLink render={<Link href={item.href} />}>
-                                                    {item.label}
-                                                </NavigationMenuLink>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </NavigationMenuContent>
-                            </NavigationMenuItem>
-
-                            <NavigationMenuItem>
-                                <NavigationMenuLink
-                                    render={<Link href="/pembentukan-puu" />}
-                                    className={navigationMenuTriggerStyle()}
-                                >
-                                    Pembentukan PUU
-                                </NavigationMenuLink>
-                            </NavigationMenuItem>
-
-                            <NavigationMenuItem>
-                                <NavigationMenuLink
-                                    render={<Link href="/berita" />}
-                                    className={navigationMenuTriggerStyle()}
-                                >
-                                    Berita
-                                </NavigationMenuLink>
-                            </NavigationMenuItem>
-
-                            <NavigationMenuItem>
-                                <NavigationMenuTrigger>Link Terkait</NavigationMenuTrigger>
-                                <NavigationMenuContent>
-                                    <ul className="grid w-44 gap-1">
-                                        {relatedLinks.map((item) => (
-                                            <li key={item.href}>
-                                                <NavigationMenuLink
-                                                    render={<a href={item.href} target="_blank" rel="noreferrer" />}
-                                                >
-                                                    {item.label}
-                                                </NavigationMenuLink>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </NavigationMenuContent>
-                            </NavigationMenuItem>
-
-                            <NavigationMenuItem>
-                                <NavigationMenuLink
-                                    render={<Link href="/statistik" />}
-                                    className={navigationMenuTriggerStyle()}
-                                >
-                                    Statistik
-                                </NavigationMenuLink>
-                            </NavigationMenuItem>
+                            {navEntries.map((entry) =>
+                                entry.kind === 'link' ? (
+                                    <NavigationMenuItem key={entry.href}>
+                                        <NavigationMenuLink
+                                            render={<Link href={entry.href} />}
+                                            className={navigationMenuTriggerStyle()}
+                                        >
+                                            {entry.label}
+                                        </NavigationMenuLink>
+                                    </NavigationMenuItem>
+                                ) : (
+                                    <NavigationMenuItem key={entry.label}>
+                                        <NavigationMenuTrigger>{entry.label}</NavigationMenuTrigger>
+                                        <NavigationMenuContent>
+                                            <ul className={`grid ${entry.widthClass} gap-1`}>
+                                                {entry.items.map((item) => (
+                                                    <li key={item.href}>
+                                                        <NavigationMenuLink
+                                                            render={
+                                                                item.external ? (
+                                                                    <a
+                                                                        href={item.href}
+                                                                        target="_blank"
+                                                                        rel="noreferrer"
+                                                                    />
+                                                                ) : (
+                                                                    <Link href={item.href} />
+                                                                )
+                                                            }
+                                                        >
+                                                            {item.label}
+                                                        </NavigationMenuLink>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </NavigationMenuContent>
+                                    </NavigationMenuItem>
+                                ),
+                            )}
                         </NavigationMenuList>
                     </NavigationMenu>
 
@@ -199,53 +176,17 @@ export default function PublicLayout({ children }: Props) {
                                 <SheetTitle>Menu</SheetTitle>
                             </SheetHeader>
                             <nav className="flex flex-col gap-1 px-4 pb-4">
-                                <MobileLink href="/" onNavigate={() => setMenuOpen(false)}>
-                                    Beranda
-                                </MobileLink>
-
-                                <MobileGroup label="Tentang Kami">
-                                    <MobileLink href="/profil" onNavigate={() => setMenuOpen(false)}>
-                                        Profil
-                                    </MobileLink>
-                                </MobileGroup>
-
-                                <MobileGroup label="Jenis Dokumen">
-                                    {documentLinks.map((item) => (
-                                        <MobileLink
-                                            key={item.href}
-                                            href={item.href}
-                                            onNavigate={() => setMenuOpen(false)}
-                                        >
-                                            {item.label}
-                                        </MobileLink>
-                                    ))}
-                                </MobileGroup>
-
-                                <MobileLink href="/pembentukan-puu" onNavigate={() => setMenuOpen(false)}>
-                                    Pembentukan PUU
-                                </MobileLink>
-                                <MobileLink href="/berita" onNavigate={() => setMenuOpen(false)}>
-                                    Berita
-                                </MobileLink>
-
-                                <MobileGroup label="Link Terkait">
-                                    {relatedLinks.map((item) => (
-                                        <a
-                                            key={item.href}
-                                            href={item.href}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="rounded-lg px-3 py-2 text-sm hover:bg-muted"
-                                            onClick={() => setMenuOpen(false)}
-                                        >
-                                            {item.label}
-                                        </a>
-                                    ))}
-                                </MobileGroup>
-
-                                <MobileLink href="/statistik" onNavigate={() => setMenuOpen(false)}>
-                                    Statistik
-                                </MobileLink>
+                                {navEntries.map((entry) =>
+                                    entry.kind === 'link' ? (
+                                        <MobileNavLink key={entry.href} item={entry} onNavigate={closeMenu} />
+                                    ) : (
+                                        <MobileGroup key={entry.label} label={entry.label}>
+                                            {entry.items.map((item) => (
+                                                <MobileNavLink key={item.href} item={item} onNavigate={closeMenu} />
+                                            ))}
+                                        </MobileGroup>
+                                    ),
+                                )}
                             </nav>
                         </SheetContent>
                     </Sheet>
@@ -258,7 +199,9 @@ export default function PublicLayout({ children }: Props) {
                 <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 md:grid-cols-3">
                     <section className="flex flex-col gap-2">
                         <h2 className="text-sm font-semibold">{siteName}</h2>
-                        {address ? <p className="text-sm text-muted-foreground">{address}</p> : null}
+                        {address ? (
+                            <p className="text-sm whitespace-pre-line text-muted-foreground">{address}</p>
+                        ) : null}
                         {phone ? <p className="text-sm text-muted-foreground">{phone}</p> : null}
                         {email ? <p className="text-sm text-muted-foreground">{email}</p> : null}
                     </section>
@@ -295,10 +238,24 @@ export default function PublicLayout({ children }: Props) {
     );
 }
 
-function MobileLink({ href, onNavigate, children }: { href: string; onNavigate: () => void; children: ReactNode }) {
+function MobileNavLink({ item, onNavigate }: { item: Omit<NavLinkItem, 'kind'>; onNavigate: () => void }) {
+    if (item.external) {
+        return (
+            <a
+                href={item.href}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-lg px-3 py-2 text-sm hover:bg-muted"
+                onClick={onNavigate}
+            >
+                {item.label}
+            </a>
+        );
+    }
+
     return (
-        <Link href={href} onClick={onNavigate} className="rounded-lg px-3 py-2 text-sm hover:bg-muted">
-            {children}
+        <Link href={item.href} onClick={onNavigate} className="rounded-lg px-3 py-2 text-sm hover:bg-muted">
+            {item.label}
         </Link>
     );
 }
@@ -312,14 +269,6 @@ function MobileGroup({ label, children }: { label: string; children: ReactNode }
             <CollapsibleContent className="flex flex-col gap-1 pl-3">{children}</CollapsibleContent>
         </Collapsible>
     );
-}
-
-function plainText(value: string) {
-    return value
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
 }
 
 function VisitorStat({ label, value }: { label: string; value: number }) {

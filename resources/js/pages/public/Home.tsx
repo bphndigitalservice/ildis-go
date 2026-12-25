@@ -8,6 +8,9 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { DOCUMENT_TYPES, documentPath } from '@/lib/document-types';
+import { plainText } from '@/lib/plain-text';
+import type { SharedProps } from '@/types/inertia';
 
 interface TypeCount {
     document_type_code: number;
@@ -29,29 +32,11 @@ interface NewsItem {
     published_date: string;
 }
 
-interface SiteProps {
-    instansi: string;
-}
-
-interface SharedProps {
-    site?: SiteProps;
-    [key: string]: unknown;
-}
-
 interface Props {
     counts: TypeCount[];
     latestDocs: DocSummary[];
     latestNews: NewsItem[];
 }
-
-const typeLabels: Record<number, { label: string; path: string }> = {
-    1: { label: 'Peraturan', path: '/peraturan' },
-    2: { label: 'Monografi', path: '/monografi' },
-    3: { label: 'Artikel', path: '/artikel' },
-    4: { label: 'Putusan', path: '/putusan' },
-};
-
-const typeCodes = [1, 2, 3, 4] as const;
 
 export default function Home({ counts = [], latestDocs = [], latestNews = [] }: Props) {
     const { props } = usePage<SharedProps>();
@@ -99,21 +84,21 @@ export default function Home({ counts = [], latestDocs = [], latestNews = [] }: 
                     </form>
 
                     <div className="flex flex-wrap justify-center gap-2">
-                        {typeCodes.map((code) => (
-                            <Badge key={code} variant="secondary" render={<Link href={typeLabels[code].path} />}>
-                                {typeLabels[code].label} {countMap.get(code) ?? 0}
+                        {DOCUMENT_TYPES.map((type) => (
+                            <Badge key={type.code} variant="secondary" render={<Link href={type.path} />}>
+                                {type.label} {countMap.get(type.code) ?? 0}
                             </Badge>
                         ))}
                     </div>
                 </section>
 
                 <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    {typeCodes.map((code) => (
-                        <Link key={code} href={typeLabels[code].path} className="block">
+                    {DOCUMENT_TYPES.map((type) => (
+                        <Link key={type.code} href={type.path} className="block">
                             <Card>
                                 <CardHeader>
-                                    <CardTitle>{countMap.get(code) ?? 0}</CardTitle>
-                                    <CardDescription>{typeLabels[code].label}</CardDescription>
+                                    <CardTitle>{countMap.get(type.code) ?? 0}</CardTitle>
+                                    <CardDescription>{type.label}</CardDescription>
                                 </CardHeader>
                             </Card>
                         </Link>
@@ -124,21 +109,22 @@ export default function Home({ counts = [], latestDocs = [], latestNews = [] }: 
                     <section className="flex flex-col gap-4">
                         <h2 className="text-lg font-semibold">Dokumen Terbaru</h2>
                         <div className="flex flex-col gap-3">
-                            {latestDocs.map((d) => {
-                                const seg = typeLabels[d.document_type_code]?.path ?? '/dokumen';
-                                return (
-                                    <Link key={d.id} href={`${seg}/${d.slug || d.id}`} className="block">
-                                        <Card size="sm">
-                                            <CardHeader>
-                                                <CardTitle>{d.title}</CardTitle>
-                                                {d.publication_year ? (
-                                                    <CardDescription>Tahun {d.publication_year}</CardDescription>
-                                                ) : null}
-                                            </CardHeader>
-                                        </Card>
-                                    </Link>
-                                );
-                            })}
+                            {latestDocs.map((d) => (
+                                <Link
+                                    key={d.id}
+                                    href={documentPath(d.document_type_code, d.slug, d.id)}
+                                    className="block"
+                                >
+                                    <Card size="sm">
+                                        <CardHeader>
+                                            <CardTitle>{d.title}</CardTitle>
+                                            {d.publication_year ? (
+                                                <CardDescription>Tahun {d.publication_year}</CardDescription>
+                                            ) : null}
+                                        </CardHeader>
+                                    </Card>
+                                </Link>
+                            ))}
                         </div>
                     </section>
 
@@ -166,12 +152,4 @@ export default function Home({ counts = [], latestDocs = [], latestNews = [] }: 
             </div>
         </PublicLayout>
     );
-}
-
-function plainText(value: string) {
-    return value
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
 }

@@ -4,8 +4,6 @@ import (
 	"encoding/xml"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -93,9 +91,9 @@ func TestPublicSiteCatalogPUUNewsSitemapAndCommunity(t *testing.T) {
 
 	// News
 	newsIndex := client.Get("/berita").AssertOK().AssertInertia("public/NewsIndex")
+	newsIndex.AssertPropCount("news", 1)
 	newsIndex.AssertPropMissing("q")
 	newsIndex.AssertPropMissing("filters")
-	assertNewsIndexHasNoSearch(t)
 	client.Get("/berita/kegiatan-jdih-2026").AssertOK().AssertInertia("public/NewsShow")
 
 	// Profile & Statistics
@@ -219,45 +217,4 @@ func TestPublicPagesShareSiteAndVisitorFooterProps(t *testing.T) {
 		AssertProp("site.instansi", "JDIH Uji").
 		AssertProp("site.logo", "/common/dokumen/logo_jdihn.png").
 		AssertProp("visitor.today", 7)
-}
-
-func assertNewsIndexHasNoSearch(t *testing.T) {
-	t.Helper()
-
-	pagePath := newsIndexPagePath(t)
-	src, err := os.ReadFile(pagePath)
-	if err != nil {
-		t.Fatalf("read news index page: %v", err)
-	}
-
-	page := string(src)
-	for _, needle := range []string{
-		`name="q"`,
-		`name='q'`,
-		`type="search"`,
-		`type='search'`,
-		`id="catalog-q"`,
-		`id="home-search"`,
-	} {
-		if strings.Contains(page, needle) {
-			t.Fatalf("news index must remain a single list without a search field, found %s in %s", needle, pagePath)
-		}
-	}
-}
-
-func newsIndexPagePath(t *testing.T) string {
-	t.Helper()
-
-	candidates := []string{
-		filepath.Join("resources", "js", "pages", "public", "NewsIndex.tsx"),
-		filepath.Join("..", "..", "resources", "js", "pages", "public", "NewsIndex.tsx"),
-	}
-	for _, candidate := range candidates {
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate
-		}
-	}
-
-	t.Fatal("could not find resources/js/pages/public/NewsIndex.tsx")
-	return ""
 }

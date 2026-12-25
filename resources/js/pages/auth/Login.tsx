@@ -7,17 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-
-interface SiteProps {
-    instansi?: string;
-    logo?: string;
-}
-
-interface SharedProps {
-    name?: string;
-    site?: SiteProps;
-    [key: string]: unknown;
-}
+import type { SharedProps } from '@/types/inertia';
 
 export default function Login() {
     const { props } = usePage<SharedProps>();

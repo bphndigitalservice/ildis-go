@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
+import { DOCUMENT_TYPES } from '@/lib/document-types';
 
 interface DocumentData {
     id: number;
@@ -33,12 +34,10 @@ interface VerificationNote {
     created_at?: string | null;
 }
 
-const documentTypeItems = [
-    { label: 'Peraturan Perundang-undangan', value: '1' },
-    { label: 'Monografi Hukum', value: '2' },
-    { label: 'Artikel Hukum', value: '3' },
-    { label: 'Putusan Pengadilan', value: '4' },
-];
+const documentTypeItems = DOCUMENT_TYPES.map((type) => ({
+    label: type.fullLabel,
+    value: String(type.code),
+}));
 
 export default function DocumentFormPage({
     document,

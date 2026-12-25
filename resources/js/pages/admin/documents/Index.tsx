@@ -10,6 +10,7 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DOCUMENT_TYPES, documentTypeLabel } from '@/lib/document-types';
 
 interface DocumentRow {
     id: number;
@@ -20,19 +21,9 @@ interface DocumentRow {
     is_published: boolean;
 }
 
-const typeLabels: Record<number, string> = {
-    1: 'Peraturan',
-    2: 'Monografi',
-    3: 'Artikel',
-    4: 'Putusan',
-};
-
 const typeItems = [
     { label: 'Semua Tipe', value: '' },
-    { label: 'Peraturan', value: '1' },
-    { label: 'Monografi', value: '2' },
-    { label: 'Artikel', value: '3' },
-    { label: 'Putusan', value: '4' },
+    ...DOCUMENT_TYPES.map((type) => ({ label: type.label, value: String(type.code) })),
 ];
 
 export default function DocumentsIndex({
@@ -110,7 +101,7 @@ export default function DocumentsIndex({
                                 <TableRow key={doc.id}>
                                     <TableCell className="text-muted-foreground">{doc.id}</TableCell>
                                     <TableCell>
-                                        {typeLabels[doc.document_type_code] ?? doc.document_type_code}
+                                        {documentTypeLabel(doc.document_type_code) ?? doc.document_type_code}
                                     </TableCell>
                                     <TableCell className="max-w-md whitespace-normal font-medium">
                                         {doc.title}

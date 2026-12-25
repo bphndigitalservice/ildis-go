@@ -9,15 +9,11 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-
-interface SharedProps {
-    status?: unknown;
-    [key: string]: unknown;
-}
+import type { SharedProps } from '@/types/inertia';
 
 export default function Feedback() {
     const { props } = usePage<SharedProps>();
-    const status = typeof props.status === 'string' ? props.status : null;
+    const status = props.status ?? null;
     const form = useForm({
         sender_name: '',
         sender_email: '',

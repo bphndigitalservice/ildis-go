@@ -29,21 +29,11 @@ import {
     useSidebar,
 } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import type { SharedProps } from '@/types/inertia';
 
 interface AdminLayoutProps {
     title: string;
     children: ReactNode;
-}
-
-interface PageProps {
-    auth?: {
-        user?: {
-            id: number;
-            username: string;
-            name: string;
-        } | null;
-    };
-    [key: string]: unknown;
 }
 
 const navItems = [
@@ -65,7 +55,7 @@ function isNavActive(href: string, url: string) {
 }
 
 function AdminSidebar() {
-    const { props, url } = usePage<PageProps>();
+    const { props, url } = usePage<SharedProps>();
     const user = props.auth?.user;
     const { isMobile, setOpenMobile } = useSidebar();
 

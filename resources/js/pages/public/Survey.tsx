@@ -9,20 +9,16 @@ import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
+import type { SharedProps } from '@/types/inertia';
 
 interface Option {
     id: number;
     label: string;
 }
 
-interface SharedProps {
-    status?: unknown;
-    [key: string]: unknown;
-}
-
 export default function Survey({ options = [] }: { options: Option[] }) {
     const { props } = usePage<SharedProps>();
-    const status = typeof props.status === 'string' ? props.status : null;
+    const status = props.status ?? null;
     const form = useForm({
         satisfaction_option_id: options[0]?.id ?? 0,
         comment: '',

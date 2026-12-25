@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { documentPath } from '@/lib/document-types';
 import { cn } from '@/lib/utils';
 
 interface DocumentHit {
@@ -26,8 +27,6 @@ interface Props {
     filters: { q?: string; year?: string };
     result: { items: DocumentHit[]; total: number; page: number; per_page: number };
 }
-
-const segMap: Record<number, string> = { 1: 'peraturan', 2: 'monografi', 3: 'artikel', 4: 'putusan' };
 
 export default function DocumentsIndex({ heading, filters, result }: Props) {
     const [q, setQ] = useState(filters?.q ?? '');
@@ -103,7 +102,7 @@ export default function DocumentsIndex({ heading, filters, result }: Props) {
                             {(result.items ?? []).map((item) => (
                                 <Link
                                     key={item.id}
-                                    href={`/${segMap[item.document_type_code] ?? 'dokumen'}/${item.slug || item.id}`}
+                                    href={documentPath(item.document_type_code, item.slug, item.id)}
                                     className="block"
                                 >
                                     <Card size="sm">
