@@ -8,6 +8,13 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	admincms "app/handlers/admin/cms"
+	admindash "app/handlers/admin/dashboard"
+	admindocs "app/handlers/admin/documents"
+	adminleg "app/handlers/admin/legislation"
+	adminref "app/handlers/admin/reference"
+	adminreports "app/handlers/admin/reports"
+	adminusers "app/handlers/admin/users"
 	appauth "app/handlers/auth"
 	"app/handlers/files"
 	pubcommunity "app/handlers/public/community"
@@ -63,15 +70,51 @@ func Web(route *routing.Router, cfg *config.Config) {
 	})
 	route.Post("/logout", appauth.Destroy).Name("logout").Middleware(laravelauth.Authenticate{})
 
-	// Admin CMS (expanded in Task 10)
+	// Admin CMS (RBAC-protected)
 	route.Prefix("/admin").Middleware(laravelauth.Authenticate{}).Group(func(admin *routing.Router) {
-		admin.Get("", func(r *web.Request) *web.Response {
-			return web.JSON(map[string]any{"status": "ok"})
-		}).Name("dashboard")
+		admin.Get("", admindash.Index).Name("dashboard")
 
-		admin.Get("/documents", func(r *web.Request) *web.Response {
-			return web.JSON(map[string]any{"documents": []any{}})
-		}).Middleware(appauth.RequirePermission("documents.manage"))
+		admin.Prefix("/documents").Middleware(appauth.RequirePermission("documents.manage")).Group(func(docs *routing.Router) {
+			docs.Get("", admindocs.Index).Name("admin.documents.index")
+			docs.Get("/create", admindocs.Create).Name("admin.documents.create")
+			docs.Post("", admindocs.Store).Name("admin.documents.store")
+			docs.Get("/{id}/edit", admindocs.Edit).Name("admin.documents.edit")
+			docs.Put("/{id}", admindocs.Update).Name("admin.documents.update")
+			docs.Delete("/{id}", admindocs.Destroy).Name("admin.documents.destroy")
+			docs.Post("/{id}/attachments", admindocs.StoreAttachment).Name("admin.documents.attachments.store")
+			docs.Delete("/{id}/attachments/{attachmentId}", admindocs.DestroyAttachment).Name("admin.documents.attachments.destroy")
+			docs.Post("/{id}/publish", admindocs.Publish).Name("admin.documents.publish")
+		})
+
+		admin.Prefix("/legislation").Middleware(appauth.RequirePermission("legislation.manage")).Group(func(leg *routing.Router) {
+			leg.Get("", adminleg.Index).Name("admin.legislation.index")
+			leg.Post("", adminleg.Store).Name("admin.legislation.store")
+			leg.Delete("/{id}", adminleg.Destroy).Name("admin.legislation.destroy")
+		})
+
+		admin.Prefix("/reference").Middleware(appauth.RequirePermission("reference.manage")).Group(func(ref *routing.Router) {
+			ref.Get("", adminref.Index).Name("admin.reference.index")
+			ref.Post("/legal-fields", adminref.StoreLegalField).Name("admin.reference.legal_fields.store")
+			ref.Delete("/legal-fields/{id}", adminref.DestroyLegalField).Name("admin.reference.legal_fields.destroy")
+		})
+
+		admin.Prefix("/cms").Middleware(appauth.RequirePermission("cms.manage")).Group(func(c *routing.Router) {
+			c.Get("", admincms.Index).Name("admin.cms.index")
+			c.Post("/news", admincms.StoreNews).Name("admin.cms.news.store")
+			c.Post("/settings", admincms.UpdateSetting).Name("admin.cms.settings.update")
+			c.Post("/feedback/{id}/approve", admincms.ApproveFeedback).Name("admin.cms.feedback.approve")
+		})
+
+		admin.Prefix("/users").Middleware(appauth.RequirePermission("users.manage")).Group(func(u *routing.Router) {
+			u.Get("", adminusers.Index).Name("admin.users.index")
+			u.Post("", adminusers.Store).Name("admin.users.store")
+			u.Post("/{id}/toggle-status", adminusers.ToggleStatus).Name("admin.users.toggle")
+		})
+
+		admin.Prefix("/reports").Middleware(appauth.RequirePermission("reports.view")).Group(func(rep *routing.Router) {
+			rep.Get("", adminreports.Index).Name("admin.reports.index")
+			rep.Post("/feed", adminreports.GenerateFeed).Name("admin.reports.feed")
+		})
 	})
 
 	route.Fallback(func(*web.Request) *web.Response {
