@@ -30,12 +30,15 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-			m.Web.Append(auth.Session[models.User]{})
+			m.Web.Append(auth.Session[models.User]{Username: "username"})
 
 			m.Web.Append(inertia.Middleware{
 				Share:     share,
 				ErrorPage: "Error",
 			})
+		},
+		Users: []laravel.UserProvider{
+			laravel.Users[models.User](models.Users{}),
 		},
 		Views: resources.Views,
 
@@ -57,5 +60,8 @@ func share(r *web.Request) (inertia.Props, error) {
 	return inertia.Props{
 		"name":   config.From(r).App.Name,
 		"status": r.Session().Get("status"),
+		"auth": map[string]any{
+			"user": models.CurrentUser(r),
+		},
 	}, nil
 }

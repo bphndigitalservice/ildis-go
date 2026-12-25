@@ -1,0 +1,42 @@
+package migrations
+
+import (
+	"context"
+
+	"go.laravel.com/schema"
+)
+
+func createRBACTables(ctx context.Context) error {
+	if err := schema.Create(ctx, "roles", func(table *schema.Blueprint) {
+		table.ID()
+		table.String("name").Length(64).Unique()
+		table.Text("description").Nullable()
+		table.TimestampsTZ()
+	}); err != nil {
+		return err
+	}
+
+	if err := schema.Create(ctx, "permissions", func(table *schema.Blueprint) {
+		table.ID()
+		table.String("name").Length(64).Unique()
+		table.Text("description").Nullable()
+		table.TimestampsTZ()
+	}); err != nil {
+		return err
+	}
+
+	if err := schema.Create(ctx, "role_permissions", func(table *schema.Blueprint) {
+		table.ForeignID("role_id").Constrained().CascadeOnDelete()
+		table.ForeignID("permission_id").Constrained().CascadeOnDelete()
+		table.Primary("role_id", "permission_id")
+	}); err != nil {
+		return err
+	}
+
+	return schema.Create(ctx, "user_roles", func(table *schema.Blueprint) {
+		table.ForeignID("user_id").Constrained().CascadeOnDelete()
+		table.ForeignID("role_id").Constrained().CascadeOnDelete()
+		table.TimestampTZ("created_at").Nullable()
+		table.Primary("user_id", "role_id")
+	})
+}
