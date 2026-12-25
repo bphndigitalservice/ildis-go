@@ -9,11 +9,14 @@ import (
 	"go.laravel.com/web"
 
 	appauth "app/handlers/auth"
+	"app/handlers/files"
 	"app/handlers/welcome"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", welcome.Show).Name("home")
+	route.Get("/common/dokumen/{filename}", files.ShowDokumen).Name("files.dokumen")
+	route.Get("/feed/document.json", files.ShowFeed).Name("files.feed")
 
 	route.Middleware(laravelauth.RedirectIfAuthenticated{}).Group(func(guest *routing.Router) {
 		guest.Get("/login", appauth.Create).Name("login")

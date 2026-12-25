@@ -1,0 +1,166 @@
+package storage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"mime"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"go.laravel.com/db"
+	laravelstorage "go.laravel.com/storage"
+
+	"app/models"
+)
+
+var ErrInvalidKey = errors.New("storage: invalid file key")
+
+func SafeKey(prefix, name string) (string, error) {
+	if strings.ContainsRune(name, '\x00') || strings.ContainsRune(prefix, '\x00') {
+		return "", ErrInvalidKey
+	}
+
+	raw := strings.TrimSpace(name)
+	if raw == "" || strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "\\") || strings.Contains(raw, "\\") {
+		return "", ErrInvalidKey
+	}
+
+	for _, seg := range strings.Split(raw, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return "", ErrInvalidKey
+		}
+	}
+
+	cleanPrefix := strings.Trim(strings.TrimSpace(prefix), "/")
+	cleanName := path.Clean(raw)
+	if cleanName == "." || cleanName == ".." || strings.HasPrefix(cleanName, "/") || strings.HasPrefix(cleanName, "../") {
+		return "", ErrInvalidKey
+	}
+
+	if cleanPrefix == "" {
+		return cleanName, nil
+	}
+	if strings.HasPrefix(cleanName, cleanPrefix+"/") {
+		return cleanName, nil
+	}
+
+	return cleanPrefix + "/" + cleanName, nil
+}
+
+func Disk(ctx context.Context, diskName string) *laravelstorage.Disk {
+	if strings.TrimSpace(diskName) == "" {
+		return laravelstorage.From(ctx)
+	}
+
+	return laravelstorage.Use(diskName)
+}
+
+func Put(ctx context.Context, diskName, key string, r io.Reader, _ string) error {
+	clean, err := SafeKey("", key)
+	if err != nil {
+		return err
+	}
+
+	return Disk(ctx, diskName).WriteStream(ctx, clean, r)
+}
+
+func Open(ctx context.Context, diskName, key string) (io.ReadCloser, string, error) {
+	clean, err := SafeKey("", key)
+	if err != nil {
+		return nil, "", err
+	}
+
+	d := Disk(ctx, diskName)
+	f, err := d.ReadStream(ctx, clean)
+	if err != nil {
+		return nil, "", err
+	}
+
+	contentType := mime.TypeByExtension(filepath.Ext(clean))
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+
+	return f, contentType, nil
+}
+
+func Exists(ctx context.Context, diskName, key string) (bool, int64, error) {
+	clean, err := SafeKey("", key)
+	if err != nil {
+		return false, 0, err
+	}
+
+	meta, err := Disk(ctx, diskName).Stat(ctx, clean)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, 0, nil
+	}
+	if err != nil {
+		return false, 0, err
+	}
+
+	return true, meta.Size, nil
+}
+
+func Delete(ctx context.Context, diskName, key string) error {
+	clean, err := SafeKey("", key)
+	if err != nil {
+		return err
+	}
+
+	return Disk(ctx, diskName).Delete(ctx, clean)
+}
+
+type fileDocStatus struct {
+	IsPublished bool
+}
+
+func CanAccessDocumentFile(ctx context.Context, filename string, user *models.User) (allowed bool, found bool, err error) {
+	key, err := SafeKey("dokumen", filename)
+	if err != nil {
+		return false, false, err
+	}
+	base := path.Base(key)
+
+	rows, err := db.Select[fileDocStatus](ctx, `
+		SELECT d.is_published
+		FROM documents d
+		WHERE EXISTS (
+			SELECT 1 FROM document_attachments da
+			WHERE da.document_id = d.id
+			  AND (da.file_path IN (?, ?) OR da.fulltext_path IN (?, ?))
+		)
+		OR EXISTS (
+			SELECT 1 FROM document_abstracts ab
+			WHERE ab.document_id = d.id
+			  AND ab.file_path IN (?, ?)
+		)
+	`, key, base, key, base, key, base)
+	if err != nil {
+		return false, false, fmt.Errorf("storage: lookup document file access: %w", err)
+	}
+
+	if len(rows) == 0 {
+		if user != nil {
+			ok, err := models.HasAnyPermission(ctx, user.ID, "documents.view", "documents.manage")
+			return ok, false, err
+		}
+		return false, false, nil
+	}
+
+	for _, row := range rows {
+		if row.IsPublished {
+			return true, true, nil
+		}
+	}
+
+	if user == nil {
+		return false, true, nil
+	}
+
+	ok, err := models.HasAnyPermission(ctx, user.ID, "documents.view", "documents.manage")
+	return ok, true, err
+}
