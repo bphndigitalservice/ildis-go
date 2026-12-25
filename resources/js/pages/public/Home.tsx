@@ -1,6 +1,16 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { SearchIcon } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
-import PublicLayout from '../../components/PublicLayout';
+
+import PublicLayout from '@/components/PublicLayout';
+import { Badge } from '@/components/ui/badge';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { DOCUMENT_TYPES, documentPath } from '@/lib/document-types';
+import { plainText } from '@/lib/plain-text';
+import type { SharedProps } from '@/types/inertia';
 
 interface TypeCount {
     document_type_code: number;
@@ -28,91 +38,117 @@ interface Props {
     latestNews: NewsItem[];
 }
 
-const typeLabels: Record<number, { label: string; path: string }> = {
-    1: { label: 'Peraturan', path: '/peraturan' },
-    2: { label: 'Monografi', path: '/monografi' },
-    3: { label: 'Artikel', path: '/artikel' },
-    4: { label: 'Putusan', path: '/putusan' },
-};
-
 export default function Home({ counts = [], latestDocs = [], latestNews = [] }: Props) {
+    const { props } = usePage<SharedProps>();
+    const institution = plainText(props.site?.instansi ?? '');
     const [q, setQ] = useState('');
+    const countMap = new Map(counts.map((c) => [c.document_type_code, c.count]));
 
     function handleSearch(e: FormEvent) {
         e.preventDefault();
         router.get('/dokumen', { q });
     }
 
-    const countMap = new Map(counts.map((c) => [c.document_type_code, c.count]));
-
     return (
         <PublicLayout>
             <Head title="Beranda" />
-            <section className="rounded-2xl bg-slate-900 text-white p-8 mb-8">
-                <h1 className="text-3xl font-bold mb-2">Jaringan Dokumentasi dan Informasi Hukum</h1>
-                <p className="text-slate-300 mb-6">Cari peraturan perundang-undangan, monografi, artikel hukum, dan putusan.</p>
-                <form onSubmit={handleSearch} className="flex gap-2 max-w-2xl">
-                    <input
-                        type="text"
-                        value={q}
-                        onChange={(e) => setQ(e.target.value)}
-                        placeholder="Cari judul, nomor peraturan, atau subjek..."
-                        className="flex-1 rounded-lg bg-white px-4 py-2.5 text-sm text-slate-900 focus:outline-none"
-                    />
-                    <button type="submit" className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-500">
-                        Cari
-                    </button>
-                </form>
-            </section>
-
-            <section className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
-                {[1, 2, 3, 4].map((code) => (
-                    <Link
-                        key={code}
-                        href={typeLabels[code].path}
-                        className="rounded-xl bg-white p-5 border border-slate-200 hover:border-slate-400 transition"
-                    >
-                        <div className="text-2xl font-bold text-slate-900">{countMap.get(code) ?? 0}</div>
-                        <div className="text-sm text-slate-600">{typeLabels[code].label}</div>
-                    </Link>
-                ))}
-            </section>
-
-            <div className="grid md:grid-cols-2 gap-8">
-                <section>
-                    <h2 className="text-lg font-semibold mb-4">Dokumen Terbaru</h2>
-                    <div className="space-y-3">
-                        {latestDocs.map((d) => {
-                            const seg = typeLabels[d.document_type_code]?.path ?? '/dokumen';
-                            return (
-                                <Link
-                                    key={d.id}
-                                    href={`${seg}/${d.slug || d.id}`}
-                                    className="block rounded-lg bg-white p-4 border border-slate-200 hover:border-slate-400"
-                                >
-                                    <div className="font-medium text-slate-900">{d.title}</div>
-                                    {d.publication_year && <div className="text-xs text-slate-500 mt-1">Tahun {d.publication_year}</div>}
-                                </Link>
-                            );
-                        })}
+            <div className="flex flex-col gap-10">
+                <section className="flex flex-col items-center gap-6 rounded-xl bg-muted px-6 py-10 text-center">
+                    <div className="flex max-w-3xl flex-col gap-2">
+                        <h1 className="font-heading text-3xl font-semibold tracking-tight">
+                            Jaringan Dokumentasi dan Informasi Hukum
+                        </h1>
+                        {institution ? <p className="text-muted-foreground">{institution}</p> : null}
                     </div>
-                </section>
 
-                <section>
-                    <h2 className="text-lg font-semibold mb-4">Berita Terbaru</h2>
-                    <div className="space-y-3">
-                        {latestNews.map((n) => (
-                            <Link
-                                key={n.id}
-                                href={`/berita/${n.slug || n.id}`}
-                                className="block rounded-lg bg-white p-4 border border-slate-200 hover:border-slate-400"
-                            >
-                                <div className="font-medium text-slate-900">{n.title}</div>
-                                <div className="text-xs text-slate-500 mt-1">{n.published_date.slice(0, 10)}</div>
-                            </Link>
+                    <form onSubmit={handleSearch} className="w-full max-w-2xl">
+                        <FieldGroup>
+                            <Field orientation="horizontal">
+                                <FieldLabel htmlFor="home-search" className="sr-only">
+                                    Cari dokumen
+                                </FieldLabel>
+                                <Input
+                                    id="home-search"
+                                    type="search"
+                                    value={q}
+                                    onChange={(e) => setQ(e.target.value)}
+                                    placeholder="Cari judul, nomor peraturan, atau subjek..."
+                                    className="min-w-0 flex-1"
+                                />
+                                <Button type="submit">
+                                    <SearchIcon data-icon="inline-start" />
+                                    Cari
+                                </Button>
+                            </Field>
+                        </FieldGroup>
+                    </form>
+
+                    <div className="flex flex-wrap justify-center gap-2">
+                        {DOCUMENT_TYPES.map((type) => (
+                            <Badge key={type.code} variant="secondary" render={<Link href={type.path} />}>
+                                {type.label} {countMap.get(type.code) ?? 0}
+                            </Badge>
                         ))}
                     </div>
                 </section>
+
+                <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    {DOCUMENT_TYPES.map((type) => (
+                        <Link key={type.code} href={type.path} className="block">
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle>{countMap.get(type.code) ?? 0}</CardTitle>
+                                    <CardDescription>{type.label}</CardDescription>
+                                </CardHeader>
+                            </Card>
+                        </Link>
+                    ))}
+                </section>
+
+                <div className="grid gap-8 md:grid-cols-2">
+                    <section className="flex flex-col gap-4">
+                        <h2 className="text-lg font-semibold">Dokumen Terbaru</h2>
+                        <div className="flex flex-col gap-3">
+                            {latestDocs.map((d) => (
+                                <Link
+                                    key={d.id}
+                                    href={documentPath(d.document_type_code, d.slug, d.id)}
+                                    className="block"
+                                >
+                                    <Card size="sm">
+                                        <CardHeader>
+                                            <CardTitle>{d.title}</CardTitle>
+                                            {d.publication_year ? (
+                                                <CardDescription>Tahun {d.publication_year}</CardDescription>
+                                            ) : null}
+                                        </CardHeader>
+                                    </Card>
+                                </Link>
+                            ))}
+                        </div>
+                    </section>
+
+                    <section className="flex flex-col gap-4">
+                        <div className="flex items-center justify-between gap-3">
+                            <h2 className="text-lg font-semibold">Berita Terbaru</h2>
+                            <Link href="/berita" className={buttonVariants({ variant: 'link' })}>
+                                Semua berita
+                            </Link>
+                        </div>
+                        <div className="flex flex-col gap-3">
+                            {latestNews.map((n) => (
+                                <Link key={n.id} href={`/berita/${n.slug || n.id}`} className="block">
+                                    <Card size="sm">
+                                        <CardHeader>
+                                            <CardTitle>{n.title}</CardTitle>
+                                            <CardDescription>{n.published_date.slice(0, 10)}</CardDescription>
+                                        </CardHeader>
+                                    </Card>
+                                </Link>
+                            ))}
+                        </div>
+                    </section>
+                </div>
             </div>
         </PublicLayout>
     );

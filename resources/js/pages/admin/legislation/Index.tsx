@@ -1,126 +1,176 @@
-import { router, useForm } from "@inertiajs/react";
-import { AdminLayout } from "../../../components/AdminLayout";
+import { router, useForm } from '@inertiajs/react';
+import { type FormEvent } from 'react';
+
+import { AdminLayout } from '@/components/AdminLayout';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 
 interface Draft {
-  id: number;
-  title: string;
-  year?: string | null;
-  is_published: boolean;
+    id: number;
+    title: string;
+    year?: string | null;
+    is_published: boolean;
 }
 
 interface DraftRequest {
-  id: number;
-  requester_name: string;
-  subject?: string | null;
-  status: string;
+    id: number;
+    requester_name: string;
+    subject?: string | null;
+    status: string;
 }
 
 export default function LegislationIndex({
-  drafts = [],
-  requests = [],
+    drafts = [],
+    requests = [],
 }: {
-  drafts: Draft[];
-  requests: DraftRequest[];
+    drafts: Draft[];
+    requests: DraftRequest[];
 }) {
-  const form = useForm({
-    title: "",
-    year: "",
-    summary: "",
-    is_published: true,
-  });
+    const form = useForm({
+        title: '',
+        year: '',
+        summary: '',
+        is_published: true,
+    });
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    form.post("/admin/legislation", { onSuccess: () => form.reset() });
-  }
+    function submit(e: FormEvent) {
+        e.preventDefault();
+        form.post('/admin/legislation', { onSuccess: () => form.reset() });
+    }
 
-  return (
-    <AdminLayout title="Pembentukan PUU">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white rounded-lg border border-slate-200 p-6">
-          <h2 className="text-base font-semibold text-slate-900 mb-4">Daftar Rancangan PUU</h2>
-          <table className="w-full text-sm text-left">
-            <thead className="border-b border-slate-200 text-slate-600">
-              <tr>
-                <th className="py-2">Judul</th>
-                <th className="py-2">Tahun</th>
-                <th className="py-2">Status</th>
-                <th className="py-2 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {drafts.map((d) => (
-                <tr key={d.id}>
-                  <td className="py-2.5 font-medium text-slate-900">{d.title}</td>
-                  <td className="py-2.5 text-slate-600">{d.year ?? "-"}</td>
-                  <td className="py-2.5">{d.is_published ? "Publik" : "Draft"}</td>
-                  <td className="py-2.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => router.delete(`/admin/legislation/${d.id}`)}
-                      className="text-rose-600 hover:underline cursor-pointer"
-                    >
-                      Hapus
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {drafts.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="py-6 text-center text-slate-500">
-                    Belum ada rancangan PUU.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+    return (
+        <AdminLayout title="Pembentukan PUU">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                <div className="flex flex-col gap-6 lg:col-span-2">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Daftar Rancangan PUU</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Judul</TableHead>
+                                        <TableHead>Tahun</TableHead>
+                                        <TableHead>Status</TableHead>
+                                        <TableHead className="text-right">Aksi</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {drafts.map((d) => (
+                                        <TableRow key={d.id}>
+                                            <TableCell className="max-w-md whitespace-normal font-medium">
+                                                {d.title}
+                                            </TableCell>
+                                            <TableCell>{d.year ?? '-'}</TableCell>
+                                            <TableCell>
+                                                <Badge variant={d.is_published ? 'default' : 'secondary'}>
+                                                    {d.is_published ? 'Publik' : 'Draft'}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell className="text-right">
+                                                <Button
+                                                    type="button"
+                                                    variant="destructive"
+                                                    size="sm"
+                                                    onClick={() => router.delete(`/admin/legislation/${d.id}`)}
+                                                >
+                                                    Hapus
+                                                </Button>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                    {drafts.length === 0 ? (
+                                        <TableRow>
+                                            <TableCell colSpan={4} className="py-6 text-center text-muted-foreground">
+                                                Belum ada rancangan PUU.
+                                            </TableCell>
+                                        </TableRow>
+                                    ) : null}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
 
-          <h3 className="text-sm font-semibold text-slate-900 mt-8 mb-3">Usulan Masyarakat ({requests.length})</h3>
-          <ul className="divide-y divide-slate-100 text-sm">
-            {requests.map((req) => (
-              <li key={req.id} className="py-2 flex justify-between">
-                <span>
-                  <strong>{req.requester_name}</strong> — {req.subject ?? "-"}
-                </span>
-                <span className="text-xs text-slate-500">{req.status}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Usulan Masyarakat ({requests.length})</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            {requests.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">Belum ada usulan masyarakat.</p>
+                            ) : (
+                                <ul className="flex flex-col">
+                                    {requests.map((req) => (
+                                        <li
+                                            key={req.id}
+                                            className="flex items-center justify-between gap-4 border-b py-2 last:border-b-0"
+                                        >
+                                            <span>
+                                                <strong>{req.requester_name}</strong> — {req.subject ?? '-'}
+                                            </span>
+                                            <Badge variant="outline">{req.status}</Badge>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </CardContent>
+                    </Card>
+                </div>
 
-        <form onSubmit={submit} className="bg-white rounded-lg border border-slate-200 p-6 space-y-4 h-fit">
-          <h2 className="text-base font-semibold text-slate-900">Tambah Rancangan</h2>
-          <input
-            type="text"
-            required
-            placeholder="Judul rancangan"
-            value={form.data.title}
-            onChange={(e) => form.setData("title", e.target.value)}
-            className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-          />
-          <input
-            type="text"
-            placeholder="Tahun (misal 2026)"
-            value={form.data.year}
-            onChange={(e) => form.setData("year", e.target.value)}
-            className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-          />
-          <textarea
-            rows={3}
-            placeholder="Ringkasan"
-            value={form.data.summary}
-            onChange={(e) => form.setData("summary", e.target.value)}
-            className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"
-          />
-          <button
-            type="submit"
-            disabled={form.processing}
-            className="w-full px-4 py-2 rounded-md bg-slate-900 text-white text-sm font-medium cursor-pointer"
-          >
-            Simpan
-          </button>
-        </form>
-      </div>
-    </AdminLayout>
-  );
+                <Card className="h-fit">
+                    <CardHeader>
+                        <CardTitle>Tambah Rancangan</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <form onSubmit={submit}>
+                            <FieldGroup>
+                                <Field>
+                                    <FieldLabel htmlFor="draft_title">Judul rancangan</FieldLabel>
+                                    <Input
+                                        id="draft_title"
+                                        type="text"
+                                        required
+                                        placeholder="Judul rancangan"
+                                        value={form.data.title}
+                                        onChange={(e) => form.setData('title', e.target.value)}
+                                    />
+                                </Field>
+                                <Field>
+                                    <FieldLabel htmlFor="draft_year">Tahun</FieldLabel>
+                                    <Input
+                                        id="draft_year"
+                                        type="text"
+                                        placeholder="Tahun (misal 2026)"
+                                        value={form.data.year}
+                                        onChange={(e) => form.setData('year', e.target.value)}
+                                    />
+                                </Field>
+                                <Field>
+                                    <FieldLabel htmlFor="draft_summary">Ringkasan</FieldLabel>
+                                    <Textarea
+                                        id="draft_summary"
+                                        rows={3}
+                                        placeholder="Ringkasan"
+                                        value={form.data.summary}
+                                        onChange={(e) => form.setData('summary', e.target.value)}
+                                    />
+                                </Field>
+                                <Button type="submit" className="w-full" disabled={form.processing}>
+                                    {form.processing ? <Spinner data-icon="inline-start" /> : null}
+                                    Simpan
+                                </Button>
+                            </FieldGroup>
+                        </form>
+                    </CardContent>
+                </Card>
+            </div>
+        </AdminLayout>
+    );
 }

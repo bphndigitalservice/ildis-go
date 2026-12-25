@@ -10,18 +10,72 @@ import (
 	"app/models"
 )
 
-func Aggregate(ctx context.Context, targetDate time.Time) error {
-	day := time.Date(targetDate.Year(), targetDate.Month(), targetDate.Day(), 0, 0, 0, 0, time.UTC)
+func periodDates(targetDate time.Time) (day, weekStart, monthStart, yearStart time.Time) {
+	day = time.Date(targetDate.Year(), targetDate.Month(), targetDate.Day(), 0, 0, 0, 0, time.UTC)
 
 	// ISO week start (Monday)
 	offset := (int(day.Weekday()) + 6) % 7
-	weekStart := day.AddDate(0, 0, -offset)
+	weekStart = day.AddDate(0, 0, -offset)
+	monthStart = time.Date(day.Year(), day.Month(), 1, 0, 0, 0, 0, time.UTC)
+	yearStart = time.Date(day.Year(), 1, 1, 0, 0, 0, 0, time.UTC)
+	return day, weekStart, monthStart, yearStart
+}
+
+type SiteSummary struct {
+	Today int64 `json:"today"`
+	Week  int64 `json:"week"`
+	Month int64 `json:"month"`
+	Year  int64 `json:"year"`
+}
+
+type periodCount struct {
+	StatType     string `db:"stat_type"`
+	UniqueVisits int64  `db:"unique_visits"`
+}
+
+func LoadSiteSummary(ctx context.Context, now time.Time) (SiteSummary, error) {
+	day, weekStart, monthStart, yearStart := periodDates(now.UTC())
+
+	rows, err := db.Select[periodCount](ctx, `
+		SELECT stat_type, unique_visits
+		FROM visitor_stats
+		WHERE document_id IS NULL
+		  AND (
+			   (stat_type = ? AND stat_date = ?)
+			OR (stat_type = ? AND stat_date = ?)
+			OR (stat_type = ? AND stat_date = ?)
+			OR (stat_type = ? AND stat_date = ?)
+		  )
+	`,
+		models.VisitorStatDaily, day,
+		models.VisitorStatWeekly, weekStart,
+		models.VisitorStatMonthly, monthStart,
+		models.VisitorStatYearly, yearStart,
+	)
+	if err != nil {
+		return SiteSummary{}, fmt.Errorf("visitor: load site summary: %w", err)
+	}
+
+	var summary SiteSummary
+	for _, row := range rows {
+		switch row.StatType {
+		case models.VisitorStatDaily:
+			summary.Today = row.UniqueVisits
+		case models.VisitorStatWeekly:
+			summary.Week = row.UniqueVisits
+		case models.VisitorStatMonthly:
+			summary.Month = row.UniqueVisits
+		case models.VisitorStatYearly:
+			summary.Year = row.UniqueVisits
+		}
+	}
+	return summary, nil
+}
+
+func Aggregate(ctx context.Context, targetDate time.Time) error {
+	day, weekStart, monthStart, yearStart := periodDates(targetDate)
 	weekEnd := weekStart.AddDate(0, 0, 6)
-
-	monthStart := time.Date(day.Year(), day.Month(), 1, 0, 0, 0, 0, time.UTC)
 	monthEnd := monthStart.AddDate(0, 1, -1)
-
-	yearStart := time.Date(day.Year(), 1, 1, 0, 0, 0, 0, time.UTC)
 	yearEnd := time.Date(day.Year(), 12, 31, 0, 0, 0, 0, time.UTC)
 
 	allTimeDate := time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC)

@@ -1,7 +1,17 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
+import type { SharedProps } from '@/types/inertia';
+
 export default function Login() {
+    const { props } = usePage<SharedProps>();
+    const logoUrl = props.site?.logo?.trim() ?? '';
     const form = useForm({
         username: '',
         password: '',
@@ -16,67 +26,64 @@ export default function Login() {
     return (
         <>
             <Head title="Sign In" />
-            <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
-                <div className="w-full max-w-md rounded-xl bg-white p-8 shadow-sm border border-slate-200">
-                    <h1 className="text-2xl font-semibold text-slate-900 mb-1">ILDIS Admin</h1>
-                    <p className="text-sm text-slate-500 mb-6">Sign in with your staff username and password.</p>
-
-                    <form onSubmit={handleSubmit} className="space-y-4">
-                        <div>
-                            <label htmlFor="username" className="block text-sm font-medium text-slate-700 mb-1">
-                                Username
-                            </label>
-                            <input
-                                id="username"
-                                type="text"
-                                autoComplete="username"
-                                value={form.data.username}
-                                onChange={(e) => form.setData('username', e.target.value)}
-                                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-                                required
-                            />
-                            {form.errors.username && (
-                                <p className="mt-1 text-xs text-red-600">{form.errors.username}</p>
-                            )}
+            <div className="flex min-h-screen items-center justify-center bg-background px-4">
+                <Card className="w-full max-w-md">
+                    <CardHeader>
+                        <div className="flex items-center gap-2">
+                            {logoUrl ? <img src={logoUrl} alt="" className="h-8 w-auto shrink-0" /> : null}
+                            <h1 className="font-heading text-base leading-snug font-medium">ILDIS Admin</h1>
                         </div>
-
-                        <div>
-                            <label htmlFor="password" className="block text-sm font-medium text-slate-700 mb-1">
-                                Password
-                            </label>
-                            <input
-                                id="password"
-                                type="password"
-                                autoComplete="current-password"
-                                value={form.data.password}
-                                onChange={(e) => form.setData('password', e.target.value)}
-                                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-                                required
-                            />
-                            {form.errors.password && (
-                                <p className="mt-1 text-xs text-red-600">{form.errors.password}</p>
-                            )}
-                        </div>
-
-                        <label className="flex items-center gap-2 text-sm text-slate-600">
-                            <input
-                                type="checkbox"
-                                checked={form.data.remember}
-                                onChange={(e) => form.setData('remember', e.target.checked)}
-                                className="rounded border-slate-300"
-                            />
-                            Remember me
-                        </label>
-
-                        <button
-                            type="submit"
-                            disabled={form.processing}
-                            className="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-                        >
-                            {form.processing ? 'Signing in...' : 'Sign In'}
-                        </button>
-                    </form>
-                </div>
+                        <CardDescription>Sign in with your staff username and password.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <form onSubmit={handleSubmit}>
+                            <FieldGroup>
+                                <Field data-invalid={form.errors.username ? true : undefined}>
+                                    <FieldLabel htmlFor="username">Username</FieldLabel>
+                                    <Input
+                                        id="username"
+                                        name="username"
+                                        type="text"
+                                        autoComplete="username"
+                                        value={form.data.username}
+                                        onChange={(e) => form.setData('username', e.target.value)}
+                                        required
+                                        aria-invalid={form.errors.username ? true : undefined}
+                                    />
+                                    {form.errors.username ? <FieldError>{form.errors.username}</FieldError> : null}
+                                </Field>
+                                <Field data-invalid={form.errors.password ? true : undefined}>
+                                    <FieldLabel htmlFor="password">Password</FieldLabel>
+                                    <Input
+                                        id="password"
+                                        name="password"
+                                        type="password"
+                                        autoComplete="current-password"
+                                        value={form.data.password}
+                                        onChange={(e) => form.setData('password', e.target.value)}
+                                        required
+                                        aria-invalid={form.errors.password ? true : undefined}
+                                    />
+                                    {form.errors.password ? <FieldError>{form.errors.password}</FieldError> : null}
+                                </Field>
+                                <Field orientation="horizontal">
+                                    <Checkbox
+                                        id="remember"
+                                        checked={form.data.remember}
+                                        onCheckedChange={(checked) => form.setData('remember', checked === true)}
+                                    />
+                                    <FieldLabel htmlFor="remember" className="font-normal">
+                                        Remember me
+                                    </FieldLabel>
+                                </Field>
+                                <Button type="submit" className="w-full" disabled={form.processing}>
+                                    {form.processing ? <Spinner data-icon="inline-start" /> : null}
+                                    {form.processing ? 'Signing in...' : 'Sign In'}
+                                </Button>
+                            </FieldGroup>
+                        </form>
+                    </CardContent>
+                </Card>
             </div>
         </>
     );

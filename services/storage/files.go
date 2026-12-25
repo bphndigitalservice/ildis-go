@@ -7,17 +7,35 @@ import (
 	"io"
 	"io/fs"
 	"mime"
+	"net/url"
 	"path"
 	"path/filepath"
 	"strings"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 	laravelstorage "go.laravel.com/storage"
 
 	"app/models"
 )
 
 var ErrInvalidKey = errors.New("storage: invalid file key")
+
+func DocumentBaseName(filename string) string {
+	name := path.Base(strings.TrimSpace(filename))
+	if name == "" || name == "." || name == "/" {
+		return ""
+	}
+	return name
+}
+
+func DocumentURL(filename string) string {
+	name := DocumentBaseName(filename)
+	if name == "" {
+		return ""
+	}
+	return "/common/dokumen/" + url.PathEscape(name)
+}
 
 func SafeKey(prefix, name string) (string, error) {
 	if strings.ContainsRune(name, '\x00') || strings.ContainsRune(prefix, '\x00') {
@@ -143,24 +161,50 @@ func CanAccessDocumentFile(ctx context.Context, filename string, user *models.Us
 		return false, false, fmt.Errorf("storage: lookup document file access: %w", err)
 	}
 
-	if len(rows) == 0 {
-		if user != nil {
-			ok, err := models.HasAnyPermission(ctx, user.ID, "documents.view", "documents.manage")
-			return ok, false, err
-		}
-		return false, false, nil
-	}
-
 	for _, row := range rows {
 		if row.IsPublished {
 			return true, true, nil
 		}
 	}
 
-	if user == nil {
-		return false, true, nil
+	if len(rows) > 0 {
+		if user == nil {
+			return false, true, nil
+		}
+
+		ok, err := models.HasAnyPermission(ctx, user.ID, "documents.view", "documents.manage")
+		return ok, true, err
 	}
 
-	ok, err := models.HasAnyPermission(ctx, user.ID, "documents.view", "documents.manage")
-	return ok, true, err
+	publicLogo, err := isPublicSiteLogo(ctx, base)
+	if err != nil {
+		return false, false, err
+	}
+	if publicLogo {
+		return true, true, nil
+	}
+
+	if user != nil {
+		ok, err := models.HasAnyPermission(ctx, user.ID, "documents.view", "documents.manage")
+		return ok, false, err
+	}
+	return false, false, nil
+}
+
+func isPublicSiteLogo(ctx context.Context, filename string) (bool, error) {
+	setting, err := model.Query[models.SiteSetting]().
+		WhereEq("key", "logo-header").
+		First(ctx)
+	if err != nil {
+		if db.IsNotFound(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("storage: lookup site logo: %w", err)
+	}
+
+	if setting.Value == nil {
+		return false, nil
+	}
+
+	return DocumentBaseName(*setting.Value) == filename, nil
 }

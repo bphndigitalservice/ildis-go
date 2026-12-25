@@ -4,6 +4,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/inertia"
@@ -19,6 +20,8 @@ import (
 	"app/resources"
 	"app/routes"
 	"app/services"
+	"app/services/site"
+	"app/services/visitor"
 )
 
 func Options() laravel.Options {
@@ -57,11 +60,23 @@ func Options() laravel.Options {
 }
 
 func share(r *web.Request) (inertia.Props, error) {
+	siteProps, err := site.LoadProps(r)
+	if err != nil {
+		return nil, err
+	}
+
+	visitorSummary, err := visitor.LoadSiteSummary(r, date.Now(r))
+	if err != nil {
+		return nil, err
+	}
+
 	return inertia.Props{
 		"name":   config.From(r).App.Name,
 		"status": r.Session().Get("status"),
 		"auth": map[string]any{
 			"user": models.CurrentUser(r),
 		},
+		"site":    siteProps,
+		"visitor": visitorSummary,
 	}, nil
 }
