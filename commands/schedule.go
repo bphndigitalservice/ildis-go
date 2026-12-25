@@ -7,5 +7,6 @@ import (
 )
 
 func Schedule(ctx context.Context, s *schedule.Schedule) {
-	s.Command("inspire").Hourly()
+	s.Command("feed:generate-document").Hourly().WithoutOverlapping()
+	s.Command("visitor:aggregate").Daily().WithoutOverlapping()
 }

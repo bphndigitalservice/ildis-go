@@ -7,4 +7,10 @@ var All = []laravel.Command{
 	&MigrateDB{},
 	&MigrateFiles{},
 	&MigrateAll{},
+	&FeedGenerate{},
+	&FeedExport{},
+	&VisitorAggregate{},
+	&DocumentBackfillSlugs{},
+	&DocumentNormalizeSlugs{},
+	&UserCreate{},
 }
