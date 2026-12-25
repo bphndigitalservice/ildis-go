@@ -14,13 +14,13 @@ import (
 )
 
 type FilterQuery struct {
-	Q              string `query:"q"`
-	TypeID         int64  `query:"type_id"`
-	Year           string `query:"year"`
-	LegalFieldID   int64  `query:"legal_field_id"`
-	LegalStatusID  int64  `query:"legal_status_id"`
-	Subject        string `query:"subject"`
-	Page           int    `query:"page"`
+	Q             string `query:"q"`
+	TypeID        int64  `query:"type_id"`
+	Year          string `query:"year"`
+	LegalFieldID  int64  `query:"legal_field_id"`
+	LegalStatusID int64  `query:"legal_status_id"`
+	Subject       string `query:"subject"`
+	Page          int    `query:"page"`
 }
 
 func Index(r *web.Request) *web.Response {

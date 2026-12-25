@@ -7,10 +7,11 @@ import (
 	"strings"
 
 	"go.laravel.com/console"
-	"go.laravel.com/db"
 	"go.laravel.com/model"
-	"golang.org/x/crypto/bcrypt"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 
+	"app/actions"
 	"app/models"
 )
 
@@ -22,8 +23,10 @@ type UserCreate struct {
 	role     string
 }
 
-func (*UserCreate) Name() string        { return "user:create" }
-func (*UserCreate) Description() string { return "Create an admin/staff user non-interactively" }
+func (*UserCreate) Name() string { return "user:create" }
+func (*UserCreate) Description() string {
+	return "Create an admin/staff user non-interactively"
+}
 
 func (u *UserCreate) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&u.username, "username", "", "Unique login username (required)")
@@ -33,52 +36,46 @@ func (u *UserCreate) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&u.role, "role", "", "Optional role name to assign (created if missing)")
 }
 
+type userCreateInput struct {
+	Username string
+	Email    string
+	Password string
+}
+
+func (in *userCreateInput) Rules() validation.Rules {
+	fields := []validation.FieldRules{
+		rule.Field(&in.Username, rule.Required, rule.Min(2), rule.Max(255), model.Unique[models.User]().IgnoreCase()),
+		rule.Field(&in.Password, rule.Required, rule.Min(8)),
+	}
+	if strings.TrimSpace(in.Email) != "" {
+		fields = append(fields, rule.Field(&in.Email, rule.Email, rule.Max(255), model.Unique[models.User]("email")))
+	}
+	return validation.For(in, fields...)
+}
+
 func (u *UserCreate) Run(ctx context.Context, c *console.Console) error {
-	username := strings.TrimSpace(u.username)
-	if username == "" || u.password == "" {
-		return errors.New("--username and --password are required")
+	in := userCreateInput{
+		Username: strings.TrimSpace(u.username),
+		Email:    strings.TrimSpace(u.email),
+		Password: u.password,
 	}
-
-	name := strings.TrimSpace(u.name)
-	if name == "" {
-		name = username
-	}
-
-	hash, err := bcrypt.GenerateFromPassword([]byte(u.password), bcrypt.DefaultCost)
+	failed, err := validation.Validate(ctx, &in)
 	if err != nil {
 		return err
 	}
-
-	var emailPtr *string
-	if e := strings.TrimSpace(u.email); e != "" {
-		emailPtr = &e
+	if len(failed) > 0 {
+		return errors.New("username, email, and password must be valid")
 	}
 
-	user := models.User{
-		Username: username,
-		Name:     name,
-		Email:    emailPtr,
-		Password: string(hash),
-		Status:   models.UserStatusActive,
-	}
-	if err := model.Create(ctx, &user); err != nil {
+	user, err := actions.CreateUser(ctx, actions.NewUser{
+		Username: in.Username,
+		Name:     strings.TrimSpace(u.name),
+		Email:    in.Email,
+		Password: in.Password,
+		RoleName: strings.TrimSpace(u.role),
+	})
+	if err != nil {
 		return err
-	}
-
-	if roleName := strings.TrimSpace(u.role); roleName != "" {
-		role, err := model.Query[models.Role]().WhereEq("name", roleName).First(ctx)
-		if err != nil {
-			role = models.Role{Name: roleName}
-			if err := model.Create(ctx, &role); err != nil {
-				return err
-			}
-		}
-		if err := db.Table("user_roles").Insert(ctx, db.Values{
-			"user_id": user.ID,
-			"role_id": role.ID,
-		}); err != nil {
-			return err
-		}
 	}
 
 	c.Successf("Created user %q (id=%d).", user.Username, user.ID)

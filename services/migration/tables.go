@@ -9,22 +9,22 @@ import (
 type RowMap map[string]any
 
 type TransformContext struct {
-	UserIDs             map[int64]bool
-	DocumentIDs         map[int64]bool
-	DocumentTypeIDs     map[int64]bool
-	LanguageByName      map[string]int64
-	LegalFieldByName    map[string]int64
-	PublisherByName     map[string]int64
-	LegalStatusByName   map[string]int64
-	AffairByName        map[string]int64
-	InitiatorByName     map[string]int64
+	UserIDs              map[int64]bool
+	DocumentIDs          map[int64]bool
+	DocumentTypeIDs      map[int64]bool
+	LanguageByName       map[string]int64
+	LegalFieldByName     map[string]int64
+	PublisherByName      map[string]int64
+	LegalStatusByName    map[string]int64
+	AffairByName         map[string]int64
+	InitiatorByName      map[string]int64
 	ClassificationByName map[string]int64
-	MaterialByName      map[string]int64
-	FrequencyByName     map[string]int64
-	RegionIDs           map[int64]bool
-	RoleIDByName        map[string]int64
-	PermissionIDByName  map[string]int64
-	Warnings            *[]string
+	MaterialByName       map[string]int64
+	FrequencyByName      map[string]int64
+	RegionIDs            map[int64]bool
+	RoleIDByName         map[string]int64
+	PermissionIDByName   map[string]int64
+	Warnings             *[]string
 }
 
 func (tc *TransformContext) Warn(format string, args ...any) {
@@ -731,26 +731,6 @@ func AllTableSpecs() []TableSpec {
 					*id, *pubDate, StringValue(r["judul"]), StringValue(r["isi"]),
 					RelativeKey("uploads/backend", StringValue(r["image"])),
 					ParseBool(r["status"], true),
-					tc.ValidUserID(r["created_by"]), tc.ValidUserID(r["updated_by"]),
-					ParseTimestamp(r["created_at"]), ParseTimestamp(r["updated_at"]),
-				}, true
-			},
-		},
-		{
-			Name:         "guestbook_entries",
-			SourceTable:  "buku_tamu",
-			TargetTable:  "guestbook_entries",
-			Columns:      []string{"id", "guest_name", "institution", "visit_date", "membership", "phone", "email", "purpose", "created_by", "updated_by", "created_at", "updated_at"},
-			ConflictCols: []string{"id"},
-			SequenceCol:  "id",
-			Transform: func(r RowMap, tc *TransformContext) ([]any, bool) {
-				id := NullableInt64(r["id"])
-				if id == nil {
-					return nil, false
-				}
-				return []any{
-					*id, StringValue(r["nama_tamu"]), NullableString(r["institusi_tamu"]), ParseDate(r["tanggal_masuk"]),
-					NullableString(r["anggota"]), NullableString(r["no_telp"]), NullableString(r["email"]), NullableString(r["keperluan"]),
 					tc.ValidUserID(r["created_by"]), tc.ValidUserID(r["updated_by"]),
 					ParseTimestamp(r["created_at"]), ParseTimestamp(r["updated_at"]),
 				}, true

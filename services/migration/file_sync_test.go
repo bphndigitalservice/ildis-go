@@ -22,10 +22,10 @@ func TestFileSyncMappingIdempotencyDryRunAndVerifyDB(t *testing.T) {
 
 	srcRoot := t.TempDir()
 	files := map[string]string{
-		"common/dokumen/uu-1.pdf":          "%PDF-1.4 sample",
-		"backend/web/uploads/cover.jpg":    "JPEGDATA",
-		"frontend/web/uploads/banner.png":  "PNGDATA",
-		"images/logo.svg":                  "<svg/>",
+		"common/dokumen/uu-1.pdf":         "%PDF-1.4 sample",
+		"backend/web/uploads/cover.jpg":   "JPEGDATA",
+		"frontend/web/uploads/banner.png": "PNGDATA",
+		"images/logo.svg":                 "<svg/>",
 	}
 	for rel, content := range files {
 		full := filepath.Join(srcRoot, rel)

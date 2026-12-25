@@ -38,23 +38,6 @@ type News struct {
 
 func (News) TableName() string { return "news" }
 
-type GuestbookEntry struct {
-	model.Model
-
-	ID          int64      `json:"id"`
-	GuestName   string     `json:"guest_name"`
-	Institution *string    `json:"institution"`
-	VisitDate   *time.Time `json:"visit_date"`
-	Membership  *string    `json:"membership"`
-	Phone       *string    `json:"phone"`
-	Email       *string    `json:"email"`
-	Purpose     *string    `json:"purpose"`
-	CreatedBy   *int64     `json:"created_by"`
-	UpdatedBy   *int64     `json:"updated_by"`
-	CreatedAt   *time.Time `json:"created_at"`
-	UpdatedAt   *time.Time `json:"updated_at"`
-}
-
 type PublicFeedback struct {
 	model.Model
 

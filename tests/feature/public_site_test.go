@@ -110,14 +110,10 @@ func TestPublicSiteCatalogPUUNewsSitemapAndCommunity(t *testing.T) {
 		t.Fatalf("expected sitemap to exclude unpublished regulation, got: %s", body)
 	}
 
-	// Community submissions: Guestbook
+	client.Get("/buku-tamu").AssertStatus(http.StatusNotFound)
 	client.Post("/buku-tamu", url.Values{
-		"guest_name":  {"Budi Santoso"},
-		"institution": {"Universitas Indonesia"},
-		"email":       {"budi@example.com"},
-		"purpose":     {"Riset peraturan"},
-	}).AssertRedirect("/buku-tamu")
-	client.AssertDatabaseHas("guestbook_entries", db.Values{"guest_name": "Budi Santoso"})
+		"guest_name": {"Budi Santoso"},
+	}).AssertStatus(http.StatusNotFound)
 
 	// Community submissions: Public feedback
 	client.Post("/masukan-masyarakat", url.Values{

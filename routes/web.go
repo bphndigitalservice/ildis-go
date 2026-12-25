@@ -56,8 +56,6 @@ func Web(route *routing.Router, cfg *config.Config) {
 	// Profile, Statistics, Community
 	route.Get("/profil", pubpages.Profile).Name("profile")
 	route.Get("/statistik", pubpages.Statistics).Name("statistics")
-	route.Get("/buku-tamu", pubcommunity.GuestbookCreate).Name("guestbook.create")
-	route.Post("/buku-tamu", pubcommunity.GuestbookStore).Name("guestbook.store")
 	route.Get("/masukan-masyarakat", pubcommunity.FeedbackCreate).Name("feedback.create")
 	route.Post("/masukan-masyarakat", pubcommunity.FeedbackStore).Name("feedback.store")
 	route.Get("/survey-kepuasan", pubcommunity.SurveyCreate).Name("survey.create")

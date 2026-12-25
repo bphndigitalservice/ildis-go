@@ -17,8 +17,10 @@ type VisitorAggregate struct {
 	dateStr string
 }
 
-func (*VisitorAggregate) Name() string        { return "visitor:aggregate" }
-func (*VisitorAggregate) Description() string { return "Rebuild visitor_stats rollups from visitor_logs" }
+func (*VisitorAggregate) Name() string { return "visitor:aggregate" }
+func (*VisitorAggregate) Description() string {
+	return "Rebuild visitor_stats rollups from visitor_logs"
+}
 
 func (v *VisitorAggregate) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&v.dateStr, "date", "", "Target date (YYYY-MM-DD, defaults to today UTC)")

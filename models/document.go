@@ -79,19 +79,19 @@ type DocumentRegulation struct {
 type DocumentPublication struct {
 	model.Model
 
-	DocumentID             int64   `json:"document_id"`
-	CallNumber             *string `json:"call_number"`
-	Edition                *string `json:"edition"`
-	Printing               *string `json:"printing"`
-	ISBN                   *string `json:"isbn"`
-	PhysicalDescription    *string `json:"physical_description"`
-	SeriesTitle            *string `json:"series_title"`
-	SpecificDetailInfo     *string `json:"specific_detail_info"`
-	BookRegistrationNumber *string `json:"book_registration_number"`
-	ClassificationID       *int64  `json:"classification_id"`
-	MaterialDesignationID  *int64  `json:"material_designation_id"`
-	PublicationFrequencyID *int64  `json:"publication_frequency_id"`
-	AcquisitionSource      *string `json:"acquisition_source"`
+	DocumentID              int64   `json:"document_id"`
+	CallNumber              *string `json:"call_number"`
+	Edition                 *string `json:"edition"`
+	Printing                *string `json:"printing"`
+	ISBN                    *string `json:"isbn"`
+	PhysicalDescription     *string `json:"physical_description"`
+	SeriesTitle             *string `json:"series_title"`
+	SpecificDetailInfo      *string `json:"specific_detail_info"`
+	BookRegistrationNumber  *string `json:"book_registration_number"`
+	ClassificationID        *int64  `json:"classification_id"`
+	MaterialDesignationID   *int64  `json:"material_designation_id"`
+	PublicationFrequencyID  *int64  `json:"publication_frequency_id"`
+	AcquisitionSource       *string `json:"acquisition_source"`
 	ResponsibilityStatement *string `json:"responsibility_statement"`
 }
 

@@ -61,9 +61,9 @@ func TestReferenceSchema(t *testing.T) {
 	}
 
 	if err := db.Table("regencies").Insert(ctx, db.Values{
-		"id":          "3171",
-		"province_id": "31",
-		"name":        "Jakarta Selatan",
+		"id":           "3171",
+		"province_id":  "31",
+		"name":         "Jakarta Selatan",
 		"regency_code": "71",
 	}); err != nil {
 		t.Fatalf("insert regency: %v", err)

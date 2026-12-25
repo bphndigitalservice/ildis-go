@@ -22,7 +22,6 @@ func TestCmsAnalyticsSchema(t *testing.T) {
 		"draft_requests",
 		"news_categories",
 		"news",
-		"guestbook_entries",
 		"public_feedback",
 		"suggestions",
 		"satisfaction_options",
@@ -47,6 +46,19 @@ func TestCmsAnalyticsSchema(t *testing.T) {
 		if !exists {
 			t.Fatalf("expected table %q to exist", table)
 		}
+	}
+
+	guestbookExists, err := db.SelectOne[bool](ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM information_schema.tables
+			WHERE table_schema = 'public' AND table_name = ?
+		)
+	`, "guestbook_entries")
+	if err != nil {
+		t.Fatalf("checking table guestbook_entries: %v", err)
+	}
+	if guestbookExists {
+		t.Fatal("expected guestbook_entries table to be dropped")
 	}
 
 	// Verify unique news.slug

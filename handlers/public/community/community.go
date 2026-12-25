@@ -1,7 +1,6 @@
 package community
 
 import (
-	"go.laravel.com/date"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -10,46 +9,6 @@ import (
 
 	"app/models"
 )
-
-type GuestbookForm struct {
-	GuestName   string  `json:"guest_name"`
-	Institution *string `json:"institution"`
-	Phone       *string `json:"phone"`
-	Email       *string `json:"email"`
-	Purpose     *string `json:"purpose"`
-}
-
-func (f *GuestbookForm) Rules() validation.Rules {
-	return validation.For(f,
-		rule.Field(&f.GuestName, rule.Required, rule.Max(255)),
-	)
-}
-
-func GuestbookCreate(r *web.Request) *web.Response {
-	return inertia.Render("public/Guestbook", inertia.Props{})
-}
-
-func GuestbookStore(r *web.Request) *web.Response {
-	form, err := r.Validate[GuestbookForm]()
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	today := date.Now(r).UTC()
-	entry := models.GuestbookEntry{
-		GuestName:   form.GuestName,
-		Institution: form.Institution,
-		VisitDate:   &today,
-		Phone:       form.Phone,
-		Email:       form.Email,
-		Purpose:     form.Purpose,
-	}
-	if err := model.Create(r, &entry); err != nil {
-		return web.Fail(err)
-	}
-
-	return web.Redirect("/buku-tamu").With("status", "Terima kasih telah mengisi buku tamu.")
-}
 
 type FeedbackForm struct {
 	DraftRegulationID *int64  `json:"draft_regulation_id"`

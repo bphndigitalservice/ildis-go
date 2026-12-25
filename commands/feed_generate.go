@@ -14,8 +14,10 @@ type FeedGenerate struct {
 	disk    string
 }
 
-func (*FeedGenerate) Name() string        { return "feed:generate-document" }
-func (*FeedGenerate) Description() string { return "Generate JDIHN document.json feed from published documents" }
+func (*FeedGenerate) Name() string { return "feed:generate-document" }
+func (*FeedGenerate) Description() string {
+	return "Generate JDIHN document.json feed from published documents"
+}
 
 func (f *FeedGenerate) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&f.baseURL, "base-url", "", "Override APP_URL for generated links")

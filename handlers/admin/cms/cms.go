@@ -45,13 +45,11 @@ func Index(r *web.Request) *web.Response {
 	newsList, _ := model.Query[models.News]().OrderByDesc("id").Limit(30).Get(ctx)
 	settings, _ := model.Query[models.SiteSetting]().OrderBy("key").Limit(100).Get(ctx)
 	feedback, _ := model.Query[models.PublicFeedback]().OrderByDesc("id").Limit(30).Get(ctx)
-	guestbook, _ := model.Query[models.GuestbookEntry]().OrderByDesc("id").Limit(30).Get(ctx)
 
 	return inertia.Render("admin/cms/Index", inertia.Props{
-		"news":      newsList,
-		"settings":  settings,
-		"feedback":  feedback,
-		"guestbook": guestbook,
+		"news":     newsList,
+		"settings": settings,
+		"feedback": feedback,
 	})
 }
 

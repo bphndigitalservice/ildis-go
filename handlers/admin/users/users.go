@@ -4,16 +4,15 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
-	"go.laravel.com/db"
+	"go.laravel.com/date"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
-	"golang.org/x/crypto/bcrypt"
 
+	"app/actions"
 	"app/models"
 )
 
@@ -26,21 +25,28 @@ type CreateUserForm struct {
 }
 
 func (f *CreateUserForm) Rules() validation.Rules {
-	return validation.For(f,
-		rule.Field(&f.Username, rule.Required, rule.Max(100)),
+	fields := []validation.FieldRules{
+		rule.Field(&f.Username, rule.Required, rule.Min(2), rule.Max(255), model.Unique[models.User]().IgnoreCase()),
 		rule.Field(&f.Name, rule.Required, rule.Max(255)),
 		rule.Field(&f.Password, rule.Required, rule.Min(8)),
-	)
+	}
+	if strings.TrimSpace(f.Email) != "" {
+		fields = append(fields, rule.Field(&f.Email, rule.Email, rule.Max(255), model.Unique[models.User]("email")))
+	}
+	if f.RoleID > 0 {
+		fields = append(fields, rule.Field(&f.RoleID, model.Exists[models.Role]("id")))
+	}
+
+	return validation.For(f, fields...)
 }
 
 func Index(r *web.Request) *web.Response {
-	ctx := r.Context()
-	usersList, err := model.Query[models.User]().OrderByDesc("id").Limit(100).Get(ctx)
+	usersList, err := model.Query[models.User]().OrderByDesc("id").Limit(100).Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	roles, _ := model.Query[models.Role]().OrderBy("name").Get(ctx)
-	permissions, _ := model.Query[models.Permission]().OrderBy("name").Get(ctx)
+	roles, _ := model.Query[models.Role]().OrderBy("name").Get(r)
+	permissions, _ := model.Query[models.Permission]().OrderBy("name").Get(r)
 
 	return inertia.Render("admin/users/Index", inertia.Props{
 		"users":       usersList,
@@ -54,32 +60,17 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	ctx := r.Context()
-	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
-	if err != nil {
+
+	if _, err := actions.CreateUser(r, actions.NewUser{
+		Username: in.Username,
+		Name:     in.Name,
+		Email:    in.Email,
+		Password: in.Password,
+		RoleID:   in.RoleID,
+	}); err != nil {
 		return web.Fail(err)
 	}
-	now := time.Now()
-	user := models.User{
-		Username:  strings.TrimSpace(in.Username),
-		Name:      strings.TrimSpace(in.Name),
-		Password:  string(hash),
-		Status:    models.UserStatusActive,
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
-	if e := strings.TrimSpace(in.Email); e != "" {
-		user.Email = &e
-	}
-	if err := model.Create(ctx, &user); err != nil {
-		return web.Fail(err)
-	}
-	if in.RoleID > 0 {
-		_ = db.Table("user_roles").Insert(ctx, db.Values{
-			"user_id": user.ID,
-			"role_id": in.RoleID,
-		})
-	}
+
 	return web.Redirect("/admin/users")
 }
 
@@ -88,7 +79,7 @@ func ToggleStatus(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Abort(http.StatusNotFound)
 	}
-	user, err := model.Find[models.User](r.Context(), id)
+	user, err := model.Find[models.User](r, id)
 	if err != nil {
 		return web.Abort(http.StatusNotFound)
 	}
@@ -97,8 +88,11 @@ func ToggleStatus(r *web.Request) *web.Response {
 	} else {
 		user.Status = models.UserStatusActive
 	}
-	user.UpdatedAt = time.Now()
-	if err := model.Save(r.Context(), &user); err != nil {
+	user.UpdatedAt = date.Now(r)
+	if current := models.CurrentUser(r); current != nil {
+		user.UpdatedBy = &current.ID
+	}
+	if err := model.Save(r, &user); err != nil {
 		return web.Fail(err)
 	}
 	return web.Redirect("/admin/users")

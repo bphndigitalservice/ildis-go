@@ -99,6 +99,7 @@ func TestCopyStagedUpsertIdempotencySequenceResetAndDryRun(t *testing.T) {
 	dropped := map[string]bool{
 		"stock_opname": true, "eksemplar": true, "circulation": true,
 		"member": true, "user_member": true, "pcounter_users": true, "auth_rule": true,
+		"buku_tamu": true, "guestbook_entries": true,
 	}
 	for _, s := range specs {
 		if dropped[s.SourceTable] || dropped[s.TargetTable] {
