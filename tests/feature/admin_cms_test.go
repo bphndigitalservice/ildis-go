@@ -113,3 +113,48 @@ func TestAdminCmsAuthCrudUploadPublishAndFeedTrigger(t *testing.T) {
 		t.Fatalf("expected feed/document.json to exist after manual trigger, exists=%v err=%v", feedExists, err)
 	}
 }
+
+func TestAdminDocumentsCanBeSearchedByKeyword(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	adminUser := client.Create(factories.User)
+	superRole := models.Role{Name: "superadmin"}
+	if err := model.Create(ctx, &superRole); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("user_roles").Insert(ctx, db.Values{
+		"user_id": adminUser.ID,
+		"role_id": superRole.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	teslaTEU := "Badan Tesla"
+	otherTEU := "Lainnya"
+	tesla := models.Document{
+		DocumentTypeCode: models.DocumentTypeRegulation,
+		Title:            "Tesla Regulation",
+		TEU:              &teslaTEU,
+		IsPublished:      true,
+	}
+	if err := model.Create(ctx, &tesla); err != nil {
+		t.Fatal(err)
+	}
+	other := models.Document{
+		DocumentTypeCode: models.DocumentTypeMonograph,
+		Title:            "Unrelated Monograph",
+		TEU:              &otherTEU,
+		IsPublished:      true,
+	}
+	if err := model.Create(ctx, &other); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&adminUser).Get("/admin/documents?q=tesla").
+		AssertOK().
+		AssertInertia("admin/documents/Index").
+		AssertProp("filters.q", "tesla").
+		AssertPropCount("documents", 1).
+		AssertProp("documents.0.title", "Tesla Regulation")
+}

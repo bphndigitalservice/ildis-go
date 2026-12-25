@@ -4,6 +4,8 @@ import (
 	"encoding/xml"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -68,7 +70,12 @@ func TestPublicSiteCatalogPUUNewsSitemapAndCommunity(t *testing.T) {
 	}
 
 	// Home page
-	client.Get("/").AssertOK().AssertInertia("public/Home")
+	client.Get("/").AssertOK().AssertInertia("public/Home").
+		AssertPropCount("counts", 4).
+		AssertPropCount("latestDocs", 4).
+		AssertPropCount("latestNews", 1).
+		AssertProp("latestDocs.0.title", "Putusan MK 2026").
+		AssertProp("latestNews.0.title", "Kegiatan JDIH 2026")
 
 	// Catalog & detail routes (published -> 200, unpublished -> 404)
 	client.Get("/dokumen").AssertOK().AssertInertia("public/DocumentsIndex")
@@ -85,7 +92,10 @@ func TestPublicSiteCatalogPUUNewsSitemapAndCommunity(t *testing.T) {
 	client.Get("/pembentukan-puu/ruu-keamanan-siber").AssertOK().AssertInertia("public/LegislationShow")
 
 	// News
-	client.Get("/berita").AssertOK().AssertInertia("public/NewsIndex")
+	newsIndex := client.Get("/berita").AssertOK().AssertInertia("public/NewsIndex")
+	newsIndex.AssertPropMissing("q")
+	newsIndex.AssertPropMissing("filters")
+	assertNewsIndexHasNoSearch(t)
 	client.Get("/berita/kegiatan-jdih-2026").AssertOK().AssertInertia("public/NewsShow")
 
 	// Profile & Statistics
@@ -133,4 +143,121 @@ func TestPublicSiteCatalogPUUNewsSitemapAndCommunity(t *testing.T) {
 		"comment":                {"Layanan cepat dan jelas."},
 	}).AssertRedirect("/survey-kepuasan")
 	client.AssertDatabaseHas("satisfaction_surveys", db.Values{"satisfaction_option_id": opt.ID})
+}
+
+func TestPublicCatalogAcceptsKeywordAndYearQuery(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	mkDoc := func(title, slugStr, year string) {
+		s := slugStr
+		y := year
+		doc := models.Document{
+			DocumentTypeCode: models.DocumentTypeRegulation,
+			Title:            title,
+			Slug:             &s,
+			PublicationYear:  &y,
+			IsPublished:      true,
+		}
+		if err := model.Create(ctx, &doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mkDoc("Tesla Katalog 2024", "tesla-katalog-2024", "2024")
+	mkDoc("Tesla Katalog 2023", "tesla-katalog-2023", "2023")
+	mkDoc("Lainnya Katalog 2024", "lainnya-katalog-2024", "2024")
+
+	client.Get("/dokumen?q=tesla&year=2024").AssertOK().AssertInertia("public/DocumentsIndex").
+		AssertProp("filters.q", "tesla").
+		AssertProp("filters.year", "2024").
+		AssertProp("result.total", 1).
+		AssertPropCount("result.items", 1).
+		AssertProp("result.items.0.title", "Tesla Katalog 2024")
+
+	client.Get("/dokumen?q=tidak-ada&year=2024").AssertOK().AssertInertia("public/DocumentsIndex").
+		AssertProp("filters.q", "tidak-ada").
+		AssertProp("filters.year", "2024").
+		AssertProp("result.total", 0).
+		AssertPropCount("result.items", 0)
+
+	client.Get("/dokumen?q=tesla&year=1999").AssertOK().AssertInertia("public/DocumentsIndex").
+		AssertProp("filters.q", "tesla").
+		AssertProp("filters.year", "1999").
+		AssertProp("result.total", 0).
+		AssertPropCount("result.items", 0)
+}
+
+func TestPublicPagesShareSiteAndVisitorFooterProps(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	instansi := "JDIH Uji"
+	setting := models.SiteSetting{Key: "instansi", Value: &instansi}
+	if err := model.Create(ctx, &setting); err != nil {
+		t.Fatal(err)
+	}
+
+	logo := "logo_jdihn.png"
+	logoSetting := models.SiteSetting{Key: "logo-header", Value: &logo}
+	if err := model.Create(ctx, &logoSetting); err != nil {
+		t.Fatal(err)
+	}
+
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	if err := db.Table("visitor_stats").Insert(ctx, db.Values{
+		"stat_type":     models.VisitorStatDaily,
+		"stat_date":     today,
+		"document_id":   nil,
+		"total_visits":  9,
+		"unique_visits": 7,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Get("/").AssertOK().AssertInertia("public/Home").
+		AssertProp("site.instansi", "JDIH Uji").
+		AssertProp("site.logo", "/common/dokumen/logo_jdihn.png").
+		AssertProp("visitor.today", 7)
+}
+
+func assertNewsIndexHasNoSearch(t *testing.T) {
+	t.Helper()
+
+	pagePath := newsIndexPagePath(t)
+	src, err := os.ReadFile(pagePath)
+	if err != nil {
+		t.Fatalf("read news index page: %v", err)
+	}
+
+	page := string(src)
+	for _, needle := range []string{
+		`name="q"`,
+		`name='q'`,
+		`type="search"`,
+		`type='search'`,
+		`id="catalog-q"`,
+		`id="home-search"`,
+	} {
+		if strings.Contains(page, needle) {
+			t.Fatalf("news index must remain a single list without a search field, found %s in %s", needle, pagePath)
+		}
+	}
+}
+
+func newsIndexPagePath(t *testing.T) string {
+	t.Helper()
+
+	candidates := []string{
+		filepath.Join("resources", "js", "pages", "public", "NewsIndex.tsx"),
+		filepath.Join("..", "..", "resources", "js", "pages", "public", "NewsIndex.tsx"),
+	}
+	for _, candidate := range candidates {
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate
+		}
+	}
+
+	t.Fatal("could not find resources/js/pages/public/NewsIndex.tsx")
+	return ""
 }

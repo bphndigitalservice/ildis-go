@@ -58,8 +58,9 @@ func Index(r *web.Request) *web.Response {
 
 	query := model.Query[models.Document]()
 	if q != "" {
-		like := "%" + q + "%"
-		query = query.Where("title ILIKE ? OR teu ILIKE ?", like, like)
+		query = query.WhereGroup(func(b *model.Builder[models.Document]) *model.Builder[models.Document] {
+			return b.WhereContains("title", q).OrWhereLike("teu", "%"+q+"%", false)
+		})
 	}
 	if typeCode != "" {
 		if n, err := strconv.Atoi(typeCode); err == nil {

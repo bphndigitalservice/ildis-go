@@ -1,5 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
-import PublicLayout from '../../components/PublicLayout';
+
+import PublicLayout from '@/components/PublicLayout';
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface Draft {
     id: number;
@@ -13,18 +15,20 @@ export default function LegislationIndex({ drafts = [] }: { drafts: Draft[] }) {
     return (
         <PublicLayout>
             <Head title="Pembentukan PUU" />
-            <h1 className="text-2xl font-bold mb-6">Pembentukan Peraturan Perundang-undangan</h1>
-            <div className="space-y-3">
-                {drafts.map((d) => (
-                    <Link
-                        key={d.id}
-                        href={`/pembentukan-puu/${d.slug || d.id}`}
-                        className="block rounded-xl bg-white p-5 border border-slate-200 hover:border-slate-400"
-                    >
-                        <div className="font-semibold text-slate-900">{d.title}</div>
-                        {d.year && <div className="text-xs text-slate-500 mt-1">Tahun {d.year}</div>}
-                    </Link>
-                ))}
+            <div className="flex flex-col gap-6">
+                <h1 className="text-2xl font-semibold tracking-tight">Pembentukan Peraturan Perundang-undangan</h1>
+                <div className="flex flex-col gap-3">
+                    {drafts.map((d) => (
+                        <Link key={d.id} href={`/pembentukan-puu/${d.slug || d.id}`} className="block">
+                            <Card size="sm">
+                                <CardHeader>
+                                    <CardTitle>{d.title}</CardTitle>
+                                    {d.year ? <CardDescription>Tahun {d.year}</CardDescription> : null}
+                                </CardHeader>
+                            </Card>
+                        </Link>
+                    ))}
+                </div>
             </div>
         </PublicLayout>
     );

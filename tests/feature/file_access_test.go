@@ -114,3 +114,59 @@ func TestDokumenFileAccessAndDiskAbstraction(t *testing.T) {
 	}
 	client.Get("/feed/document.json").AssertOK()
 }
+
+func TestPublicSiteLogoFileIsDownloadable(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("local"))
+	ctx := client.Context()
+
+	if err := appstorage.Put(ctx, "local", "dokumen/logo_jdihn.png", bytes.NewReader([]byte("PNGLOGO")), "image/png"); err != nil {
+		t.Fatal(err)
+	}
+
+	logo := "logo_jdihn.png"
+	setting := models.SiteSetting{Key: "logo-header", Value: &logo}
+	if err := model.Create(ctx, &setting); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Get("/common/dokumen/logo_jdihn.png").AssertOK()
+}
+
+func TestUnpublishedAttachmentMatchingLogoFilenameStaysPrivate(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("local"))
+	ctx := client.Context()
+
+	logo := "logo_jdihn.png"
+	if err := appstorage.Put(ctx, "local", "dokumen/"+logo, bytes.NewReader([]byte("SECRET")), "image/png"); err != nil {
+		t.Fatal(err)
+	}
+
+	setting := models.SiteSetting{Key: "logo-header", Value: &logo}
+	if err := model.Create(ctx, &setting); err != nil {
+		t.Fatal(err)
+	}
+
+	draftDoc := models.Document{
+		DocumentTypeCode: models.DocumentTypeRegulation,
+		Title:            "Draft With Logo Filename",
+		IsPublished:      false,
+	}
+	if err := model.Create(ctx, &draftDoc); err != nil {
+		t.Fatal(err)
+	}
+	draftPath := "dokumen/" + logo
+	draftAtt := models.DocumentAttachment{
+		DocumentID: draftDoc.ID,
+		Title:      "Lampiran Draft",
+		FilePath:   &draftPath,
+		Status:     1,
+	}
+	if err := model.Create(ctx, &draftAtt); err != nil {
+		t.Fatal(err)
+	}
+
+	res := client.Get("/common/dokumen/" + logo)
+	if res.Status != http.StatusForbidden && res.Status != http.StatusNotFound {
+		t.Fatalf("expected 403 or 404 for unpublished attachment named like the site logo, got %d", res.Status)
+	}
+}

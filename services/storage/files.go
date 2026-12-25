@@ -143,24 +143,56 @@ func CanAccessDocumentFile(ctx context.Context, filename string, user *models.Us
 		return false, false, fmt.Errorf("storage: lookup document file access: %w", err)
 	}
 
-	if len(rows) == 0 {
-		if user != nil {
-			ok, err := models.HasAnyPermission(ctx, user.ID, "documents.view", "documents.manage")
-			return ok, false, err
-		}
-		return false, false, nil
-	}
-
 	for _, row := range rows {
 		if row.IsPublished {
 			return true, true, nil
 		}
 	}
 
-	if user == nil {
-		return false, true, nil
+	if len(rows) > 0 {
+		if user == nil {
+			return false, true, nil
+		}
+
+		ok, err := models.HasAnyPermission(ctx, user.ID, "documents.view", "documents.manage")
+		return ok, true, err
 	}
 
-	ok, err := models.HasAnyPermission(ctx, user.ID, "documents.view", "documents.manage")
-	return ok, true, err
+	publicLogo, err := isPublicSiteLogo(ctx, base)
+	if err != nil {
+		return false, false, err
+	}
+	if publicLogo {
+		return true, true, nil
+	}
+
+	if user != nil {
+		ok, err := models.HasAnyPermission(ctx, user.ID, "documents.view", "documents.manage")
+		return ok, false, err
+	}
+	return false, false, nil
+}
+
+type siteLogoValue struct {
+	Value *string
+}
+
+func isPublicSiteLogo(ctx context.Context, filename string) (bool, error) {
+	rows, err := db.Select[siteLogoValue](ctx, `
+		SELECT value
+		FROM site_settings
+		WHERE key = 'logo-header'
+		  AND value IS NOT NULL
+	`)
+	if err != nil {
+		return false, fmt.Errorf("storage: lookup site logo: %w", err)
+	}
+
+	for _, row := range rows {
+		if row.Value != nil && path.Base(strings.TrimSpace(*row.Value)) == filename {
+			return true, nil
+		}
+	}
+
+	return false, nil
 }

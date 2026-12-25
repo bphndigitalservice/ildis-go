@@ -1,5 +1,8 @@
 import { Head } from '@inertiajs/react';
-import PublicLayout from '../../components/PublicLayout';
+
+import PublicLayout from '@/components/PublicLayout';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 interface YearStat {
     year?: string | null;
@@ -14,34 +17,70 @@ interface VisitorStat {
     unique_visits: number;
 }
 
-export default function Statistics({ byYear = [], visitorStats = [] }: { byYear: YearStat[]; visitorStats: VisitorStat[] }) {
+export default function Statistics({
+    byYear = [],
+    visitorStats = [],
+}: {
+    byYear: YearStat[];
+    visitorStats: VisitorStat[];
+}) {
     return (
         <PublicLayout>
             <Head title="Statistik" />
-            <h1 className="text-2xl font-bold mb-6">Statistik Dokumen & Pengunjung</h1>
-            <div className="grid md:grid-cols-2 gap-6">
-                <section className="rounded-xl bg-white border border-slate-200 p-6">
-                    <h2 className="font-semibold mb-4">Dokumen per Tahun</h2>
-                    <ul className="space-y-2 text-sm">
-                        {byYear.map((row, i) => (
-                            <li key={i} className="flex justify-between border-b border-slate-100 pb-1">
-                                <span>{row.year || 'Tidak diketahui'}</span>
-                                <span className="font-semibold">{row.count}</span>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-                <section className="rounded-xl bg-white border border-slate-200 p-6">
-                    <h2 className="font-semibold mb-4">Ringkasan Kunjungan</h2>
-                    <ul className="space-y-2 text-sm">
-                        {visitorStats.map((v) => (
-                            <li key={v.id} className="flex justify-between border-b border-slate-100 pb-1">
-                                <span>{v.stat_type} ({v.stat_date.slice(0, 10)})</span>
-                                <span className="font-semibold">{v.total_visits} / {v.unique_visits} unik</span>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
+            <div className="flex flex-col gap-6">
+                <h1 className="text-2xl font-semibold tracking-tight">Statistik Dokumen & Pengunjung</h1>
+                <div className="grid gap-6 md:grid-cols-2">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Dokumen per Tahun</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Tahun</TableHead>
+                                        <TableHead className="text-right">Jumlah</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {byYear.map((row, i) => (
+                                        <TableRow key={i}>
+                                            <TableCell>{row.year || 'Tidak diketahui'}</TableCell>
+                                            <TableCell className="text-right font-medium">{row.count}</TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Ringkasan Kunjungan</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Periode</TableHead>
+                                        <TableHead className="text-right">Kunjungan</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {visitorStats.map((v) => (
+                                        <TableRow key={v.id}>
+                                            <TableCell>
+                                                {v.stat_type} ({v.stat_date.slice(0, 10)})
+                                            </TableCell>
+                                            <TableCell className="text-right font-medium">
+                                                {v.total_visits} / {v.unique_visits} unik
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
+                </div>
             </div>
         </PublicLayout>
     );

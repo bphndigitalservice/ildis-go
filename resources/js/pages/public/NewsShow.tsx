@@ -1,5 +1,8 @@
 import { Head } from '@inertiajs/react';
-import PublicLayout from '../../components/PublicLayout';
+
+import PublicLayout from '@/components/PublicLayout';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
+import { plainText } from '@/lib/plain-text';
 
 interface NewsItem {
     id: number;
@@ -12,10 +15,16 @@ export default function NewsShow({ item }: { item: NewsItem }) {
     return (
         <PublicLayout>
             <Head title={item.title} />
-            <article className="rounded-2xl bg-white border border-slate-200 p-8">
-                <h1 className="text-2xl font-bold mb-2">{item.title}</h1>
-                <p className="text-xs text-slate-500 mb-6">{item.published_date.slice(0, 10)}</p>
-                <div className="text-sm text-slate-700 whitespace-pre-line">{item.body}</div>
+            <article className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+                <Card>
+                    <CardHeader>
+                        <h1 className="text-2xl font-semibold tracking-tight">{item.title}</h1>
+                        <CardDescription>{item.published_date.slice(0, 10)}</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="text-sm whitespace-pre-line text-muted-foreground">{plainText(item.body)}</div>
+                    </CardContent>
+                </Card>
             </article>
         </PublicLayout>
     );
