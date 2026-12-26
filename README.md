@@ -1,34 +1,147 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# ILDIS Go
 
-## About Laravel
+**ILDIS Go** adalah versi *spin-off* dari **ILDIS (Indonesian Legal Documentation and Information System)** yang sebelumnya dibangun menggunakan **Yii 2 (PHP + MySQL)**, kini ditulis ulang dengan **Go** menggunakan **Laravel for Go**, **PostgreSQL 15+**, **Inertia v3**, **React 19**, **TypeScript**, dan **Tailwind CSS v4**.
 
-Laravel for Go is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+Aplikasi ini berfungsi sebagai portal **JDIH (Jaringan Dokumentasi dan Informasi Hukum)** sekaligus CMS staf yang dapat dikonfigurasi untuk berbagai instansi anggota JDIH, dengan tetap mempertahankan kompatibilitas tautan berkas lama (`/common/dokumen/{filename}`) dan integrasi *feed* JDIHN.
 
-- [Simple, fast routing engine](https://laravel.com/go/docs/routing).
-- Expressive [request validation](https://laravel.com/go/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/go/docs/session) and [cache](https://laravel.com/go/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/go/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/go/docs/migrations).
-- [Robust background job processing](https://laravel.com/go/docs/queues).
-- [Concurrent task management](https://laravel.com/go/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/go/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/go/docs/broadcasting).
-- Modern full-stack frontend integration with [Inertia](https://laravel.com/go/docs/inertia).
+## Tangkapan Layar
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+| Beranda (Mode Terang) | Beranda (Mode Gelap) |
+| --- | --- |
+| ![Beranda Publik Mode Terang](docs/screenshots/public-home-light.png) | ![Beranda Publik Mode Gelap](docs/screenshots/public-home-dark.png) |
 
-## Learning Laravel
+| Katalog Peraturan (`/peraturan`) | Tentang Kami (`/tentang-kami`) |
+| --- | --- |
+| ![Katalog Peraturan Perundang-undangan](docs/screenshots/public-regulations.png) | ![Halaman Tentang Kami](docs/screenshots/public-about.png) |
 
-Laravel for Go has extensive and thorough [documentation](https://laravel.com/go/docs), making it a breeze to get started with the framework. If you're new to Laravel for Go, start with the [installation guide](https://laravel.com/go/docs/installation).
+---
 
-## Code of Conduct
+## Teknologi
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+- **Backend:** Go 1.27, Laravel for Go, `spatie/laravel-permission-go`
+- **Database:** PostgreSQL 15+ (`tsvector`, `pg_trgm`, `unaccent`) + driver MySQL (hanya baca, untuk migrasi dari ILDIS Yii 2)
+- **Frontend:** Inertia v3, React 19, TypeScript, Tailwind CSS v4, shadcn/ui (`@base-ui/react`), Vite Plus
+- **Penyimpanan Berkas:** Disk lokal (`FILESYSTEM_DISK=local`) atau object storage kompatibel S3 (`FILESYSTEM_DISK=s3` — AWS S3, MinIO, Cloudflare R2)
 
-## Security Vulnerabilities
+---
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Fitur yang Sudah Berjalan
 
-## License
+### Portal Publik JDIH
+- **Beranda (`/`)**: Pencarian dokumen hukum, ringkasan jumlah koleksi, dokumen terbaru, dan berita terbaru.
+- **Katalog & Pencarian Dokumen Hukum** untuk empat jenis dokumen JDIH:
+  - Peraturan Perundang-undangan (`/peraturan`)
+  - Monografi Hukum (`/monografi`)
+  - Artikel Hukum (`/artikel`)
+  - Putusan Pengadilan (`/putusan`)
+  - Pencarian terpadu (`/dokumen`) dengan *full-text search* PostgreSQL, filter, dan halaman detail berbasis *slug* kanonik (`/peraturan/{slug}`, dll.).
+- **Pembentukan PUU (`/pembentukan-puu`)**: Daftar dan halaman detail rancangan peraturan perundang-undangan.
+- **Berita (`/berita`)**: Daftar berita, halaman detail, dan gambar sampul (`/berita/{slug}/sampul`).
+- **Profil, Statistik & Partisipasi Masyarakat**: Tentang Kami (`/tentang-kami`), statistik dokumen & pengunjung (`/statistik`), masukan masyarakat (`/masukan-masyarakat`), dan survei kepuasan (`/survey-kepuasan`).
+- **SEO & Kompatibilitas Lama**:
+  - Sitemap XML dinamis (`/sitemap.xml`).
+  - Feed JSON JDIHN (`/feed/document.json`).
+  - Tautan berkas lama (`/common/dokumen/{filename}`) dengan kontrol akses ketat (berkas dokumen yang belum dipublikasikan/terbatas mengembalikan `403 Forbidden` untuk tamu, serta proteksi *path traversal*).
 
-Laravel for Go is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+### Wizard Instalasi Awal (`/setup`)
+- Wizard web 4 langkah untuk instalasi pertama kali (otomatis terkunci setelah pengguna pertama dibuat).
+- Mendukung mode **Instalasi Baru** (profil instansi, katalog jenis anggota JDIHN, pembuatan superadmin) dan **Migrasi dari ILDIS Yii 2** (uji koneksi MySQL langsung serta migrasi data & berkas otomatis).
+
+### Autentikasi Staf & RBAC
+- Login staf menggunakan *username* (`/login`, `/logout`), kompatibel dengan hash kata sandi bcrypt `$2y$` hasil migrasi dari Yii 2.
+- Hak akses berbasis peran (`superadmin`, Regulation Officer, Librarian, Coordinating Librarian, Library Head) yang diterapkan pada middleware rute admin.
+
+### Admin CMS (`/admin`)
+- **Dashboard (`/admin`)**: Ringkasan untuk staf yang sudah masuk.
+- **Dokumen (`/admin/documents`)**: CRUD lengkap untuk seluruh 4 jenis dokumen, metadata khusus tiap tipe, penyusunan judul otomatis untuk peraturan non-nasional, unggah PDF/abstrak/sampul, pengelolaan lampiran tambahan, serta pengaturan status publikasi & unggulan.
+- **Tipe Dokumen (`/admin/document-types`)**: CRUD lengkap beserta *redirect* dari rute lama `/tipe-dokumen/*`.
+- **Pembentukan PUU (`/admin/legislation`)**: Melihat daftar, menambah, dan menghapus rancangan peraturan, serta melihat daftar usulan rancangan.
+- **Data Referensi (`/admin/reference/*`)**: Menambah dan menghapus Bidang Hukum; melihat daftar Bahasa, Penerbit, dan Pemrakarsa.
+- **CMS (`/admin/cms/*`)**: Melihat & membuat Berita (dengan unggah sampul), mengubah Pengaturan Situs (nama instansi, jenis anggota, situs web, kontak), dan menyetujui Masukan Masyarakat.
+- **Pengguna (`/admin/users`)**: Melihat daftar pengguna/peran/izin, menambah akun staf beserta perannya, serta mengaktifkan/menonaktifkan akun.
+- **Laporan (`/admin/reports`)**: Melihat catatan verifikasi, log aktivitas, statistik pengunjung, dan memicu pembuatan ulang *feed* `document.json` JDIHN.
+
+### CLI, Migrasi & Operasional
+- Perintah CLI migrasi idempoten dari ILDIS Yii 2 ke PostgreSQL + storage (`ildis:migrate`, `ildis:migrate-db`, `ildis:migrate-files`) dengan dukungan `--dry-run`.
+- Tugas terjadwal (`feed:generate-document` setiap jam, `visitor:aggregate` setiap hari) dan perintah bantu (`user:create`, `documents:backfill-slugs`, `feed:export`).
+- `Dockerfile` *multi-stage* siap produksi dan endpoint *healthcheck* `/up`.
+
+---
+
+## Yang Belum Berjalan / Keterbatasan
+
+### CRUD Admin yang Belum Lengkap
+- **Data Referensi (`/admin/reference/*`)**: Bahasa, Penerbit, dan Pemrakarsa saat ini masih **hanya baca (*read-only*)** di antarmuka admin (belum ada tambah, ubah, atau hapus). Bidang Hukum baru mendukung tambah dan hapus (belum ada ubah).
+- **Berita (`/admin/cms/news`)**: Baru mendukung lihat daftar dan buat berita baru; **ubah dan hapus** berita belum tersedia.
+- **Pembentukan PUU (`/admin/legislation`)**: Baru mendukung lihat daftar, tambah, dan hapus rancangan; **ubah rancangan** serta pengelolaan tahapan/usulan belum tersedia.
+- **Moderasi Masukan (`/admin/cms/feedback`)**: Baru mendukung aksi **setujui**; aksi tolak, hapus, atau balas masukan belum tersedia.
+- **Pengguna & Peran (`/admin/users`)**: Baru mendukung tambah pengguna dan aktif/nonaktifkan status; **ubah profil pengguna, reset kata sandi, hapus pengguna, serta kelola peran/izin dari UI** belum tersedia.
+- **Laporan (`/admin/reports`)**: Belum ada fitur ekspor laporan ke CSV, Excel, atau PDF.
+
+### Fitur ILDIS Yii 2 yang Sengaja Tidak Dibawa
+- **Perpustakaan Fisik & Sirkulasi**: Peminjaman buku, pengembalian, denda, dan keanggotaan perpustakaan fisik dari ILDIS lama tidak dipindahkan.
+- **Akun Anggota Publik**: Autentikasi hanya untuk staf internal; tidak ada pendaftaran publik maupun fitur lupa kata sandi mandiri.
+
+### Batasan Teknis
+- **Wajib PostgreSQL 15+**: Tidak dapat berjalan menggunakan MySQL atau SQLite sebagai database utama (memerlukan `UNIQUE NULLS NOT DISTINCT`, `tsvector`, `pg_trgm`, dan `unaccent`). MySQL hanya digunakan sebagai sumber baca saat migrasi data lama.
+- **API Publik Terbatas**: Selain `/feed/document.json`, `/sitemap.xml`, dan `/api/version`, belum tersedia REST/GraphQL API publik yang lengkap.
+
+---
+
+## Menjalankan Secara Lokal
+
+### Prasyarat
+- Go 1.27+
+- Node.js 22.18+ (atau 24.11+)
+- PostgreSQL 15+
+
+### Instalasi
+```bash
+cp .env.example .env
+# Sesuaikan DATABASE_URL (PostgreSQL 15+) dan APP_KEY di file .env
+
+npm install
+go run . migrate
+npm run dev
+```
+
+Buka `http://localhost:8000` di browser. Pada database kosong, aplikasi akan mengarahkan ke wizard `/setup` untuk mengatur profil instansi dan akun superadmin awal (atau langsung migrasi dari database ILDIS Yii 2).
+
+---
+
+## Migrasi dari ILDIS Lama (Yii 2)
+
+Migrasi dapat dilakukan melalui wizard web `/setup` atau lewat CLI:
+
+```bash
+go build -o ildis .
+./ildis migrate
+./ildis ildis:migrate \
+  --mysql-dsn="readonly:pass@tcp(mysql-host:3306)/ildis_legacy?parseTime=true" \
+  --source-dir="/var/www/ildis-legacy/common/dokumen" \
+  --disk="${FILESYSTEM_DISK:-local}" \
+  --dry-run
+```
+
+Hapus flag `--dry-run` untuk menjalankan migrasi penuh. Panduan lengkap cutover produksi dan rollback tersedia di [docs/migration-runbook.md](docs/migration-runbook.md).
+
+---
+
+## Pengujian & Pemeriksaan
+
+```bash
+# Backend
+go test ./...
+go vet ./...
+
+# Frontend
+npm run types:check
+npm run check
+npm run build
+```
+
+---
+
+## Lisensi
+
+Proyek ini berlisensi [MIT](LICENSE.md).
