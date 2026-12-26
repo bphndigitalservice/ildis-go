@@ -1,4 +1,4 @@
-import { router, useForm } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import { type FormEvent } from 'react';
 
 import { AdminLayout } from '@/components/AdminLayout';
@@ -89,7 +89,17 @@ export default function ReferenceIndex({
                         <dl className="flex flex-col">
                             <div className="flex justify-between border-b py-2.5">
                                 <dt className="text-muted-foreground">Jenis Dokumen</dt>
-                                <dd className="font-semibold">{document_types.length}</dd>
+                                <dd className="flex items-center gap-2">
+                                    <span className="font-semibold">{document_types.length}</span>
+                                    <Button
+                                        variant="link"
+                                        size="sm"
+                                        render={<Link href="/admin/document-types" />}
+                                        nativeButton={false}
+                                    >
+                                        Kelola
+                                    </Button>
+                                </dd>
                             </div>
                             <div className="flex justify-between border-b py-2.5">
                                 <dt className="text-muted-foreground">Bahasa</dt>

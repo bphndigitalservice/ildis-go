@@ -32,16 +32,7 @@ func TestAdminCmsAuthCrudUploadPublishAndFeedTrigger(t *testing.T) {
 
 	// Create superadmin user
 	adminUser := client.Create(factories.User)
-	superRole := models.Role{Name: "superadmin"}
-	if err := model.Create(ctx, &superRole); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("user_roles").Insert(ctx, db.Values{
-		"user_id": adminUser.ID,
-		"role_id": superRole.ID,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	tests.AssignRole(t, client, &adminUser, "superadmin")
 
 	// Admin dashboard & section index pages render
 	client.ActingAs(&adminUser).Get("/admin").AssertOK().AssertInertia("admin/Dashboard")
@@ -53,11 +44,16 @@ func TestAdminCmsAuthCrudUploadPublishAndFeedTrigger(t *testing.T) {
 	client.ActingAs(&adminUser).Get("/admin/reports").AssertOK().AssertInertia("admin/reports/Index")
 
 	// Create document via POST /admin/documents -> generates slug, search_vector, and activity_logs
-	client.ActingAs(&adminUser).Post("/admin/documents", url.Values{
+	client.ActingAs(&adminUser).Upload("/admin/documents", url.Values{
 		"document_type_code": {"1"},
 		"title":              {"Peraturan Menteri Keuangan Tentang Audit Digital"},
 		"publication_year":   {"2026"},
 		"regulation_number":  {"PMK-10/2026"},
+		"enacted_date":       {"2026-01-15"},
+	}, webtest.File{
+		Field:   "file",
+		Name:    "pmk-10-2026.pdf",
+		Content: []byte("%PDF-1.1\n1 0 obj<<>>endobj\ntrailer<>\n%%EOF\n"),
 	}).AssertRedirect("/admin/documents")
 
 	doc, err := model.Query[models.Document]().WhereEq("title", "Peraturan Menteri Keuangan Tentang Audit Digital").First(ctx)
@@ -66,6 +62,13 @@ func TestAdminCmsAuthCrudUploadPublishAndFeedTrigger(t *testing.T) {
 	}
 	if doc.Slug == nil || *doc.Slug == "" {
 		t.Fatal("expected generated slug on created document")
+	}
+	createdAtt, err := model.Query[models.DocumentAttachment]().WhereEq("document_id", doc.ID).First(ctx)
+	if err != nil {
+		t.Fatalf("expected required dokumen hukum file on create: %v", err)
+	}
+	if createdAtt.FilePath == nil || *createdAtt.FilePath == "" {
+		t.Fatal("expected created document attachment file_path")
 	}
 
 	hasVector, err := db.SelectOne[bool](ctx, `SELECT search_vector IS NOT NULL FROM documents WHERE id = ?`, doc.ID)
@@ -92,19 +95,19 @@ func TestAdminCmsAuthCrudUploadPublishAndFeedTrigger(t *testing.T) {
 		t.Fatalf("expected uploaded file %q to exist on active disk", *att.FilePath)
 	}
 
-	// Verify & publish document -> creates verification_notes and sets is_published = true atomically
-	client.ActingAs(&adminUser).Post(fmt.Sprintf("/admin/documents/%d/publish", doc.ID), url.Values{
-		"note": {"Sudah diverifikasi oleh tim hukum."},
+	client.ActingAs(&adminUser).Put(fmt.Sprintf("/admin/documents/%d", doc.ID), url.Values{
+		"document_type_code": {"1"},
+		"title":              {"Peraturan Menteri Keuangan Tentang Audit Digital"},
+		"publication_year":   {"2026"},
+		"regulation_number":  {"PMK-10/2026"},
+		"enacted_date":       {"2026-01-15"},
+		"is_published":       {"1"},
 	}).AssertRedirect(fmt.Sprintf("/admin/documents/%d/edit", doc.ID))
 
 	client.Refresh(&doc)
 	if !doc.IsPublished {
-		t.Fatal("expected document is_published=true after publish workflow")
+		t.Fatal("expected document is_published=true after update")
 	}
-	client.AssertDatabaseHas("verification_notes", db.Values{
-		"document_id": doc.ID,
-		"note":        "Sudah diverifikasi oleh tim hukum.",
-	})
 
 	// Manual feed trigger regenerates feed/document.json
 	client.ActingAs(&adminUser).Post("/admin/reports/feed", nil).AssertOK()
@@ -119,16 +122,7 @@ func TestAdminDocumentsCanBeSearchedByKeyword(t *testing.T) {
 	ctx := client.Context()
 
 	adminUser := client.Create(factories.User)
-	superRole := models.Role{Name: "superadmin"}
-	if err := model.Create(ctx, &superRole); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("user_roles").Insert(ctx, db.Values{
-		"user_id": adminUser.ID,
-		"role_id": superRole.ID,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	tests.AssignRole(t, client, &adminUser, "superadmin")
 
 	teslaTEU := "Badan Tesla"
 	otherTEU := "Lainnya"

@@ -1,8 +1,14 @@
-import { Head } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
+import { type ColumnDef } from '@tanstack/react-table';
+import { useMemo } from 'react';
 
+import { GridEmpty, RecordsGrid, useInertiaLoading } from '@/components/RecordsGrid';
 import PublicLayout from '@/components/PublicLayout';
+import { type DataGridFeatures } from '@/components/reui/data-grid/data-grid';
+import { DataGridColumnHeader } from '@/components/reui/data-grid/data-grid-column-header';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface YearStat {
     year?: string | null;
@@ -17,13 +23,58 @@ interface VisitorStat {
     unique_visits: number;
 }
 
-export default function Statistics({
-    byYear = [],
-    visitorStats = [],
-}: {
-    byYear: YearStat[];
-    visitorStats: VisitorStat[];
-}) {
+export default function Statistics({ byYear, visitorStats }: { byYear: YearStat[]; visitorStats: VisitorStat[] }) {
+    const loading = useInertiaLoading();
+
+    const yearColumns = useMemo<ColumnDef<DataGridFeatures, YearStat>[]>(
+        () => [
+            {
+                id: 'year',
+                accessorFn: (row) => row.year || 'Tidak diketahui',
+                header: ({ column }) => <DataGridColumnHeader title="Tahun" column={column} />,
+                meta: { skeleton: <Skeleton className="h-4 w-20" />, autoSize: true },
+            },
+            {
+                accessorKey: 'count',
+                header: ({ column }) => <DataGridColumnHeader title="Jumlah" column={column} />,
+                cell: ({ row }) => <span className="font-medium">{row.original.count}</span>,
+                meta: {
+                    headerClassName: 'text-end [&>div]:justify-end',
+                    cellClassName: 'text-end tabular-nums',
+                    skeleton: <Skeleton className="h-4 w-12" />,
+                },
+            },
+        ],
+        [],
+    );
+
+    const visitColumns = useMemo<ColumnDef<DataGridFeatures, VisitorStat>[]>(
+        () => [
+            {
+                id: 'period',
+                accessorFn: (row) => `${row.stat_type} (${row.stat_date.slice(0, 10)})`,
+                header: ({ column }) => <DataGridColumnHeader title="Periode" column={column} />,
+                meta: { skeleton: <Skeleton className="h-4 w-32" />, autoSize: true },
+            },
+            {
+                id: 'visits',
+                accessorFn: (row) => `${row.total_visits} / ${row.unique_visits} unik`,
+                header: ({ column }) => <DataGridColumnHeader title="Kunjungan" column={column} />,
+                cell: ({ row }) => (
+                    <span className="font-medium tabular-nums">
+                        {row.original.total_visits} / {row.original.unique_visits} unik
+                    </span>
+                ),
+                meta: {
+                    headerClassName: 'text-end [&>div]:justify-end',
+                    cellClassName: 'text-end',
+                    skeleton: <Skeleton className="h-4 w-24" />,
+                },
+            },
+        ],
+        [],
+    );
+
     return (
         <PublicLayout>
             <Head title="Statistik" />
@@ -35,22 +86,29 @@ export default function Statistics({
                             <CardTitle>Dokumen per Tahun</CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Tahun</TableHead>
-                                        <TableHead className="text-right">Jumlah</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {byYear.map((row, i) => (
-                                        <TableRow key={i}>
-                                            <TableCell>{row.year || 'Tidak diketahui'}</TableCell>
-                                            <TableCell className="text-right font-medium">{row.count}</TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
+                            <RecordsGrid
+                                data={byYear}
+                                columns={yearColumns}
+                                getRowId={(row) => row.year || 'unknown'}
+                                recordCount={byYear.length}
+                                isLoading={loading}
+                                emptyMessage={
+                                    <GridEmpty
+                                        title="Belum ada dokumen"
+                                        description="Jumlah per tahun akan tampil setelah ada dokumen."
+                                        action={
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => router.reload()}
+                                            >
+                                                Coba lagi
+                                            </Button>
+                                        }
+                                    />
+                                }
+                            />
                         </CardContent>
                     </Card>
                     <Card>
@@ -58,26 +116,29 @@ export default function Statistics({
                             <CardTitle>Ringkasan Kunjungan</CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Periode</TableHead>
-                                        <TableHead className="text-right">Kunjungan</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {visitorStats.map((v) => (
-                                        <TableRow key={v.id}>
-                                            <TableCell>
-                                                {v.stat_type} ({v.stat_date.slice(0, 10)})
-                                            </TableCell>
-                                            <TableCell className="text-right font-medium">
-                                                {v.total_visits} / {v.unique_visits} unik
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
+                            <RecordsGrid
+                                data={visitorStats}
+                                columns={visitColumns}
+                                getRowId={(row) => String(row.id)}
+                                recordCount={visitorStats.length}
+                                isLoading={loading}
+                                emptyMessage={
+                                    <GridEmpty
+                                        title="Belum ada kunjungan"
+                                        description="Ringkasan kunjungan akan tampil setelah tercatat."
+                                        action={
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => router.reload()}
+                                            >
+                                                Coba lagi
+                                            </Button>
+                                        }
+                                    />
+                                }
+                            />
                         </CardContent>
                     </Card>
                 </div>

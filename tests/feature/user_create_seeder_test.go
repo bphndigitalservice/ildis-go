@@ -6,7 +6,9 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/spatie/laravel-permission-go"
 	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
 	"app/database/factories"
@@ -19,21 +21,9 @@ func TestAdminCanCreateUserWithRole(t *testing.T) {
 	ctx := client.Context()
 
 	admin := client.Create(factories.User)
-	role := models.Role{Name: "superadmin"}
-	if err := model.Create(ctx, &role); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("user_roles").Insert(ctx, db.Values{
-		"user_id": admin.ID,
-		"role_id": role.ID,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	tests.AssignRole(t, client, &admin, "superadmin")
 
-	staffRole := models.Role{Name: "peraturan"}
-	if err := model.Create(ctx, &staffRole); err != nil {
-		t.Fatal(err)
-	}
+	staffRole := tests.EnsureRole(t, client, "Regulation Officer")
 
 	client.ActingAs(&admin).Post("/admin/users", url.Values{
 		"username": {"pustaka.baru"},
@@ -47,9 +37,10 @@ func TestAdminCanCreateUserWithRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client.AssertDatabaseHas("user_roles", db.Values{
-		"user_id": created.ID,
-		"role_id": staffRole.ID,
+	client.AssertDatabaseHas("model_has_roles", db.Values{
+		"model_type": "user",
+		"model_id":   strconv.FormatInt(created.ID, 10),
+		"role_id":    staffRole.ID,
 	})
 
 	client.Post("/login", url.Values{
@@ -63,16 +54,7 @@ func TestAdminUserCreationRejectsDuplicateUsername(t *testing.T) {
 	ctx := client.Context()
 
 	admin := client.Create(factories.User)
-	role := models.Role{Name: "superadmin"}
-	if err := model.Create(ctx, &role); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("user_roles").Insert(ctx, db.Values{
-		"user_id": admin.ID,
-		"role_id": role.ID,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	tests.AssignRole(t, client, &admin, "superadmin")
 
 	taken := client.Create(factories.User)
 	taken.Username = "taken.user"
@@ -91,10 +73,20 @@ func TestLegacySeederLoadsRolesReferenceAndAdmin(t *testing.T) {
 	client := tests.New(t)
 	client.Seed("legacy")
 
-	client.AssertDatabaseHas("roles", db.Values{"name": "superadmin"})
-	client.AssertDatabaseHas("roles", db.Values{"name": "pustakawan"})
-	client.AssertDatabaseHas("roles", db.Values{"name": "iswi"})
-	client.AssertDatabaseHas("permissions", db.Values{"name": "documents.manage"})
+	client.AssertDatabaseHas("roles", db.Values{"name": "superadmin", "guard_name": models.PermissionGuard})
+	client.AssertDatabaseHas("roles", db.Values{"name": "Librarian", "guard_name": models.PermissionGuard})
+	client.AssertDatabaseHas("roles", db.Values{"name": "Regulation Officer", "guard_name": models.PermissionGuard})
+	client.AssertDatabaseHas("roles", db.Values{"name": "Coordinating Librarian", "guard_name": models.PermissionGuard})
+	client.AssertDatabaseHas("roles", db.Values{"name": "Library Head", "guard_name": models.PermissionGuard})
+	client.AssertDatabaseMissing("roles", db.Values{"name": "iswi"})
+	client.AssertDatabaseMissing("roles", db.Values{"name": "pustakawan"})
+	client.AssertDatabaseMissing("roles", db.Values{"name": "peraturan"})
+	client.AssertDatabaseMissing("roles", db.Values{"name": "koordinator pustakawan"})
+	client.AssertDatabaseMissing("roles", db.Values{"name": "Kepala Perpus"})
+	client.AssertDatabaseHas("permissions", db.Values{"name": "documents.manage", "guard_name": models.PermissionGuard})
+	client.AssertDatabaseHas("permissions", db.Values{"name": "users.manage", "guard_name": models.PermissionGuard})
+	client.AssertDatabaseMissing("permissions", db.Values{"name": "/admin/user/index"})
+	client.AssertDatabaseMissing("permissions", db.Values{"name": "/*"})
 	client.AssertDatabaseHas("languages", db.Values{"name": "Indonesia"})
 	client.AssertDatabaseHas("legal_fields", db.Values{"name": "Hukum Pidana"})
 	client.AssertDatabaseHas("users", db.Values{"username": "admin"})
@@ -104,10 +96,25 @@ func TestLegacySeederLoadsRolesReferenceAndAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ok, err := models.HasPermission(client.Context(), admin.ID, "users.manage")
+	ok, err := models.HasPermission(client.Context(), &admin, "users.manage")
 	if err != nil || !ok {
 		t.Fatalf("seeded admin missing users.manage: ok=%v err=%v", ok, err)
 	}
+	client.AssertDatabaseHas("model_has_roles", db.Values{
+		"model_type": "user",
+		"model_id":   strconv.FormatInt(admin.ID, 10),
+		"guard_name": models.PermissionGuard,
+	})
+
+	assertRoleHasPermission(t, client, "superadmin", "users.manage", true)
+	assertRoleHasPermission(t, client, "Regulation Officer", "documents.manage", true)
+	assertRoleHasPermission(t, client, "Regulation Officer", "users.manage", false)
+	assertRoleHasPermission(t, client, "Regulation Officer", "legislation.manage", false)
+	assertRoleHasPermission(t, client, "Librarian", "reference.manage", true)
+	assertRoleHasPermission(t, client, "Librarian", "cms.manage", true)
+	assertRoleHasPermission(t, client, "Librarian", "users.manage", false)
+	assertRoleHasPermission(t, client, "Coordinating Librarian", "users.manage", true)
+	assertRoleHasPermission(t, client, "Library Head", "documents.manage", true)
 
 	client.Post("/login", url.Values{
 		"username": {"admin"},
@@ -137,4 +144,27 @@ func TestUserWithoutUsersManageCannotCreateUsers(t *testing.T) {
 		"password": {"secret-pass"},
 	}).AssertStatus(http.StatusForbidden)
 	client.AssertDatabaseMissing("users", db.Values{"username": "blocked.user"})
+}
+
+func assertRoleHasPermission(t *testing.T, client *laraveltest.Client, roleName, permissionName string, want bool) {
+	t.Helper()
+
+	ctx := client.Context()
+	role, err := model.Query[permission.Role]().WhereEq("name", roleName).WhereEq("guard_name", models.PermissionGuard).First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	perm, err := model.Query[permission.Permission]().WhereEq("name", permissionName).WhereEq("guard_name", models.PermissionGuard).First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	has := client.AssertDatabaseHas
+	missing := client.AssertDatabaseMissing
+	values := db.Values{"role_id": role.ID, "permission_id": perm.ID}
+	if want {
+		has("role_has_permissions", values)
+		return
+	}
+	missing("role_has_permissions", values)
 }

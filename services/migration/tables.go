@@ -23,7 +23,6 @@ type TransformContext struct {
 	FrequencyByName      map[string]int64
 	RegionIDs            map[int64]bool
 	RoleIDByName         map[string]int64
-	PermissionIDByName   map[string]int64
 	Warnings             *[]string
 }
 
@@ -105,69 +104,6 @@ func AllTableSpecs() []TableSpec {
 					now(r["created_at"]),
 					now(r["updated_at"]),
 				}, true
-			},
-		},
-		{
-			Name:         "roles",
-			SourceTable:  "auth_item",
-			SourceQuery:  "SELECT * FROM auth_item WHERE type = 1",
-			TargetTable:  "roles",
-			Columns:      []string{"name", "description", "created_at", "updated_at"},
-			ConflictCols: []string{"name"},
-			SequenceCol:  "id",
-			Transform: func(r RowMap, _ *TransformContext) ([]any, bool) {
-				name := strings.TrimSpace(StringValue(r["name"]))
-				if name == "" {
-					return nil, false
-				}
-				return []any{name, NullableString(r["description"]), now(r["created_at"]), now(r["updated_at"])}, true
-			},
-		},
-		{
-			Name:         "permissions",
-			SourceTable:  "auth_item",
-			SourceQuery:  "SELECT * FROM auth_item WHERE type = 2",
-			TargetTable:  "permissions",
-			Columns:      []string{"name", "description", "created_at", "updated_at"},
-			ConflictCols: []string{"name"},
-			SequenceCol:  "id",
-			Transform: func(r RowMap, _ *TransformContext) ([]any, bool) {
-				name := strings.TrimSpace(StringValue(r["name"]))
-				if name == "" {
-					return nil, false
-				}
-				return []any{name, NullableString(r["description"]), now(r["created_at"]), now(r["updated_at"])}, true
-			},
-		},
-		{
-			Name:         "role_permissions",
-			SourceTable:  "auth_item_child",
-			TargetTable:  "role_permissions",
-			Columns:      []string{"role_id", "permission_id"},
-			ConflictCols: []string{"role_id", "permission_id"},
-			Transform: func(r RowMap, tc *TransformContext) ([]any, bool) {
-				roleID, ok1 := tc.RoleIDByName[strings.TrimSpace(StringValue(r["parent"]))]
-				permID, ok2 := tc.PermissionIDByName[strings.TrimSpace(StringValue(r["child"]))]
-				if !ok1 || !ok2 {
-					return nil, false
-				}
-				return []any{roleID, permID}, true
-			},
-		},
-		{
-			Name:         "user_roles",
-			SourceTable:  "auth_assignment",
-			TargetTable:  "user_roles",
-			Columns:      []string{"user_id", "role_id", "created_at"},
-			ConflictCols: []string{"user_id", "role_id"},
-			Transform: func(r RowMap, tc *TransformContext) ([]any, bool) {
-				uid := tc.ValidUserID(r["user_id"])
-				roleID, ok := tc.RoleIDByName[strings.TrimSpace(StringValue(r["item_name"]))]
-				if uid == nil || !ok {
-					tc.Warn("user_roles: skipped orphaned assignment item=%q user=%v", StringValue(r["item_name"]), r["user_id"])
-					return nil, false
-				}
-				return []any{*uid, roleID, ParseTimestamp(r["created_at"])}, true
 			},
 		},
 

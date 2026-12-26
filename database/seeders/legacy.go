@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
+	"github.com/spatie/laravel-permission-go"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
@@ -20,25 +20,6 @@ import (
 
 //go:embed legacy/seed_data.sql
 var legacySeedSQL string
-
-var appPermissions = []string{
-	"documents.view",
-	"documents.manage",
-	"legislation.manage",
-	"reference.manage",
-	"cms.manage",
-	"users.manage",
-	"reports.view",
-}
-
-var roleAppPermissions = map[string][]string{
-	"superadmin":             appPermissions,
-	"peraturan":              {"documents.view", "documents.manage", "legislation.manage"},
-	"pustakawan":             {"documents.view", "documents.manage", "reference.manage"},
-	"koordinator pustakawan": {"documents.view", "documents.manage", "reference.manage", "cms.manage", "reports.view"},
-	"Kepala Perpus":          {"documents.view", "reports.view"},
-	"iswi":                   {"documents.view", "documents.manage", "reference.manage", "cms.manage"},
-}
 
 var seededTables = []string{
 	"languages",
@@ -80,7 +61,7 @@ func legacy(ctx context.Context) error {
 		return err
 	}
 
-	if err := seedRolesAndPermissions(ctx, dump); err != nil {
+	if err := seedRolesAndPermissions(ctx); err != nil {
 		return err
 	}
 	if err := seedAdminUser(ctx); err != nil {
@@ -136,122 +117,65 @@ func legacy(ctx context.Context) error {
 	return nil
 }
 
-func seedRolesAndPermissions(ctx context.Context, dump map[string]dumpTable) error {
-	roleNames := map[string]string{}
-	permNames := map[string]string{}
-
-	for _, row := range dump["auth_item"].Rows {
-		name := strings.TrimSpace(migration.StringValue(row["name"]))
-		if name == "" {
-			continue
-		}
-		desc := migration.StringValue(row["description"])
-		switch migration.StringValue(row["type"]) {
-		case "1":
-			roleNames[name] = desc
-		case "2":
-			permNames[name] = desc
-		}
-	}
-	for _, row := range dump["auth_item_child"].Rows {
-		parent := strings.TrimSpace(migration.StringValue(row["parent"]))
-		if parent != "" {
-			if _, ok := roleNames[parent]; !ok {
-				roleNames[parent] = ""
-			}
-		}
-	}
-	for _, row := range dump["auth_assignment"].Rows {
-		name := strings.TrimSpace(migration.StringValue(row["item_name"]))
-		if name != "" {
-			if _, ok := roleNames[name]; !ok {
-				roleNames[name] = ""
-			}
-		}
-	}
-	for _, name := range appPermissions {
-		permNames[name] = name
-	}
-
-	now := time.Now().UTC()
-	roleRows := make([]db.Values, 0, len(roleNames))
-	for name, desc := range roleNames {
-		row := db.Values{"name": name, "description": nil, "created_at": now, "updated_at": now}
-		if desc != "" {
-			row["description"] = desc
-		}
-		roleRows = append(roleRows, row)
-	}
-	if err := insertIgnore(ctx, "roles", roleRows); err != nil {
+func seedRolesAndPermissions(ctx context.Context) error {
+	if err := models.RenameLegacyRoles(ctx); err != nil {
 		return err
 	}
 
-	permRows := make([]db.Values, 0, len(permNames))
-	for name, desc := range permNames {
-		row := db.Values{"name": name, "description": nil, "created_at": now, "updated_at": now}
-		if desc != "" {
-			row["description"] = desc
+	registrar := permission.From(ctx)
+	for name := range models.RolePermissions {
+		if _, err := registrar.FindOrCreateRole(ctx, name, models.PermissionGuard); err != nil {
+			return err
 		}
-		permRows = append(permRows, row)
 	}
-	if err := insertIgnore(ctx, "permissions", permRows); err != nil {
-		return err
+	for _, name := range models.AppPermissions {
+		if _, err := registrar.FindOrCreatePermission(ctx, name, models.PermissionGuard); err != nil {
+			return err
+		}
 	}
 
-	roleIDs, err := nameIDs(ctx, "roles")
-	if err != nil {
-		return err
-	}
-	permIDs, err := nameIDs(ctx, "permissions")
-	if err != nil {
-		return err
-	}
-
-	var links []db.Values
-	seen := map[string]bool{}
-	addLink := func(role, perm string) {
-		roleID, okRole := roleIDs[role]
-		permID, okPerm := permIDs[perm]
-		if !okRole || !okPerm {
-			return
-		}
-		key := fmt.Sprintf("%d:%d", roleID, permID)
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		links = append(links, db.Values{"role_id": roleID, "permission_id": permID})
-	}
-
-	for _, row := range dump["auth_item_child"].Rows {
-		addLink(strings.TrimSpace(migration.StringValue(row["parent"])), strings.TrimSpace(migration.StringValue(row["child"])))
-	}
-	for role, perms := range roleAppPermissions {
+	for role, perms := range models.RolePermissions {
+		refs := make([]permission.Ref, 0, len(perms))
 		for _, perm := range perms {
-			addLink(role, perm)
+			refs = append(refs, permission.Name(perm))
+		}
+		if err := registrar.SyncRolePermissions(ctx, permission.Name(role), models.PermissionGuard, refs...); err != nil {
+			return err
 		}
 	}
 
-	return insertIgnore(ctx, "role_permissions", links)
+	if _, err := db.Exec(ctx, `DELETE FROM permissions WHERE name LIKE '/%'`); err != nil {
+		return err
+	}
+	_, err := db.Exec(ctx, `DELETE FROM roles WHERE lower(name) = 'iswi'`)
+	return err
 }
 
 func seedAdminUser(ctx context.Context) error {
-	_, err := model.Query[models.User]().WhereEq("username", "admin").First(ctx)
-	if err == nil {
-		return nil
+	user, err := model.Query[models.User]().WhereEq("username", "admin").First(ctx)
+	if err != nil {
+		if !db.IsNotFound(err) {
+			return err
+		}
+		created, err := actions.CreateUser(ctx, actions.NewUser{
+			Username: "admin",
+			Name:     "Administrator",
+			Email:    "admin@ildis.local",
+			Password: "password",
+			RoleName: "superadmin",
+		})
+		if err != nil {
+			return err
+		}
+		user = *created
 	}
-	if !db.IsNotFound(err) {
+
+	hasRole, err := permission.HasRole(ctx, &user, permission.Name("superadmin"))
+	if err != nil || hasRole {
 		return err
 	}
 
-	_, err = actions.CreateUser(ctx, actions.NewUser{
-		Username: "admin",
-		Name:     "Administrator",
-		Email:    "admin@ildis.local",
-		Password: "password",
-		RoleName: "superadmin",
-	})
-	return err
+	return permission.AssignRole(ctx, &user, permission.Name("superadmin"))
 }
 
 func rowsForSpec(spec migration.TableSpec, rows []map[string]any) []map[string]any {
@@ -394,7 +318,6 @@ func seedContext(ctx context.Context) (*migration.TransformContext, error) {
 		FrequencyByName:      map[string]int64{},
 		RegionIDs:            map[int64]bool{},
 		RoleIDByName:         map[string]int64{},
-		PermissionIDByName:   map[string]int64{},
 	}
 	return tc, refreshSeedContext(ctx, tc)
 }
@@ -508,11 +431,6 @@ func resetSequence(ctx context.Context, table, column string) error {
 		table, column, column, table,
 	))
 	return err
-}
-
-func nameIDs(ctx context.Context, table string) (map[string]int64, error) {
-	out := map[string]int64{}
-	return out, loadNameMap(ctx, table, out)
 }
 
 func loadNameMap(ctx context.Context, table string, dest map[string]int64) error {

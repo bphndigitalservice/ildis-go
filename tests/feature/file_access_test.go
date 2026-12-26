@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"testing"
 
-	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
@@ -85,20 +84,7 @@ func TestDokumenFileAccessAndDiskAbstraction(t *testing.T) {
 
 	// Staff with documents.view can access unpublished file
 	staff := client.Create(factories.User)
-	role := models.Role{Name: "reviewer"}
-	if err := model.Create(ctx, &role); err != nil {
-		t.Fatal(err)
-	}
-	perm := models.Permission{Name: "documents.view"}
-	if err := model.Create(ctx, &perm); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("role_permissions").Insert(ctx, db.Values{"role_id": role.ID, "permission_id": perm.ID}); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("user_roles").Insert(ctx, db.Values{"user_id": staff.ID, "role_id": role.ID}); err != nil {
-		t.Fatal(err)
-	}
+	tests.AssignRole(t, client, &staff, "reviewer", "documents.view")
 
 	client.ActingAs(&staff).Get("/common/dokumen/draft.pdf").AssertOK()
 

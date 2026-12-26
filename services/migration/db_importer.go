@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"app/models"
 )
 
 type DBOptions struct {
@@ -141,6 +143,9 @@ func RunDB(ctx context.Context, pgPool *pgxpool.Pool, mysqlDB *sql.DB, opts DBOp
 				targets = append(targets, s.TargetTable)
 			}
 		}
+		if wantsTable(opts, "model_has_roles") && !slices.Contains(targets, "model_has_roles") {
+			targets = append(targets, "model_has_roles")
+		}
 		if len(targets) > 0 {
 			if _, err := tx.Exec(ctx, fmt.Sprintf("TRUNCATE %s RESTART IDENTITY CASCADE", strings.Join(targets, ", "))); err != nil {
 				return report, fmt.Errorf("truncate target tables: %w", err)
@@ -163,7 +168,6 @@ func RunDB(ctx context.Context, pgPool *pgxpool.Pool, mysqlDB *sql.DB, opts DBOp
 		FrequencyByName:      map[string]int64{},
 		RegionIDs:            map[int64]bool{},
 		RoleIDByName:         map[string]int64{},
-		PermissionIDByName:   map[string]int64{},
 	}
 
 	for _, spec := range specs {
@@ -265,6 +269,25 @@ func RunDB(ctx context.Context, pgPool *pgxpool.Pool, mysqlDB *sql.DB, opts DBOp
 		report.Warnings = append(report.Warnings, tableWarnings...)
 	}
 
+	rolePerms := models.RolePermissions
+	if loaded, err := LoadLegacyRolePermissions(ctx, mysqlDB); err != nil {
+		report.Warnings = append(report.Warnings, fmt.Sprintf("legacy RBAC mapping skipped: %v", err))
+	} else {
+		rolePerms = loaded
+	}
+	if err := GrantMappedPermissions(ctx, tx, rolePerms); err != nil {
+		return report, err
+	}
+
+	if wantsTable(opts, "model_has_roles") {
+		tr, err := importRoleAssignments(ctx, mysqlDB, tx, tc)
+		if err != nil {
+			return report, err
+		}
+		report.Tables = append(report.Tables, tr)
+		report.Warnings = append(report.Warnings, tr.Warnings...)
+	}
+
 	// Rebuild documents.search_vector after documents, subtypes, subjects, and abstracts are imported
 	if _, err := tx.Exec(ctx, `
 		UPDATE documents d
@@ -326,16 +349,101 @@ func filterSpecs(all []TableSpec, only, skip []string) []TableSpec {
 	return out
 }
 
+func wantsTable(opts DBOptions, name string) bool {
+	return len(filterSpecs([]TableSpec{{Name: name, TargetTable: name}}, opts.Only, opts.Skip)) == 1
+}
+
+func importRoleAssignments(ctx context.Context, mysqlDB *sql.DB, tx pgx.Tx, tc *TransformContext) (TableReport, error) {
+	tr := TableReport{Table: "model_has_roles"}
+	if err := loadNameMap(ctx, tx, "roles", tc.RoleIDByName); err != nil {
+		return tr, err
+	}
+	if err := loadIDSet(ctx, tx, "users", tc.UserIDs); err != nil {
+		return tr, err
+	}
+
+	rows, err := mysqlDB.QueryContext(ctx, "SELECT item_name, user_id FROM auth_assignment")
+	if err != nil {
+		tr.Warnings = append(tr.Warnings, fmt.Sprintf("source query skipped (auth_assignment): %v", err))
+		return tr, nil
+	}
+	defer rows.Close()
+
+	batch := make([][]any, 0)
+	direct := map[int64]map[string]bool{}
+	for rows.Next() {
+		tr.SourceCount++
+		var itemName any
+		var userID any
+		if err := rows.Scan(&itemName, &userID); err != nil {
+			return tr, fmt.Errorf("scan auth_assignment: %w", err)
+		}
+
+		uid := tc.ValidUserID(userID)
+		item := strings.TrimSpace(StringValue(itemName))
+		if uid == nil {
+			tr.SkippedCount++
+			tr.Warnings = append(tr.Warnings, fmt.Sprintf("model_has_roles: skipped orphaned assignment item=%q user=%v", item, userID))
+			continue
+		}
+		if IgnoreLegacyRole(item) {
+			tr.SkippedCount++
+			continue
+		}
+		if strings.HasPrefix(item, "/") {
+			if direct[*uid] == nil {
+				direct[*uid] = map[string]bool{}
+			}
+			for _, perm := range MapLegacyRoutes([]string{item}) {
+				direct[*uid][perm] = true
+			}
+			continue
+		}
+
+		roleID, ok := tc.RoleIDByName[strings.ToLower(models.CanonicalRoleName(item))]
+		if !ok {
+			tr.SkippedCount++
+			tr.Warnings = append(tr.Warnings, fmt.Sprintf("model_has_roles: skipped orphaned assignment item=%q user=%v", item, userID))
+			continue
+		}
+		batch = append(batch, []any{roleID, "user", fmt.Sprintf("%d", *uid), "web", ""})
+	}
+	if err := rows.Err(); err != nil {
+		return tr, err
+	}
+	if len(batch) > 0 {
+		n, err := StageCopyUpsert(ctx, tx, "model_has_roles", []string{"role_id", "model_type", "model_id", "guard_name", "team_id"}, []string{"role_id", "model_type", "model_id", "guard_name", "team_id"}, batch)
+		if err != nil {
+			return tr, err
+		}
+		tr.UpsertedCount = int(n)
+	}
+
+	for userID, perms := range direct {
+		for perm := range perms {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO model_has_permissions (permission_id, model_type, model_id, guard_name, team_id)
+				SELECT id, 'user', $1, $2, ''
+				FROM permissions
+				WHERE name = $3 AND guard_name = $2
+				ON CONFLICT DO NOTHING
+			`, fmt.Sprintf("%d", userID), models.PermissionGuard, perm); err != nil {
+				return tr, fmt.Errorf("grant direct permission %s: %w", perm, err)
+			}
+		}
+	}
+
+	return tr, nil
+}
+
 func refreshLookups(ctx context.Context, tx pgx.Tx, tc *TransformContext, nextTarget string) error {
+	if nextTarget != "users" {
+		if err := loadIDSet(ctx, tx, "users", tc.UserIDs); err != nil {
+			return err
+		}
+	}
+
 	switch nextTarget {
-	case "role_permissions", "user_roles":
-		if err := loadNameMap(ctx, tx, "roles", tc.RoleIDByName); err != nil {
-			return err
-		}
-		if err := loadNameMap(ctx, tx, "permissions", tc.PermissionIDByName); err != nil {
-			return err
-		}
-		return loadIDSet(ctx, tx, "users", tc.UserIDs)
 	case "documents":
 		for _, pair := range []struct {
 			table string

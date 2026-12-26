@@ -1,10 +1,12 @@
 package auth
 
 import (
-	"net/http"
+	"strconv"
 
+	"github.com/spatie/laravel-permission-go"
 	laravelauth "go.laravel.com/auth"
 	"go.laravel.com/inertia"
+	"go.laravel.com/model"
 	"go.laravel.com/rate"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -51,27 +53,19 @@ func Destroy(r *web.Request) *web.Response {
 	return web.Redirect("/login")
 }
 
-type PermissionMiddleware struct {
-	Permission string
+func RequirePermission(name string) web.Middleware {
+	return permission.Authorize(resolvePermissionSubject).Permissions(permission.Name(name))
 }
 
-func RequirePermission(permission string) web.Middleware {
-	return PermissionMiddleware{Permission: permission}
-}
-
-func (m PermissionMiddleware) Handle(r *web.Request, next web.Next) *web.Response {
+func resolvePermissionSubject(r *web.Request) (*permission.Subject, error) {
 	user := models.CurrentUser(r)
 	if user == nil {
-		return web.RedirectRoute("login")
+		return nil, nil
 	}
 
-	allowed, err := models.HasPermission(r, user.ID, m.Permission)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if !allowed {
-		return web.Abort(http.StatusForbidden)
-	}
-
-	return next(r)
+	return &permission.Subject{
+		Type:  model.MorphName[models.User](),
+		ID:    strconv.FormatInt(user.ID, 10),
+		Guard: models.PermissionGuard,
+	}, nil
 }

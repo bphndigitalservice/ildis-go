@@ -172,7 +172,7 @@ func CanAccessDocumentFile(ctx context.Context, filename string, user *models.Us
 			return false, true, nil
 		}
 
-		ok, err := models.HasAnyPermission(ctx, user.ID, "documents.view", "documents.manage")
+		ok, err := models.HasAnyPermission(ctx, user, "documents.view", "documents.manage")
 		return ok, true, err
 	}
 
@@ -185,7 +185,7 @@ func CanAccessDocumentFile(ctx context.Context, filename string, user *models.Us
 	}
 
 	if user != nil {
-		ok, err := models.HasAnyPermission(ctx, user.ID, "documents.view", "documents.manage")
+		ok, err := models.HasAnyPermission(ctx, user, "documents.view", "documents.manage")
 		return ok, false, err
 	}
 	return false, false, nil

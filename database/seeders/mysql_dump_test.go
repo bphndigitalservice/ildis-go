@@ -32,9 +32,6 @@ func TestParseLegacyDumpReadsCoreTables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tables["auth_item"].Rows) == 0 {
-		t.Fatal("expected auth_item rows")
-	}
 	if len(tables["bahasa"].Rows) == 0 {
 		t.Fatal("expected bahasa rows")
 	}
@@ -46,5 +43,19 @@ func TestParseLegacyDumpReadsCoreTables(t *testing.T) {
 	}
 	if _, ok := tables["user"]; ok {
 		t.Fatal("legacy dump should not include user rows")
+	}
+	for _, table := range []string{
+		"auth_assignment",
+		"auth_item",
+		"auth_item_child",
+		"auth_rule",
+		"menu",
+		"previleges",
+		"role",
+		"role_previleges",
+	} {
+		if _, ok := tables[table]; ok {
+			t.Fatalf("legacy dump should not include Yii RBAC table %s", table)
+		}
 	}
 }

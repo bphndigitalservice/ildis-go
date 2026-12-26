@@ -84,9 +84,20 @@ export default function DocumentShow({ document, regulation, attachments = [], s
                                 <section className="flex flex-col gap-2">
                                     {metadata.length > 0 ? <Separator /> : null}
                                     <h2 className="text-sm font-semibold">Abstrak</h2>
-                                    <p className="text-sm whitespace-pre-line text-muted-foreground">
-                                        {document.abstract}
-                                    </p>
+                                    {/\.(pdf|docx?)$/i.test(document.abstract) ? (
+                                        <a
+                                            href={`/common/dokumen/${encodeURIComponent(document.abstract.split('/').pop() ?? document.abstract)}`}
+                                            className={buttonVariants({ variant: 'link' })}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                        >
+                                            {document.abstract.split('/').pop()}
+                                        </a>
+                                    ) : (
+                                        <p className="text-sm whitespace-pre-line text-muted-foreground">
+                                            {document.abstract}
+                                        </p>
+                                    )}
                                 </section>
                             ) : null}
 

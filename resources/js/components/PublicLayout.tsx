@@ -3,6 +3,7 @@ import { MenuIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Toaster } from '@/components/ui/toast';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
     NavigationMenu,
@@ -234,6 +235,7 @@ export default function PublicLayout({ children }: Props) {
                 <Separator />
                 <p className="mx-auto max-w-6xl px-4 py-4 text-sm text-muted-foreground">{siteName}</p>
             </footer>
+            <Toaster />
         </div>
     );
 }

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/spatie/laravel-permission-go"
 	"go.laravel.com/date"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -34,7 +35,7 @@ func (f *CreateUserForm) Rules() validation.Rules {
 		fields = append(fields, rule.Field(&f.Email, rule.Email, rule.Max(255), model.Unique[models.User]("email")))
 	}
 	if f.RoleID > 0 {
-		fields = append(fields, rule.Field(&f.RoleID, model.Exists[models.Role]("id")))
+		fields = append(fields, rule.Field(&f.RoleID, model.Exists[permission.Role]("id")))
 	}
 
 	return validation.For(f, fields...)
@@ -45,8 +46,8 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	roles, _ := model.Query[models.Role]().OrderBy("name").Get(r)
-	permissions, _ := model.Query[models.Permission]().OrderBy("name").Get(r)
+	roles, _ := model.Query[permission.Role]().OrderBy("name").Get(r)
+	permissions, _ := model.Query[permission.Permission]().OrderBy("name").Get(r)
 
 	return inertia.Render("admin/users/Index", inertia.Props{
 		"users":       usersList,
