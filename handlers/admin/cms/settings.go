@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/models"
+	"app/services/institution"
 	appstorage "app/services/storage"
 )
 
@@ -24,9 +25,15 @@ const (
 	kindTextarea settingKind = "textarea"
 	kindURL      settingKind = "url"
 	kindEmail    settingKind = "email"
+	kindSelect   settingKind = "select"
 	kindImage    settingKind = "image"
 	kindDocument settingKind = "document"
 )
+
+type selectOption struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
 
 type settingField struct {
 	Key      string
@@ -36,6 +43,7 @@ type settingField struct {
 	Group    string
 	SiteKind string
 	Accept   string
+	Options  []selectOption
 }
 
 type settingGroup struct {
@@ -45,14 +53,15 @@ type settingGroup struct {
 }
 
 type settingFieldProps struct {
-	Key      string `json:"key"`
-	Label    string `json:"label"`
-	Hint     string `json:"hint,omitempty"`
-	Kind     string `json:"kind"`
-	Value    string `json:"value"`
-	FileURL  string `json:"file_url,omitempty"`
-	FileName string `json:"file_name,omitempty"`
-	Accept   string `json:"accept,omitempty"`
+	Key      string         `json:"key"`
+	Label    string         `json:"label"`
+	Hint     string         `json:"hint,omitempty"`
+	Kind     string         `json:"kind"`
+	Value    string         `json:"value"`
+	FileURL  string         `json:"file_url,omitempty"`
+	FileName string         `json:"file_name,omitempty"`
+	Accept   string         `json:"accept,omitempty"`
+	Options  []selectOption `json:"options,omitempty"`
 }
 
 type settingGroupProps struct {
@@ -76,11 +85,13 @@ var settingGroups = []settingGroup{
 
 var settingFields = []settingField{
 	{Key: "instansi", Label: "Nama instansi", Hint: "Tampil di kepala dan kaki situs.", Kind: kindText, Group: "identitas", SiteKind: "index"},
+	{Key: "member_type", Label: "Jenis anggota JDIHN", Hint: "Menentukan jenis peraturan utama dan awalan judul otomatis.", Kind: kindSelect, Group: "identitas", SiteKind: "index"},
 	{Key: "logo-header", Label: "Logo", Hint: "PNG, JPG, atau WebP. Berkas diperiksa dari isinya, bukan dari nama.", Kind: kindImage, Group: "identitas", SiteKind: "index", Accept: imageAccept},
 	{Key: "deskripsi-footer", Label: "Deskripsi situs", Hint: "Ringkasan singkat tentang JDIH.", Kind: kindTextarea, Group: "identitas", SiteKind: "footer"},
 	{Key: "kontak-alamat-footer", Label: "Alamat", Kind: kindTextarea, Group: "kontak", SiteKind: "footer"},
 	{Key: "kontak-nomor-footer", Label: "Telepon", Kind: kindText, Group: "kontak", SiteKind: "footer"},
 	{Key: "kontak-email-footer", Label: "Surel", Kind: kindEmail, Group: "kontak", SiteKind: "footer"},
+	{Key: "website", Label: "Situs web", Hint: "Alamat situs resmi instansi.", Kind: kindURL, Group: "kontak", SiteKind: "footer"},
 	{Key: "sekilas-sejarah", Label: "Sejarah", Kind: kindTextarea, Group: "profil", SiteKind: "tentang-kami"},
 	{Key: "visi", Label: "Visi", Kind: kindTextarea, Group: "profil", SiteKind: "tentang-kami"},
 	{Key: "misi", Label: "Misi", Kind: kindTextarea, Group: "profil", SiteKind: "tentang-kami"},
@@ -100,11 +111,13 @@ var settingFields = []settingField{
 
 type SettingsForm struct {
 	Instansi           string      `json:"instansi"`
+	MemberType         string      `json:"member_type"`
 	LogoHeader         *web.Upload `json:"logo-header"`
 	DeskripsiFooter    string      `json:"deskripsi-footer"`
 	KontakAlamatFooter string      `json:"kontak-alamat-footer"`
 	KontakNomorFooter  string      `json:"kontak-nomor-footer"`
 	KontakEmailFooter  string      `json:"kontak-email-footer"`
+	Website            string      `json:"website"`
 	SekilasSejarah     string      `json:"sekilas-sejarah"`
 	Visi               string      `json:"visi"`
 	Misi               string      `json:"misi"`
@@ -125,11 +138,13 @@ type SettingsForm struct {
 func (f *SettingsForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Instansi, rule.Required, rule.Max(255)),
+		rule.Field(&f.MemberType, rule.Max(100), rule.Func(optionalMemberType)),
 		rule.Field(&f.LogoHeader, rule.Image, rule.Max(10240)),
 		rule.Field(&f.DeskripsiFooter, rule.Max(20000)),
 		rule.Field(&f.KontakAlamatFooter, rule.Max(20000)),
 		rule.Field(&f.KontakNomorFooter, rule.Max(100)),
 		rule.Field(&f.KontakEmailFooter, rule.Email, rule.Max(255)),
+		rule.Field(&f.Website, rule.Max(500), rule.Func(optionalHTTPURL)),
 		rule.Field(&f.SekilasSejarah, rule.Max(20000)),
 		rule.Field(&f.Visi, rule.Max(20000)),
 		rule.Field(&f.Misi, rule.Max(20000)),
@@ -151,10 +166,12 @@ func (f *SettingsForm) Rules() validation.Rules {
 func (f *SettingsForm) textValues() map[string]string {
 	return map[string]string{
 		"instansi":             strings.TrimSpace(f.Instansi),
+		"member_type":          strings.TrimSpace(f.MemberType),
 		"deskripsi-footer":     strings.TrimSpace(f.DeskripsiFooter),
 		"kontak-alamat-footer": strings.TrimSpace(f.KontakAlamatFooter),
 		"kontak-nomor-footer":  strings.TrimSpace(f.KontakNomorFooter),
 		"kontak-email-footer":  strings.TrimSpace(f.KontakEmailFooter),
+		"website":              strings.TrimSpace(f.Website),
 		"sekilas-sejarah":      strings.TrimSpace(f.SekilasSejarah),
 		"visi":                 strings.TrimSpace(f.Visi),
 		"misi":                 strings.TrimSpace(f.Misi),
@@ -239,12 +256,21 @@ func groupedSettings(values map[string]string) []settingGroupProps {
 	for _, field := range settingFields {
 		value := values[field.Key]
 		item := settingFieldProps{
-			Key:    field.Key,
-			Label:  field.Label,
-			Hint:   field.Hint,
-			Kind:   string(field.Kind),
-			Value:  value,
-			Accept: field.Accept,
+			Key:     field.Key,
+			Label:   field.Label,
+			Hint:    field.Hint,
+			Kind:    string(field.Kind),
+			Value:   value,
+			Accept:  field.Accept,
+			Options: field.Options,
+		}
+		if field.Key == "member_type" {
+			types := institution.AllMemberTypes()
+			options := make([]selectOption, 0, len(types))
+			for _, mt := range types {
+				options = append(options, selectOption{Value: mt.Key, Label: mt.Label})
+			}
+			item.Options = options
 		}
 		if field.Kind == kindImage || field.Kind == kindDocument {
 			item.FileName = appstorage.DocumentBaseName(value)
@@ -308,6 +334,17 @@ func settingFieldByKey(key string) (settingField, bool) {
 		}
 	}
 	return settingField{}, false
+}
+
+func optionalMemberType(_ context.Context, field validation.Field) error {
+	value := strings.TrimSpace(field.String())
+	if value == "" {
+		return nil
+	}
+	if !institution.IsValidMemberType(value) {
+		return field.Fail("Pilih jenis anggota JDIHN yang valid.")
+	}
+	return nil
 }
 
 func optionalHTTPURL(_ context.Context, field validation.Field) error {

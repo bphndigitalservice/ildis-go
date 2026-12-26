@@ -144,3 +144,24 @@ func TestAdminCmsSettingsUpdateRequiresAuth(t *testing.T) {
 	client.ActingAs(&plain).Post("/admin/cms/settings", url.Values{"instansi": {"JDIH Kota"}}).
 		AssertStatus(http.StatusForbidden)
 }
+
+func TestAdminCmsSettingsSavesMemberTypeAndWebsite(t *testing.T) {
+	client := tests.New(t)
+
+	admin := client.Create(factories.User)
+	tests.AssignRole(t, client, &admin, "superadmin")
+
+	client.ActingAs(&admin).Post("/admin/cms/settings", url.Values{
+		"instansi":    {"JDIH Pemerintah Kabupaten Bogor"},
+		"member_type": {"regency_government"},
+		"website":     {"https://jdih.bogorkab.go.id"},
+	}).AssertRedirect("/admin/cms/settings")
+
+	client.AssertDatabaseHas("site_settings", db.Values{"key": "member_type", "value": "regency_government"})
+	client.AssertDatabaseHas("site_settings", db.Values{"key": "website", "value": "https://jdih.bogorkab.go.id"})
+
+	client.ActingAs(&admin).Post("/admin/cms/settings", url.Values{
+		"instansi":    {"JDIH Pemerintah Kabupaten Bogor"},
+		"member_type": {"not_a_member_type"},
+	}).AssertInvalid("member_type")
+}

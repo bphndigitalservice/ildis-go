@@ -6,9 +6,11 @@ export interface AuthUser {
 
 export interface SiteProps {
     instansi: string;
+    member_type?: string;
     alamat: string;
     telepon: string;
     email: string;
+    website?: string;
     logo: string;
 }
 
