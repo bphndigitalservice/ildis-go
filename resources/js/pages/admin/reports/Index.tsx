@@ -4,12 +4,12 @@ import { useMemo, useState } from 'react';
 
 import { AdminLayout } from '@/components/AdminLayout';
 import { GridEmpty, RecordsGrid, useInertiaLoading } from '@/components/RecordsGrid';
-import { Badge } from '@/components/reui/badge';
 import { type DataGridFeatures } from '@/components/reui/data-grid/data-grid';
 import { DataGridColumnHeader } from '@/components/reui/data-grid/data-grid-column-header';
-import { Frame, FrameDescription, FrameHeader, FramePanel, FrameTitle } from '@/components/reui/frame';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 
@@ -102,34 +102,34 @@ export default function ReportsIndex({
 
     return (
         <AdminLayout title="Laporan, Audit & Feed JDIHN">
-            <Frame spacing="default">
-                <FramePanel>
-                    <FrameHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
-                        <div className="flex flex-col gap-0.5">
-                            <FrameTitle>Integrasi Feed JDIHN</FrameTitle>
-                            <FrameDescription>
-                                Regenerasi file /feed/document.json dari dokumen yang sudah terpublikasi.
-                            </FrameDescription>
-                        </div>
+            <Card>
+                <CardHeader>
+                    <CardTitle>Integrasi Feed JDIHN</CardTitle>
+                    <CardDescription>
+                        Regenerasi file /feed/document.json dari dokumen yang sudah terpublikasi.
+                    </CardDescription>
+                    <CardAction>
                         <Button type="button" size="sm" onClick={triggerFeed} disabled={loading}>
                             {loading ? <Spinner data-icon="inline-start" /> : null}
                             {loading ? 'Memproses...' : 'Generate Feed'}
                         </Button>
-                    </FrameHeader>
-                    {feedMessage ? (
+                    </CardAction>
+                </CardHeader>
+                {feedMessage ? (
+                    <CardContent>
                         <Alert>
                             <AlertDescription>{feedMessage}</AlertDescription>
                         </Alert>
-                    ) : null}
-                </FramePanel>
-            </Frame>
+                    </CardContent>
+                ) : null}
+            </Card>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <Frame spacing="default">
-                    <FramePanel>
-                        <FrameHeader>
-                            <FrameTitle>Catatan Verifikasi Terbaru</FrameTitle>
-                        </FrameHeader>
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Catatan Verifikasi Terbaru</CardTitle>
+                    </CardHeader>
+                    <CardContent>
                         <ul className="flex flex-col text-sm">
                             {verification_notes.map((n) => (
                                 <li key={n.id} className="border-b py-2 last:border-b-0">
@@ -158,14 +158,14 @@ export default function ReportsIndex({
                                 </li>
                             ) : null}
                         </ul>
-                    </FramePanel>
-                </Frame>
+                    </CardContent>
+                </Card>
 
-                <Frame spacing="default">
-                    <FramePanel className="min-w-0">
-                        <FrameHeader>
-                            <FrameTitle>Statistik Pengunjung</FrameTitle>
-                        </FrameHeader>
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Statistik Pengunjung</CardTitle>
+                    </CardHeader>
+                    <CardContent className="min-w-0">
                         <RecordsGrid
                             data={visitor_stats}
                             columns={columns}
@@ -189,15 +189,15 @@ export default function ReportsIndex({
                                 />
                             }
                         />
-                    </FramePanel>
-                </Frame>
+                    </CardContent>
+                </Card>
             </div>
 
-            <Frame spacing="default">
-                <FramePanel>
-                    <FrameHeader>
-                        <FrameTitle>Log Aktivitas</FrameTitle>
-                    </FrameHeader>
+            <Card>
+                <CardHeader>
+                    <CardTitle>Log Aktivitas</CardTitle>
+                </CardHeader>
+                <CardContent>
                     {activity_logs.length === 0 ? (
                         <GridEmpty
                             title="Belum ada log aktivitas"
@@ -221,8 +221,8 @@ export default function ReportsIndex({
                             ))}
                         </ul>
                     )}
-                </FramePanel>
-            </Frame>
+                </CardContent>
+            </Card>
         </AdminLayout>
     );
 }

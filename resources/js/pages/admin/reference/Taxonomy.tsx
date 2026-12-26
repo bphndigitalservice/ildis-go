@@ -6,8 +6,8 @@ import { AdminLayout } from '@/components/AdminLayout';
 import { GridEmpty, RecordsGrid, useInertiaLoading } from '@/components/RecordsGrid';
 import { type DataGridFeatures } from '@/components/reui/data-grid/data-grid';
 import { DataGridColumnHeader } from '@/components/reui/data-grid/data-grid-column-header';
-import { Frame, FrameHeader, FramePanel, FrameTitle } from '@/components/reui/frame';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
 interface NamedItem {
@@ -42,11 +42,11 @@ function TaxonomyGrid({
     const columns = useMemo(() => nameColumns(), []);
 
     return (
-        <Frame spacing="default">
-            <FramePanel className="min-w-0">
-                <FrameHeader>
-                    <FrameTitle>{title}</FrameTitle>
-                </FrameHeader>
+        <Card>
+            <CardHeader>
+                <CardTitle>{title}</CardTitle>
+            </CardHeader>
+            <CardContent className="min-w-0">
                 <RecordsGrid
                     data={rows}
                     columns={columns}
@@ -70,8 +70,8 @@ function TaxonomyGrid({
                         />
                     }
                 />
-            </FramePanel>
-        </Frame>
+            </CardContent>
+        </Card>
     );
 }
 

@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 
 import { AdminLayout } from '@/components/AdminLayout';
-import { Badge } from '@/components/reui/badge';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface Summary {

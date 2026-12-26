@@ -230,7 +230,7 @@ export default function PublicLayout({ children }: Props) {
                 {children}
             </main>
 
-            <footer className="grain grain-rise border-t border-border bg-muted/60">
+            <footer className="beams beams-fan border-t border-border bg-background">
                 <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1.25fr] lg:px-6">
                     <section className="flex max-w-xs flex-col gap-4">
                         <div className="flex items-center gap-2.5">

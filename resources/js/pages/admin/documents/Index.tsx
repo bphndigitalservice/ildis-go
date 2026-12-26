@@ -1,7 +1,6 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { type ColumnDef } from '@tanstack/react-table';
 import { PlusIcon } from 'lucide-react';
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 
 import { AdminLayout } from '@/components/AdminLayout';
 import { ConfirmDelete } from '@/components/ConfirmDelete';
@@ -13,16 +12,15 @@ import {
     type DocumentLookups,
     type DocumentTypeOption,
 } from '@/components/DocumentFormFields';
-import { GridEmpty, RecordsGrid, useInertiaLoading } from '@/components/RecordsGrid';
-import { Badge } from '@/components/reui/badge';
-import { type DataGridFeatures } from '@/components/reui/data-grid/data-grid';
-import { DataGridColumnHeader } from '@/components/reui/data-grid/data-grid-column-header';
-import { Frame, FrameDescription, FrameFooter, FrameHeader, FramePanel, FrameTitle } from '@/components/reui/frame';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DOCUMENT_TYPES, documentPath, documentTypeLabel } from '@/lib/document-types';
 
 interface DocumentRow {
@@ -56,6 +54,28 @@ const statusItems = [
     { label: 'Draft', value: 'draft' },
     { label: 'Publik', value: 'published' },
 ];
+
+const perPageItems = [
+    { label: '10', value: '10' },
+    { label: '20', value: '20' },
+    { label: '50', value: '50' },
+    { label: '100', value: '100' },
+];
+
+function useInertiaLoading() {
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        const stopStart = router.on('start', () => setLoading(true));
+        const stopFinish = router.on('finish', () => setLoading(false));
+        return () => {
+            stopStart();
+            stopFinish();
+        };
+    }, []);
+
+    return loading;
+}
 
 export default function DocumentsIndex({
     documents,
@@ -126,110 +146,6 @@ export default function DocumentsIndex({
         e.preventDefault();
         form.post('/admin/documents', { forceFormData: true });
     }
-
-    const columns = useMemo<ColumnDef<DataGridFeatures, DocumentRow>[]>(
-        () => [
-            {
-                accessorKey: 'title',
-                header: ({ column }) => <DataGridColumnHeader title="Judul" column={column} />,
-                cell: ({ row }) => (
-                    <Link
-                        href={`/admin/documents/${row.original.id}/edit`}
-                        className="font-medium text-foreground underline-offset-4 hover:underline"
-                    >
-                        {row.original.title}
-                    </Link>
-                ),
-                meta: { skeleton: <Skeleton className="h-4 w-48" />, autoSize: true },
-            },
-            {
-                accessorKey: 'nomor',
-                header: ({ column }) => <DataGridColumnHeader title="Nomor" column={column} />,
-                cell: ({ row }) => row.original.nomor ?? '-',
-                meta: { skeleton: <Skeleton className="h-4 w-24" /> },
-            },
-            {
-                id: 'type',
-                accessorFn: (row) => documentTypeLabel(row.document_type_code) ?? String(row.document_type_code),
-                header: ({ column }) => <DataGridColumnHeader title="Tipe" column={column} />,
-                meta: { skeleton: <Skeleton className="h-4 w-20" /> },
-            },
-            {
-                accessorKey: 'teu',
-                header: ({ column }) => <DataGridColumnHeader title="TEU" column={column} />,
-                cell: ({ row }) => row.original.teu ?? '-',
-                meta: { skeleton: <Skeleton className="h-4 w-24" /> },
-            },
-            {
-                accessorKey: 'publication_year',
-                header: ({ column }) => <DataGridColumnHeader title="Tahun" column={column} />,
-                cell: ({ row }) => row.original.publication_year ?? '-',
-                meta: {
-                    headerClassName: 'text-end [&>div]:justify-end',
-                    cellClassName: 'text-end tabular-nums',
-                    skeleton: <Skeleton className="h-4 w-12" />,
-                },
-            },
-            {
-                id: 'status',
-                accessorFn: (row) => (row.is_published ? 'Publik' : 'Draft'),
-                header: ({ column }) => <DataGridColumnHeader title="Status" column={column} />,
-                cell: ({ row }) => (
-                    <Badge variant={row.original.is_published ? 'success-light' : 'outline'}>
-                        {row.original.is_published ? 'Publik' : 'Draft'}
-                    </Badge>
-                ),
-                meta: { skeleton: <Skeleton className="h-4 w-16" /> },
-            },
-            {
-                id: 'actions',
-                header: 'Aksi',
-                enableSorting: false,
-                enableCellSelection: false,
-                cell: ({ row }) => (
-                    <div className="flex justify-end gap-1">
-                        {row.original.is_published ? (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                render={
-                                    <a
-                                        href={documentPath(
-                                            row.original.document_type_code,
-                                            row.original.slug,
-                                            row.original.id,
-                                        )}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                    />
-                                }
-                                nativeButton={false}
-                            >
-                                Lihat di portal
-                            </Button>
-                        ) : null}
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            render={<Link href={`/admin/documents/${row.original.id}/edit`} />}
-                            nativeButton={false}
-                        >
-                            Edit
-                        </Button>
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setPendingDelete(row.original)}>
-                            Hapus
-                        </Button>
-                    </div>
-                ),
-                meta: {
-                    headerClassName: 'text-end [&>div]:justify-end',
-                    cellClassName: 'text-end',
-                    skeleton: <Skeleton className="h-4 w-20" />,
-                },
-            },
-        ],
-        [],
-    );
 
     return (
         <AdminLayout title="Dokumen Hukum">
@@ -309,62 +225,189 @@ export default function DocumentsIndex({
                 </Button>
             </div>
 
-            <Frame spacing="default">
-                <FramePanel className="min-w-0">
-                    <FrameHeader>
-                        <FrameTitle>Daftar dokumen</FrameTitle>
-                        <FrameDescription>
-                            Menampilkan {documents?.from ?? 0}–{documents?.to ?? 0} dari {documents?.total ?? 0}{' '}
-                            dokumen.
-                        </FrameDescription>
-                    </FrameHeader>
+            <Card>
+                <CardHeader>
+                    <CardTitle>Daftar dokumen</CardTitle>
+                    <CardDescription>
+                        Menampilkan {documents?.from ?? 0}–{documents?.to ?? 0} dari {documents?.total ?? 0} dokumen.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="min-w-0">
                     {loading ? (
                         <p className="sr-only" role="status">
                             Memuat dokumen...
                         </p>
                     ) : null}
-                    <RecordsGrid
-                        data={rows}
-                        columns={columns}
-                        getRowId={(row) => String(row.id)}
-                        recordCount={documents?.total ?? 0}
-                        isLoading={loading}
-                        manualPagination
-                        pageIndex={(documents?.current_page ?? 1) - 1}
-                        pageSize={pageSize}
-                        onPaginationChange={(next) => visit({ page: next.pageIndex + 1, per_page: next.pageSize })}
-                        cellSelection={false}
-                        emptyMessage={
-                            hasFilters ? (
-                                <GridEmpty
-                                    title="Tidak ada dokumen yang cocok"
-                                    description="Ubah kata kunci atau hapus filter untuk melihat katalog."
-                                    action={
-                                        <Button type="button" size="sm" variant="outline" onClick={clearFilters}>
-                                            Hapus filter
-                                        </Button>
-                                    }
-                                />
-                            ) : (
-                                <GridEmpty
-                                    title="Belum ada dokumen"
-                                    description="Tambah dokumen hukum untuk mulai mengatalogkan. Dokumen baru tersimpan sebagai Draft."
-                                    action={
-                                        <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
-                                            Tambah Dokumen
-                                        </Button>
-                                    }
-                                />
-                            )
-                        }
-                    />
-                    <FrameFooter>
-                        <p className="text-xs text-muted-foreground">
-                            Ditampilkan {documents?.from ?? 0} - {documents?.to ?? 0} dari {documents?.total ?? 0} data
-                        </p>
-                    </FrameFooter>
-                </FramePanel>
-            </Frame>
+                    {loading ? (
+                        <div className="flex flex-col gap-2">
+                            <Skeleton className="h-8 w-full" />
+                            <Skeleton className="h-8 w-full" />
+                            <Skeleton className="h-8 w-full" />
+                        </div>
+                    ) : rows.length === 0 ? (
+                        hasFilters ? (
+                            <Empty>
+                                <EmptyHeader>
+                                    <EmptyTitle>Tidak ada dokumen yang cocok</EmptyTitle>
+                                    <EmptyDescription>
+                                        Ubah kata kunci atau hapus filter untuk melihat katalog.
+                                    </EmptyDescription>
+                                </EmptyHeader>
+                                <EmptyContent>
+                                    <Button type="button" size="sm" variant="outline" onClick={clearFilters}>
+                                        Hapus filter
+                                    </Button>
+                                </EmptyContent>
+                            </Empty>
+                        ) : (
+                            <Empty>
+                                <EmptyHeader>
+                                    <EmptyTitle>Belum ada dokumen</EmptyTitle>
+                                    <EmptyDescription>
+                                        Tambah dokumen hukum untuk mulai mengatalogkan. Dokumen baru tersimpan sebagai
+                                        Draft.
+                                    </EmptyDescription>
+                                </EmptyHeader>
+                                <EmptyContent>
+                                    <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+                                        Tambah Dokumen
+                                    </Button>
+                                </EmptyContent>
+                            </Empty>
+                        )
+                    ) : (
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Judul</TableHead>
+                                    <TableHead>Nomor</TableHead>
+                                    <TableHead>Tipe</TableHead>
+                                    <TableHead>TEU</TableHead>
+                                    <TableHead className="text-end">Tahun</TableHead>
+                                    <TableHead>Status</TableHead>
+                                    <TableHead className="text-end">Aksi</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {rows.map((row) => (
+                                    <TableRow key={row.id}>
+                                        <TableCell>
+                                            <Link
+                                                href={`/admin/documents/${row.id}/edit`}
+                                                className="font-medium text-foreground underline-offset-4 hover:underline"
+                                            >
+                                                {row.title}
+                                            </Link>
+                                        </TableCell>
+                                        <TableCell>{row.nomor ?? '-'}</TableCell>
+                                        <TableCell>
+                                            {documentTypeLabel(row.document_type_code) ??
+                                                String(row.document_type_code)}
+                                        </TableCell>
+                                        <TableCell>{row.teu ?? '-'}</TableCell>
+                                        <TableCell className="text-end tabular-nums">
+                                            {row.publication_year ?? '-'}
+                                        </TableCell>
+                                        <TableCell>
+                                            <Badge variant={row.is_published ? 'default' : 'outline'}>
+                                                {row.is_published ? 'Publik' : 'Draft'}
+                                            </Badge>
+                                        </TableCell>
+                                        <TableCell>
+                                            <div className="flex justify-end gap-1">
+                                                {row.is_published ? (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        render={
+                                                            <a
+                                                                href={documentPath(
+                                                                    row.document_type_code,
+                                                                    row.slug,
+                                                                    row.id,
+                                                                )}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                            />
+                                                        }
+                                                        nativeButton={false}
+                                                    >
+                                                        Lihat di portal
+                                                    </Button>
+                                                ) : null}
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    render={<Link href={`/admin/documents/${row.id}/edit`} />}
+                                                    nativeButton={false}
+                                                >
+                                                    Edit
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() => setPendingDelete(row)}
+                                                >
+                                                    Hapus
+                                                </Button>
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    )}
+                </CardContent>
+                <CardFooter className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-muted-foreground">
+                        Ditampilkan {documents?.from ?? 0} - {documents?.to ?? 0} dari {documents?.total ?? 0} data
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Field className="w-28">
+                            <FieldLabel htmlFor="admin-doc-per-page" className="sr-only">
+                                Baris per halaman
+                            </FieldLabel>
+                            <Select
+                                items={perPageItems}
+                                value={String(pageSize)}
+                                onValueChange={(value) => visit({ page: 1, per_page: Number(value ?? 20) })}
+                            >
+                                <SelectTrigger id="admin-doc-per-page" size="sm" className="w-full">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectGroup>
+                                        {perPageItems.map((item) => (
+                                            <SelectItem key={item.value} value={item.value}>
+                                                {item.label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectGroup>
+                                </SelectContent>
+                            </Select>
+                        </Field>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={documents.current_page <= 1}
+                            onClick={() => visit({ page: documents.current_page - 1 })}
+                        >
+                            Sebelumnya
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={documents.current_page >= documents.last_page}
+                            onClick={() => visit({ page: documents.current_page + 1 })}
+                        >
+                            Berikutnya
+                        </Button>
+                    </div>
+                </CardFooter>
+            </Card>
 
             <CreateSheet
                 open={createOpen}
@@ -377,37 +420,35 @@ export default function DocumentsIndex({
                 size="lg"
             >
                 <form id="document-create" noValidate onSubmit={submitCreate} className="flex flex-col gap-4">
-                    <Frame spacing="sm">
-                        <FramePanel>
-                            <FrameHeader>
-                                <FrameTitle>Data Utama</FrameTitle>
-                                <FrameDescription>Tipe, identitas, dan metadata dokumen.</FrameDescription>
-                            </FrameHeader>
+                    <Card size="sm">
+                        <CardHeader>
+                            <CardTitle>Data Utama</CardTitle>
+                            <CardDescription>Tipe, identitas, dan metadata dokumen.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
                             <DocumentFormFields {...createFieldProps} part="meta" />
-                        </FramePanel>
-                    </Frame>
-                    <Frame spacing="sm">
-                        <FramePanel>
-                            <FrameHeader>
-                                <FrameTitle>Data Dokumen</FrameTitle>
-                                <FrameDescription>
-                                    File PDF dokumen hukum wajib diunggah. PDF, maks. 16 MB.
-                                </FrameDescription>
-                            </FrameHeader>
+                        </CardContent>
+                    </Card>
+                    <Card size="sm">
+                        <CardHeader>
+                            <CardTitle>Data Dokumen</CardTitle>
+                            <CardDescription>File PDF dokumen hukum wajib diunggah. PDF, maks. 16 MB.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
                             <DocumentFormFields {...createFieldProps} part="files" />
-                        </FramePanel>
-                    </Frame>
-                    <Frame spacing="sm">
-                        <FramePanel>
-                            <FrameHeader>
-                                <FrameTitle>Publikasi</FrameTitle>
-                                <FrameDescription>
-                                    Draft tidak tampil di portal. Publikasikan hanya jika berkas boleh diunduh publik.
-                                </FrameDescription>
-                            </FrameHeader>
+                        </CardContent>
+                    </Card>
+                    <Card size="sm">
+                        <CardHeader>
+                            <CardTitle>Publikasi</CardTitle>
+                            <CardDescription>
+                                Draft tidak tampil di portal. Publikasikan hanya jika berkas boleh diunduh publik.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
                             <DocumentFormFields {...createFieldProps} part="publish" />
-                        </FramePanel>
-                    </Frame>
+                        </CardContent>
+                    </Card>
                 </form>
             </CreateSheet>
 

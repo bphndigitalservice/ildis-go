@@ -2,6 +2,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowRightIcon, SearchIcon } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 
+import { HeroBeams } from '@/components/HeroBeams';
 import PublicLayout from '@/components/PublicLayout';
 import { PublicContainer, PublicEmpty, PublicPageBody, RecordList, RecordRow } from '@/components/PublicPage';
 import { Button } from '@/components/ui/button';
@@ -52,14 +53,15 @@ export default function Home({ counts = [], latestDocs = [], latestNews = [] }: 
     return (
         <PublicLayout>
             <Head title="Beranda" />
-            <div className="grain border-b border-border bg-muted/60">
+            <div className="dark relative isolate overflow-hidden border-b border-border bg-background text-foreground">
+                <HeroBeams />
                 <PublicContainer className="grid gap-10 py-12 md:py-20 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16">
                     <section className="flex flex-col justify-center gap-8">
                         <div className="flex flex-col gap-4">
                             <h1 className="text-4xl leading-[1.05] font-medium tracking-tighter md:text-5xl lg:text-6xl">
                                 Jaringan Dokumentasi dan Informasi Hukum
                             </h1>
-                            <p className="max-w-xl text-base leading-relaxed text-muted-foreground md:text-lg">
+                            <p className="max-w-xl text-base leading-relaxed md:text-lg">
                                 Cari peraturan, monografi, artikel, dan putusan
                                 {institution ? ` yang dikelola ${institution}` : ''}.
                             </p>
@@ -76,7 +78,7 @@ export default function Home({ counts = [], latestDocs = [], latestNews = [] }: 
                                         value={q}
                                         onChange={(e) => setQ(e.target.value)}
                                         placeholder="Judul, nomor, atau subjek"
-                                        className="h-12 min-w-0 flex-1 bg-background"
+                                        className="h-12 min-w-0 flex-1 bg-background dark:bg-background"
                                     />
                                     <Button type="submit" className="h-12 px-5 has-data-[icon=inline-start]:pl-4">
                                         <SearchIcon data-icon="inline-start" />

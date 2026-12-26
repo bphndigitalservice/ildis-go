@@ -6,11 +6,11 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { CreateSheet } from '@/components/CreateSheet';
 import { GridEmpty, RecordsGrid, useInertiaLoading } from '@/components/RecordsGrid';
-import { Badge } from '@/components/reui/badge';
 import { type DataGridFeatures } from '@/components/reui/data-grid/data-grid';
 import { DataGridColumnHeader } from '@/components/reui/data-grid/data-grid-column-header';
-import { Frame, FrameHeader, FramePanel, FrameTitle } from '@/components/reui/frame';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -78,7 +78,7 @@ export default function UsersIndex({ users, roles }: { users: UserRow[]; roles: 
                 accessorFn: (row) => (row.status === 10 ? 'Aktif' : 'Nonaktif'),
                 header: ({ column }) => <DataGridColumnHeader title="Status" column={column} />,
                 cell: ({ row }) => (
-                    <Badge variant={row.original.status === 10 ? 'success-light' : 'destructive-light'}>
+                    <Badge variant={row.original.status === 10 ? 'default' : 'destructive'}>
                         {row.original.status === 10 ? 'Aktif' : 'Nonaktif'}
                     </Badge>
                 ),
@@ -120,11 +120,11 @@ export default function UsersIndex({ users, roles }: { users: UserRow[]; roles: 
                 </Button>
             </div>
 
-            <Frame spacing="default">
-                <FramePanel className="min-w-0">
-                    <FrameHeader>
-                        <FrameTitle>Daftar Pengguna</FrameTitle>
-                    </FrameHeader>
+            <Card>
+                <CardHeader>
+                    <CardTitle>Daftar Pengguna</CardTitle>
+                </CardHeader>
+                <CardContent className="min-w-0">
                     <RecordsGrid
                         data={users}
                         columns={columns}
@@ -143,8 +143,8 @@ export default function UsersIndex({ users, roles }: { users: UserRow[]; roles: 
                             />
                         }
                     />
-                </FramePanel>
-            </Frame>
+                </CardContent>
+            </Card>
 
             <CreateSheet
                 open={createOpen}

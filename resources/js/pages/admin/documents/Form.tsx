@@ -10,8 +10,8 @@ import {
     type DocumentLookups,
     type DocumentTypeOption,
 } from '@/components/DocumentFormFields';
-import { Frame, FrameDescription, FrameHeader, FramePanel, FrameTitle } from '@/components/reui/frame';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
@@ -156,7 +156,6 @@ export default function DocumentFormPage({
         lookups,
         idPrefix: 'document',
         fileRequired: !isEdit || attachments.length === 0,
-        isEdit,
         existingFileName: attachments[0]?.title ?? null,
         onChange: (patch: Partial<typeof form.data>) => form.setData({ ...form.data, ...patch }),
     };
@@ -198,46 +197,46 @@ export default function DocumentFormPage({
                     onSubmit={submitDocument}
                     className={isEdit ? 'flex flex-col gap-6 lg:col-span-2' : 'flex flex-col gap-6'}
                 >
-                    <Frame spacing="default">
-                        <FramePanel>
-                            <FrameHeader>
-                                <FrameTitle>Data Utama</FrameTitle>
-                                <FrameDescription>Tipe, identitas, dan metadata dokumen.</FrameDescription>
-                            </FrameHeader>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Data Utama</CardTitle>
+                            <CardDescription>Tipe, identitas, dan metadata dokumen.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
                             <DocumentFormFields {...fieldProps} part="meta" />
-                        </FramePanel>
-                    </Frame>
+                        </CardContent>
+                    </Card>
 
-                    <Frame spacing="default">
-                        <FramePanel>
-                            <FrameHeader>
-                                <FrameTitle>Data Dokumen</FrameTitle>
-                                <FrameDescription>File PDF dokumen hukum wajib diunggah.</FrameDescription>
-                            </FrameHeader>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Data Dokumen</CardTitle>
+                            <CardDescription>File PDF dokumen hukum wajib diunggah.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
                             <DocumentFormFields {...fieldProps} part="files" />
-                        </FramePanel>
-                    </Frame>
+                        </CardContent>
+                    </Card>
 
-                    <Frame spacing="default">
-                        <FramePanel>
-                            <FrameHeader>
-                                <FrameTitle>Publikasi</FrameTitle>
-                                <FrameDescription>
-                                    Draft tidak tampil di portal. Publikasikan hanya jika berkas boleh diunduh publik.
-                                </FrameDescription>
-                            </FrameHeader>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Publikasi</CardTitle>
+                            <CardDescription>
+                                Draft tidak tampil di portal. Publikasikan hanya jika berkas boleh diunduh publik.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
                             <DocumentFormFields {...fieldProps} part="publish" />
-                        </FramePanel>
-                    </Frame>
+                        </CardContent>
+                    </Card>
                 </form>
 
                 {isEdit && document ? (
-                    <Frame spacing="default">
-                        <FramePanel>
-                            <FrameHeader>
-                                <FrameTitle>Lampiran</FrameTitle>
-                                <FrameDescription>Tambah berkas tanpa menghapus file wajib.</FrameDescription>
-                            </FrameHeader>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Lampiran</CardTitle>
+                            <CardDescription>Tambah berkas tanpa menghapus file wajib.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
                             <div className="flex flex-col gap-4">
                                 <form noValidate onSubmit={submitAttachment}>
                                     <FieldGroup>
@@ -291,8 +290,8 @@ export default function DocumentFormPage({
                                     </p>
                                 )}
                             </div>
-                        </FramePanel>
-                    </Frame>
+                        </CardContent>
+                    </Card>
                 ) : null}
             </div>
 

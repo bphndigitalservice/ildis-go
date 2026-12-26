@@ -1,20 +1,19 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { type ColumnDef } from '@tanstack/react-table';
 import { PlusIcon } from 'lucide-react';
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 
 import { AdminLayout } from '@/components/AdminLayout';
 import { ConfirmDelete } from '@/components/ConfirmDelete';
 import { CreateSheet } from '@/components/CreateSheet';
-import { GridEmpty, RecordsGrid, useInertiaLoading } from '@/components/RecordsGrid';
-import { Badge } from '@/components/reui/badge';
-import { type DataGridFeatures } from '@/components/reui/data-grid/data-grid';
-import { DataGridColumnHeader } from '@/components/reui/data-grid/data-grid-column-header';
-import { Frame, FrameHeader, FramePanel, FrameTitle } from '@/components/reui/frame';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 
 interface Draft {
@@ -31,6 +30,28 @@ interface DraftRequest {
     status: string;
 }
 
+const perPageItems = [
+    { label: '10', value: '10' },
+    { label: '20', value: '20' },
+    { label: '50', value: '50' },
+    { label: '100', value: '100' },
+];
+
+function useInertiaLoading() {
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        const stopStart = router.on('start', () => setLoading(true));
+        const stopFinish = router.on('finish', () => setLoading(false));
+        return () => {
+            stopStart();
+            stopFinish();
+        };
+    }, []);
+
+    return loading;
+}
+
 export default function LegislationIndex({ drafts, requests }: { drafts: Draft[]; requests: DraftRequest[] }) {
     const form = useForm({
         title: '',
@@ -41,7 +62,14 @@ export default function LegislationIndex({ drafts, requests }: { drafts: Draft[]
     const [pendingDelete, setPendingDelete] = useState<Draft | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [createOpen, setCreateOpen] = useState(false);
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
     const loading = useInertiaLoading();
+    const lastPage = Math.max(1, Math.ceil(drafts.length / pageSize));
+    const currentPage = Math.min(page, lastPage);
+    const from = drafts.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+    const to = Math.min(currentPage * pageSize, drafts.length);
+    const rows = drafts.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
     useEffect(() => {
         if (Object.keys(form.errors).length > 0) setCreateOpen(true);
@@ -57,57 +85,6 @@ export default function LegislationIndex({ drafts, requests }: { drafts: Draft[]
         });
     }
 
-    const columns = useMemo<ColumnDef<DataGridFeatures, Draft>[]>(
-        () => [
-            {
-                accessorKey: 'title',
-                header: ({ column }) => <DataGridColumnHeader title="Judul" column={column} />,
-                cell: ({ row }) => <span className="font-medium">{row.original.title}</span>,
-                meta: { skeleton: <Skeleton className="h-4 w-48" />, autoSize: true },
-            },
-            {
-                accessorKey: 'year',
-                header: ({ column }) => <DataGridColumnHeader title="Tahun" column={column} />,
-                cell: ({ row }) => row.original.year ?? '-',
-                meta: {
-                    headerClassName: 'text-end [&>div]:justify-end',
-                    cellClassName: 'text-end tabular-nums',
-                    skeleton: <Skeleton className="h-4 w-12" />,
-                },
-            },
-            {
-                id: 'status',
-                accessorFn: (row) => (row.is_published ? 'Publik' : 'Draft'),
-                header: ({ column }) => <DataGridColumnHeader title="Status" column={column} />,
-                cell: ({ row }) => (
-                    <Badge variant={row.original.is_published ? 'success-light' : 'outline'}>
-                        {row.original.is_published ? 'Publik' : 'Draft'}
-                    </Badge>
-                ),
-                meta: { skeleton: <Skeleton className="h-4 w-16" /> },
-            },
-            {
-                id: 'actions',
-                header: 'Aksi',
-                enableSorting: false,
-                enableCellSelection: false,
-                cell: ({ row }) => (
-                    <div className="flex justify-end">
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setPendingDelete(row.original)}>
-                            Hapus
-                        </Button>
-                    </div>
-                ),
-                meta: {
-                    headerClassName: 'text-end [&>div]:justify-end',
-                    cellClassName: 'text-end',
-                    skeleton: <Skeleton className="h-4 w-16" />,
-                },
-            },
-        ],
-        [],
-    );
-
     return (
         <AdminLayout title="Pembentukan PUU">
             <div className="flex justify-end">
@@ -118,42 +95,143 @@ export default function LegislationIndex({ drafts, requests }: { drafts: Draft[]
             </div>
 
             <div className="flex flex-col gap-6">
-                <Frame spacing="default">
-                    <FramePanel className="min-w-0">
-                        <FrameHeader>
-                            <FrameTitle>Daftar Rancangan PUU</FrameTitle>
-                        </FrameHeader>
-                        <RecordsGrid
-                            data={drafts}
-                            columns={columns}
-                            getRowId={(row) => String(row.id)}
-                            recordCount={drafts.length}
-                            isLoading={loading}
-                            emptyMessage={
-                                <GridEmpty
-                                    title="Belum ada rancangan PUU"
-                                    description="Tambah rancangan untuk mulai menyusun PUU."
-                                    action={
-                                        <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
-                                            Tambah Rancangan
-                                        </Button>
-                                    }
-                                />
-                            }
-                        />
-                    </FramePanel>
-                </Frame>
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Daftar Rancangan PUU</CardTitle>
+                        <CardDescription>
+                            Menampilkan {from}–{to} dari {drafts.length} rancangan.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="min-w-0">
+                        {loading ? (
+                            <p className="sr-only" role="status">
+                                Memuat rancangan...
+                            </p>
+                        ) : null}
+                        {loading ? (
+                            <div className="flex flex-col gap-2">
+                                <Skeleton className="h-8 w-full" />
+                                <Skeleton className="h-8 w-full" />
+                                <Skeleton className="h-8 w-full" />
+                            </div>
+                        ) : drafts.length === 0 ? (
+                            <Empty>
+                                <EmptyHeader>
+                                    <EmptyTitle>Belum ada rancangan PUU</EmptyTitle>
+                                    <EmptyDescription>Tambah rancangan untuk mulai menyusun PUU.</EmptyDescription>
+                                </EmptyHeader>
+                                <EmptyContent>
+                                    <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+                                        Tambah Rancangan
+                                    </Button>
+                                </EmptyContent>
+                            </Empty>
+                        ) : (
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Judul</TableHead>
+                                        <TableHead className="text-end">Tahun</TableHead>
+                                        <TableHead>Status</TableHead>
+                                        <TableHead className="text-end">Aksi</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {rows.map((row) => (
+                                        <TableRow key={row.id}>
+                                            <TableCell className="font-medium">{row.title}</TableCell>
+                                            <TableCell className="text-end tabular-nums">{row.year ?? '-'}</TableCell>
+                                            <TableCell>
+                                                <Badge variant={row.is_published ? 'default' : 'outline'}>
+                                                    {row.is_published ? 'Publik' : 'Draft'}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="flex justify-end">
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={() => setPendingDelete(row)}
+                                                    >
+                                                        Hapus
+                                                    </Button>
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        )}
+                    </CardContent>
+                    {drafts.length > 0 ? (
+                        <CardFooter className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <p className="text-xs text-muted-foreground">
+                                Ditampilkan {from} - {to} dari {drafts.length} data
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Field className="w-28">
+                                    <FieldLabel htmlFor="admin-draft-per-page" className="sr-only">
+                                        Baris per halaman
+                                    </FieldLabel>
+                                    <Select
+                                        items={perPageItems}
+                                        value={String(pageSize)}
+                                        onValueChange={(value) => {
+                                            setPageSize(Number(value ?? 20));
+                                            setPage(1);
+                                        }}
+                                    >
+                                        <SelectTrigger id="admin-draft-per-page" size="sm" className="w-full">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectGroup>
+                                                {perPageItems.map((item) => (
+                                                    <SelectItem key={item.value} value={item.value}>
+                                                        {item.label}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectGroup>
+                                        </SelectContent>
+                                    </Select>
+                                </Field>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={currentPage <= 1}
+                                    onClick={() => setPage(currentPage - 1)}
+                                >
+                                    Sebelumnya
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={currentPage >= lastPage}
+                                    onClick={() => setPage(currentPage + 1)}
+                                >
+                                    Berikutnya
+                                </Button>
+                            </div>
+                        </CardFooter>
+                    ) : null}
+                </Card>
 
-                <Frame spacing="default">
-                    <FramePanel>
-                        <FrameHeader>
-                            <FrameTitle>Usulan Masyarakat</FrameTitle>
-                        </FrameHeader>
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Usulan Masyarakat</CardTitle>
+                        <CardDescription>Usulan yang masuk dari portal pembentukan PUU.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
                         {requests.length === 0 ? (
-                            <GridEmpty
-                                title="Belum ada usulan"
-                                description="Usulan masyarakat akan tampil di sini."
-                                action={
+                            <Empty>
+                                <EmptyHeader>
+                                    <EmptyTitle>Belum ada usulan</EmptyTitle>
+                                    <EmptyDescription>Usulan masyarakat akan tampil di sini.</EmptyDescription>
+                                </EmptyHeader>
+                                <EmptyContent>
                                     <Button
                                         size="sm"
                                         variant="outline"
@@ -162,8 +240,8 @@ export default function LegislationIndex({ drafts, requests }: { drafts: Draft[]
                                     >
                                         Lihat portal
                                     </Button>
-                                }
-                            />
+                                </EmptyContent>
+                            </Empty>
                         ) : (
                             <ul className="flex flex-col">
                                 {requests.map((req) => (
@@ -179,8 +257,8 @@ export default function LegislationIndex({ drafts, requests }: { drafts: Draft[]
                                 ))}
                             </ul>
                         )}
-                    </FramePanel>
-                </Frame>
+                    </CardContent>
+                </Card>
             </div>
 
             <CreateSheet

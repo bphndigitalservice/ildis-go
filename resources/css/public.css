@@ -24,7 +24,8 @@
     font-family: 'Geist Variable', 'Inter Variable', sans-serif;
 }
 
-:root.dark:has(.public-site) {
+:root.dark:has(.public-site),
+.public-site .dark {
     --background: oklch(0 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.145 0 0);
@@ -72,50 +73,93 @@
     padding-block: 0.75rem;
 }
 
-/* Film grain over a soft glow, kept faint and faded toward the text.
-   Painted below the content of the isolated band. */
-.grain {
-    --grain-origin: 100% 0%;
-    --grain-ink: 0.17;
-    --grain-glow: 4%;
+/* Still, softer versions of the hero beams (resources/js/lib/hero-beams.ts),
+   kept to the right side: parallel beams by default, a projector-like fan with
+   `beams-fan`. The dark amber is deeper than in the hero so muted text stays
+   above 4.5:1. */
+.public-site .beams {
+    --beam-blue: #8cc3e6;
+    --beam-amber: #f5c67c;
+    --beam-blue-edge: color-mix(in oklab, var(--beam-blue) 40%, transparent);
+    --beam-amber-edge: color-mix(in oklab, var(--beam-amber) 40%, transparent);
     position: relative;
     isolation: isolate;
     overflow: hidden;
 }
 
-.grain-rise {
-    --grain-origin: 100% 100%;
+.dark .public-site .beams {
+    --beam-blue: #0b4f7d;
+    --beam-amber: #87581d;
+    --muted-foreground: oklch(0.9 0 0);
 }
 
-.dark .grain {
-    --grain-ink: 0.24;
-    --grain-glow: 9%;
-}
-
-.grain::before,
-.grain::after {
+.beams::before,
+.beams::after {
     content: '';
     position: absolute;
-    inset: 0;
     z-index: -1;
     pointer-events: none;
 }
 
-.grain::before {
-    background: radial-gradient(
-        ellipse 75% 130% at var(--grain-origin),
-        color-mix(in oklch, var(--foreground) var(--grain-glow), transparent),
-        transparent
+/* Bleeds past the edges so the blur does not fade them. */
+.beams::before {
+    inset: -3rem -3rem -3rem auto;
+    width: min(75%, 42rem);
+    background: repeating-linear-gradient(
+        315deg in oklab,
+        transparent,
+        var(--beam-blue-edge) 45px,
+        var(--beam-blue) 85px,
+        var(--beam-blue-edge) 120px,
+        transparent 160px,
+        var(--beam-amber-edge) 195px,
+        var(--beam-amber) 225px,
+        var(--beam-amber-edge) 255px,
+        transparent 290px,
+        var(--beam-blue) 340px,
+        transparent 395px,
+        transparent 430px
+    );
+    filter: blur(20px);
+    mask-image: linear-gradient(to left, #000 15%, rgb(0 0 0 / 55%) 42%, rgb(0 0 0 / 14%) 72%, transparent 95%);
+}
+
+.beams-fan::before {
+    width: min(85%, 52rem);
+    background: conic-gradient(
+        from 270deg at 100% 100% in oklab,
+        transparent 4deg,
+        var(--beam-blue) 13deg,
+        transparent 22deg,
+        var(--beam-amber-edge) 27deg,
+        var(--beam-amber) 32deg,
+        transparent 41deg,
+        var(--beam-blue-edge) 47deg,
+        var(--beam-blue) 54deg,
+        transparent 64deg,
+        var(--beam-amber) 73deg,
+        transparent 82deg
+    );
+    filter: blur(14px);
+    mask-image: radial-gradient(
+        ellipse 100% 105% at 100% 100%,
+        #000 15%,
+        rgb(0 0 0 / 60%) 45%,
+        rgb(0 0 0 / 16%) 75%,
+        transparent 97%
     );
 }
 
-.grain::after {
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.6 0 0 0 -1.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")
-        0 0 / 160px;
-    opacity: var(--grain-ink);
-    mask-image: radial-gradient(ellipse 70% 130% at var(--grain-origin), #000, transparent);
+/* Film grain: overlay leaves pure black and white untouched, so it only shows
+   in the beams. The band needs an opaque background for that. */
+.beams::after {
+    inset: 0;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2.2 .7 0 0 -.95 2.2 0 .7 0 -.95 2.2 0 0 .7 -.95 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")
+        0 0 / 224px;
+    mix-blend-mode: overlay;
+    opacity: 0.45;
 }
 
-.dark .grain::after {
-    filter: invert(1);
+.public-site .beams [data-slot='input'] {
+    background-color: var(--background);
 }

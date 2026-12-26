@@ -7,11 +7,11 @@ import { AdminLayout } from '@/components/AdminLayout';
 import { ConfirmDelete } from '@/components/ConfirmDelete';
 import { CreateSheet } from '@/components/CreateSheet';
 import { GridEmpty, RecordsGrid, useInertiaLoading } from '@/components/RecordsGrid';
-import { Badge } from '@/components/reui/badge';
 import { type DataGridFeatures } from '@/components/reui/data-grid/data-grid';
 import { DataGridColumnHeader } from '@/components/reui/data-grid/data-grid-column-header';
-import { Frame, FrameHeader, FramePanel, FrameTitle } from '@/components/reui/frame';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -56,7 +56,7 @@ export default function LegalFields({ legal_fields }: { legal_fields: LegalField
                 header: ({ column }) => <DataGridColumnHeader title="Status" column={column} />,
                 cell: ({ row }) =>
                     row.original.status ? (
-                        <Badge variant={row.original.status === 'Publish' ? 'success-light' : 'outline'}>
+                        <Badge variant={row.original.status === 'Publish' ? 'default' : 'outline'}>
                             {row.original.status}
                         </Badge>
                     ) : (
@@ -95,11 +95,11 @@ export default function LegalFields({ legal_fields }: { legal_fields: LegalField
                 </Button>
             </div>
 
-            <Frame spacing="default">
-                <FramePanel className="min-w-0">
-                    <FrameHeader>
-                        <FrameTitle>Bidang Hukum</FrameTitle>
-                    </FrameHeader>
+            <Card>
+                <CardHeader>
+                    <CardTitle>Bidang Hukum</CardTitle>
+                </CardHeader>
+                <CardContent className="min-w-0">
                     <RecordsGrid
                         data={legal_fields}
                         columns={columns}
@@ -118,8 +118,8 @@ export default function LegalFields({ legal_fields }: { legal_fields: LegalField
                             />
                         }
                     />
-                </FramePanel>
-            </Frame>
+                </CardContent>
+            </Card>
 
             <CreateSheet
                 open={createOpen}

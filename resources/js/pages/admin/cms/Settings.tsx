@@ -6,11 +6,11 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { CreateSheet } from '@/components/CreateSheet';
 import { GridEmpty, RecordsGrid, useInertiaLoading } from '@/components/RecordsGrid';
-import { Badge } from '@/components/reui/badge';
 import { type DataGridFeatures } from '@/components/reui/data-grid/data-grid';
 import { DataGridColumnHeader } from '@/components/reui/data-grid/data-grid-column-header';
-import { Frame, FrameHeader, FramePanel, FrameTitle } from '@/components/reui/frame';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -82,7 +82,7 @@ export default function SettingsIndex({ settings, feedback }: { settings: Settin
                 accessorKey: 'status',
                 header: ({ column }) => <DataGridColumnHeader title="Status" column={column} />,
                 cell: ({ row }) => (
-                    <Badge variant={row.original.status === 'approved' ? 'success-light' : 'outline'}>
+                    <Badge variant={row.original.status === 'approved' ? 'default' : 'outline'}>
                         {row.original.status === 'approved' ? 'Disetujui' : row.original.status}
                     </Badge>
                 ),
@@ -128,11 +128,11 @@ export default function SettingsIndex({ settings, feedback }: { settings: Settin
             </div>
 
             <div className="flex flex-col gap-6">
-                <Frame spacing="default">
-                    <FramePanel className="min-w-0">
-                        <FrameHeader>
-                            <FrameTitle>Pengaturan Situs</FrameTitle>
-                        </FrameHeader>
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Pengaturan Situs</CardTitle>
+                    </CardHeader>
+                    <CardContent className="min-w-0">
                         <RecordsGrid
                             data={settings}
                             columns={settingColumns}
@@ -151,14 +151,14 @@ export default function SettingsIndex({ settings, feedback }: { settings: Settin
                                 />
                             }
                         />
-                    </FramePanel>
-                </Frame>
+                    </CardContent>
+                </Card>
 
-                <Frame spacing="default">
-                    <FramePanel className="min-w-0">
-                        <FrameHeader>
-                            <FrameTitle>Moderasi Masukan</FrameTitle>
-                        </FrameHeader>
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Moderasi Masukan</CardTitle>
+                    </CardHeader>
+                    <CardContent className="min-w-0">
                         <RecordsGrid
                             data={feedback}
                             columns={feedbackColumns}
@@ -182,8 +182,8 @@ export default function SettingsIndex({ settings, feedback }: { settings: Settin
                                 />
                             }
                         />
-                    </FramePanel>
-                </Frame>
+                    </CardContent>
+                </Card>
             </div>
 
             <CreateSheet

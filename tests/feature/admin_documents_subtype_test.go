@@ -124,7 +124,17 @@ func TestAdminDocumentsRequireSubtypeAfterType(t *testing.T) {
 		"publication_year":   {"2026"},
 		"regulation_number":  {"1/2026"},
 		"enacted_date":       {"2026-02-01"},
+		"legal_status":       {"Berlaku"},
 	}).AssertInvalid("file")
+
+	client.ActingAs(&adminUser).Upload("/admin/documents", url.Values{
+		"document_type_code": {"1"},
+		"document_type_id":   {strconv.FormatInt(jenis.ID, 10)},
+		"title":              {"Undang-Undang Tanpa Status"},
+		"publication_year":   {"2026"},
+		"regulation_number":  {"11/2026"},
+		"enacted_date":       {"2026-02-01"},
+	}, pdfUpload()).AssertInvalid("legal_status")
 
 	client.ActingAs(&adminUser).Upload("/admin/documents", url.Values{
 		"document_type_code": {"1"},
@@ -133,6 +143,7 @@ func TestAdminDocumentsRequireSubtypeAfterType(t *testing.T) {
 		"publication_year":   {"2026"},
 		"regulation_number":  {"11/2026"},
 		"enacted_date":       {"2026-02-01"},
+		"legal_status":       {"Berlaku"},
 	}, pdfUpload()).AssertRedirect("/admin/documents")
 
 	doc, err := model.Query[models.Document]().WhereEq("title", "Undang-Undang Cipta Kerja").First(ctx)
@@ -157,6 +168,7 @@ func TestAdminDocumentsRequireSubtypeAfterType(t *testing.T) {
 		"publication_year":   {"1945"},
 		"regulation_number":  {"UUD"},
 		"enacted_date":       {"1945-08-18"},
+		"legal_status":       {"Berlaku"},
 	}, pdfUpload()).AssertRedirect("/admin/documents")
 
 	client.ActingAs(&adminUser).Upload("/admin/documents", url.Values{

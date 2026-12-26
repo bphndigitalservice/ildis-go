@@ -22,7 +22,7 @@ export function PublicPageHeader({
     children?: ReactNode;
 }) {
     return (
-        <div className="grain border-b border-border bg-muted/60">
+        <div className="beams border-b border-border bg-background">
             <PublicContainer className="flex flex-col gap-4 py-10 md:py-14">
                 {back ? (
                     <Link

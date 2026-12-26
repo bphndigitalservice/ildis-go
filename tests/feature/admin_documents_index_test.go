@@ -70,6 +70,7 @@ func TestAdminDocumentsIndexPaginatesSearchesNomorAndFlashes(t *testing.T) {
 		"publication_year":   {"2026"},
 		"regulation_number":  {"UJI-FLASH-1"},
 		"enacted_date":       {"2026-01-15"},
+		"legal_status":       {"Berlaku"},
 	}, webtest.File{
 		Field:   "file",
 		Name:    "uji-flash.pdf",

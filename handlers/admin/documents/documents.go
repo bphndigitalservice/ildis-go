@@ -650,6 +650,9 @@ func validateLegacyFields(in DocumentForm, requireFile bool) *web.Response {
 		if parseDate(in.EnactedDate) == nil {
 			return web.Invalid("enacted_date", "Tanggal penetapan wajib diisi.")
 		}
+		if strings.TrimSpace(in.LegalStatus) == "" {
+			return web.Invalid("legal_status", "Status peraturan wajib dipilih.")
+		}
 	case models.DocumentTypeMonograph:
 		if strings.TrimSpace(in.PublicationPlace) == "" {
 			return web.Invalid("publication_place", "Tempat terbit wajib diisi.")

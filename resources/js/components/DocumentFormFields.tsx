@@ -303,7 +303,6 @@ export function DocumentFormFields({
     lookups = emptyLookups,
     idPrefix,
     fileRequired,
-    isEdit = false,
     existingFileName,
     part = 'all',
     onChange,
@@ -314,7 +313,6 @@ export function DocumentFormFields({
     lookups?: DocumentLookups;
     idPrefix: string;
     fileRequired: boolean;
-    isEdit?: boolean;
     existingFileName?: string | null;
     part?: 'all' | 'meta' | 'files' | 'publish';
     onChange: (patch: Partial<DocumentFormData>) => void;
@@ -768,16 +766,21 @@ export function DocumentFormFields({
                         />
                     </Field>
 
-                    {isEdit && isPeraturan ? (
-                        <Field>
-                            <FieldLabel htmlFor={`${idPrefix}-legal_status`}>Status Peraturan</FieldLabel>
+                    {isPeraturan ? (
+                        <Field data-invalid={errors.legal_status ? true : undefined}>
+                            <FieldLabel htmlFor={`${idPrefix}-legal_status`}>
+                                Status Peraturan
+                                <RequiredMark />
+                            </FieldLabel>
                             <OptionSelect
                                 id={`${idPrefix}-legal_status`}
                                 value={data.legal_status}
                                 placeholder="Pilih Status Peraturan"
                                 items={legalStatusItems}
+                                invalid={Boolean(errors.legal_status)}
                                 onChange={(value) => onChange({ legal_status: value })}
                             />
+                            {errors.legal_status ? <FieldError>{errors.legal_status}</FieldError> : null}
                         </Field>
                     ) : null}
 

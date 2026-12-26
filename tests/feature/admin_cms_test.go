@@ -54,6 +54,7 @@ func TestAdminCmsAuthCrudUploadPublishAndFeedTrigger(t *testing.T) {
 		"publication_year":   {"2026"},
 		"regulation_number":  {"PMK-10/2026"},
 		"enacted_date":       {"2026-01-15"},
+		"legal_status":       {"Berlaku"},
 	}, webtest.File{
 		Field:   "file",
 		Name:    "pmk-10-2026.pdf",
@@ -105,6 +106,7 @@ func TestAdminCmsAuthCrudUploadPublishAndFeedTrigger(t *testing.T) {
 		"publication_year":   {"2026"},
 		"regulation_number":  {"PMK-10/2026"},
 		"enacted_date":       {"2026-01-15"},
+		"legal_status":       {"Berlaku"},
 		"is_published":       {"1"},
 	}).AssertRedirect(fmt.Sprintf("/admin/documents/%d/edit", doc.ID))
 

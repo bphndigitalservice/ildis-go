@@ -7,11 +7,11 @@ import { AdminLayout } from '@/components/AdminLayout';
 import { ConfirmDelete } from '@/components/ConfirmDelete';
 import { CreateSheet } from '@/components/CreateSheet';
 import { GridEmpty, RecordsGrid, useInertiaLoading } from '@/components/RecordsGrid';
-import { Badge } from '@/components/reui/badge';
 import { DataGridColumnHeader } from '@/components/reui/data-grid/data-grid-column-header';
 import { type DataGridFeatures } from '@/components/reui/data-grid/data-grid';
-import { Frame, FrameFooter, FramePanel } from '@/components/reui/frame';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -139,7 +139,7 @@ export default function DocumentTypesIndex({
                 header: ({ column }) => <DataGridColumnHeader title="Status" column={column} />,
                 cell: ({ row }) =>
                     row.original.status ? (
-                        <Badge variant={row.original.status === 'Publish' ? 'success-light' : 'outline'}>
+                        <Badge variant={row.original.status === 'Publish' ? 'default' : 'outline'}>
                             {row.original.status}
                         </Badge>
                     ) : (
@@ -212,8 +212,11 @@ export default function DocumentTypesIndex({
                 </Button>
             </div>
 
-            <Frame spacing="default">
-                <FramePanel className="min-w-0">
+            <Card>
+                <CardHeader>
+                    <CardTitle>Daftar Tipe Dokumen</CardTitle>
+                </CardHeader>
+                <CardContent className="min-w-0">
                     <RecordsGrid
                         data={rows}
                         columns={columns}
@@ -236,14 +239,14 @@ export default function DocumentTypesIndex({
                             />
                         }
                     />
-                    <FrameFooter>
-                        <p className="text-xs text-muted-foreground">
-                            Ditampilkan {document_types?.from ?? 0} - {document_types?.to ?? 0} dari{' '}
-                            {document_types?.total ?? 0} data
-                        </p>
-                    </FrameFooter>
-                </FramePanel>
-            </Frame>
+                </CardContent>
+                <CardFooter>
+                    <p className="text-xs text-muted-foreground">
+                        Ditampilkan {document_types?.from ?? 0} - {document_types?.to ?? 0} dari{' '}
+                        {document_types?.total ?? 0} data
+                    </p>
+                </CardFooter>
+            </Card>
 
             <CreateSheet
                 open={createOpen}
