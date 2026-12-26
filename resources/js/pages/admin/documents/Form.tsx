@@ -7,8 +7,10 @@ import {
     DocumentFormFields,
     emptyDocumentForm,
     emptyLookups,
+    emptyRegulationNaming,
     type DocumentLookups,
     type DocumentTypeOption,
+    type RegulationNaming,
 } from '@/components/DocumentFormFields';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -55,6 +57,7 @@ export default function DocumentFormPage({
     attachments = [],
     document_types = [],
     lookups = emptyLookups,
+    regulation_naming = emptyRegulationNaming,
 }: {
     document?: DocumentData | null;
     regulation?: {
@@ -86,6 +89,7 @@ export default function DocumentFormPage({
     attachments?: Attachment[];
     document_types?: DocumentTypeOption[];
     lookups?: DocumentLookups;
+    regulation_naming?: RegulationNaming;
 }) {
     const isEdit = Boolean(document);
     const [pendingAttachment, setPendingAttachment] = useState<Attachment | null>(null);
@@ -154,6 +158,8 @@ export default function DocumentFormPage({
         errors: form.errors,
         documentTypes: document_types,
         lookups,
+        regulationNaming: regulation_naming,
+        autoTitle: !isEdit,
         idPrefix: 'document',
         fileRequired: !isEdit || attachments.length === 0,
         existingFileName: attachments[0]?.title ?? null,

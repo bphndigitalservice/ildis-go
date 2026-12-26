@@ -9,8 +9,10 @@ import {
     DocumentFormFields,
     emptyDocumentForm,
     emptyLookups,
+    emptyRegulationNaming,
     type DocumentLookups,
     type DocumentTypeOption,
+    type RegulationNaming,
 } from '@/components/DocumentFormFields';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -81,6 +83,7 @@ export default function DocumentsIndex({
     documents,
     document_types = [],
     lookups = emptyLookups,
+    regulation_naming = emptyRegulationNaming,
     filters,
     draft_count = 0,
     published_count = 0,
@@ -88,6 +91,7 @@ export default function DocumentsIndex({
     documents: Paginator<DocumentRow>;
     document_types?: DocumentTypeOption[];
     lookups?: DocumentLookups;
+    regulation_naming?: RegulationNaming;
     filters: { q: string; type: string; status?: string; per_page?: number };
     draft_count?: number;
     published_count?: number;
@@ -108,6 +112,8 @@ export default function DocumentsIndex({
         errors: form.errors,
         documentTypes: document_types,
         lookups,
+        regulationNaming: regulation_naming,
+        autoTitle: true,
         idPrefix: 'create',
         fileRequired: true,
         onChange: (patch: Partial<typeof form.data>) => form.setData({ ...form.data, ...patch }),
