@@ -10,20 +10,24 @@ import (
 )
 
 type Props struct {
-	Instansi string `json:"instansi"`
-	Alamat   string `json:"alamat"`
-	Telepon  string `json:"telepon"`
-	Email    string `json:"email"`
-	Logo     string `json:"logo"`
+	Instansi   string `json:"instansi"`
+	MemberType string `json:"member_type"`
+	Alamat     string `json:"alamat"`
+	Telepon    string `json:"telepon"`
+	Email      string `json:"email"`
+	Website    string `json:"website"`
+	Logo       string `json:"logo"`
 }
 
 func LoadProps(ctx context.Context) (Props, error) {
 	settings, err := model.Query[models.SiteSetting]().
 		WhereIn("key", []string{
 			"instansi",
+			"member_type",
 			"kontak-alamat-footer",
 			"kontak-nomor-footer",
 			"kontak-email-footer",
+			"website",
 			"logo-header",
 		}).
 		Get(ctx)
@@ -39,10 +43,12 @@ func LoadProps(ctx context.Context) (Props, error) {
 	}
 
 	return Props{
-		Instansi: values["instansi"],
-		Alamat:   values["kontak-alamat-footer"],
-		Telepon:  values["kontak-nomor-footer"],
-		Email:    values["kontak-email-footer"],
-		Logo:     storage.DocumentURL(values["logo-header"]),
+		Instansi:   values["instansi"],
+		MemberType: values["member_type"],
+		Alamat:     values["kontak-alamat-footer"],
+		Telepon:    values["kontak-nomor-footer"],
+		Email:      values["kontak-email-footer"],
+		Website:    values["website"],
+		Logo:       storage.DocumentURL(values["logo-header"]),
 	}, nil
 }

@@ -45,6 +45,16 @@ export interface DocumentLookups {
     government_affairs: NamedOption[];
 }
 
+export interface RegulationNaming {
+    pinned_names: string[];
+    title_prefixes: Record<string, string>;
+}
+
+export const emptyRegulationNaming: RegulationNaming = {
+    pinned_names: [],
+    title_prefixes: {},
+};
+
 export interface DocumentFormData {
     document_type_code: number;
     document_type_id: number;
@@ -200,6 +210,15 @@ function namedItems(options: NamedOption[]) {
     return options.map((option) => ({ label: option.name, value: String(option.id) }));
 }
 
+function composeRegulationTitle(prefix: string, number: string, year: string): string {
+    const parts = [prefix.trim()];
+    const cleanNumber = number.trim();
+    const cleanYear = year.trim();
+    if (cleanNumber) parts.push(`Nomor ${cleanNumber}`);
+    if (cleanYear) parts.push(`Tahun ${cleanYear}`);
+    return `${parts.join(' ')} tentang `;
+}
+
 function OptionSelect({
     id,
     value,
@@ -301,6 +320,8 @@ export function DocumentFormFields({
     errors,
     documentTypes,
     lookups = emptyLookups,
+    regulationNaming = emptyRegulationNaming,
+    autoTitle = false,
     idPrefix,
     fileRequired,
     existingFileName,
@@ -311,6 +332,8 @@ export function DocumentFormFields({
     errors: Partial<Record<keyof DocumentFormData, string>>;
     documentTypes: DocumentTypeOption[];
     lookups?: DocumentLookups;
+    regulationNaming?: RegulationNaming;
+    autoTitle?: boolean;
     idPrefix: string;
     fileRequired: boolean;
     existingFileName?: string | null;
@@ -321,13 +344,19 @@ export function DocumentFormFields({
     const jenisOptions = childrenOf(documentTypes, rootId);
     const { jenisId, bentukId } = selectionFromTypeId(documentTypes, data.document_type_id, data.document_type_code);
     const bentukOptions = jenisId ? childrenOf(documentTypes, jenisId) : [];
+    const instPinned = regulationNaming.pinned_names ?? [];
+    const rankJenis = (name: string): number => {
+        const instPin = instPinned.indexOf(name);
+        if (instPin !== -1) return instPin;
+        const defaultPin = pinnedJenis.indexOf(name);
+        if (defaultPin !== -1) return instPinned.length + defaultPin;
+        return instPinned.length + pinnedJenis.length;
+    };
     const jenisItems = jenisOptions
         .map((type) => ({ label: type.name, value: String(type.id) }))
         .sort((left, right) => {
-            const leftPin = pinnedJenis.indexOf(left.label);
-            const rightPin = pinnedJenis.indexOf(right.label);
-            const leftRank = leftPin === -1 ? pinnedJenis.length : leftPin;
-            const rightRank = rightPin === -1 ? pinnedJenis.length : rightPin;
+            const leftRank = rankJenis(left.label);
+            const rightRank = rankJenis(right.label);
             if (leftRank !== rightRank) return leftRank - rightRank;
             return left.label.localeCompare(right.label, 'id');
         });
@@ -344,13 +373,28 @@ export function DocumentFormFields({
     const showFiles = part === 'all' || part === 'files';
     const showPublish = part === 'all' || part === 'publish';
     const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
+    const [titleDirty, setTitleDirty] = useState(!autoTitle || data.title.trim() !== '');
+
+    function autoTitlePatch(nextJenisId: number, nextNumber: string, nextYear: string): Partial<DocumentFormData> {
+        if (!autoTitle || titleDirty || data.document_type_code !== 1 || !nextJenisId) {
+            return {};
+        }
+        const selectedJenis = jenisOptions.find((type) => type.id === nextJenisId);
+        if (!selectedJenis) return {};
+        const prefix = regulationNaming.title_prefixes?.[selectedJenis.name];
+        if (!prefix) return {};
+        return { title: composeRegulationTitle(prefix, nextNumber, nextYear) };
+    }
 
     function selectType(code: number) {
         onChange({ document_type_code: code, document_type_id: 0 });
     }
 
     function selectJenis(id: number) {
-        onChange({ document_type_id: id });
+        onChange({
+            document_type_id: id,
+            ...autoTitlePatch(id, data.regulation_number, data.publication_year),
+        });
     }
 
     return (
@@ -438,7 +482,10 @@ export function DocumentFormFields({
                             required
                             rows={4}
                             value={data.title}
-                            onChange={(e) => onChange({ title: e.target.value })}
+                            onChange={(e) => {
+                                setTitleDirty(e.target.value.trim() !== '');
+                                onChange({ title: e.target.value });
+                            }}
                             aria-invalid={errors.title ? true : undefined}
                         />
                         <FieldDescription>Gunakan judul resmi dokumen.</FieldDescription>
@@ -456,7 +503,12 @@ export function DocumentFormFields({
                                 type="text"
                                 required
                                 value={data.regulation_number}
-                                onChange={(e) => onChange({ regulation_number: e.target.value })}
+                                onChange={(e) =>
+                                    onChange({
+                                        regulation_number: e.target.value,
+                                        ...autoTitlePatch(jenisId, e.target.value, data.publication_year),
+                                    })
+                                }
                                 aria-invalid={errors.regulation_number ? true : undefined}
                             />
                             {errors.regulation_number ? <FieldError>{errors.regulation_number}</FieldError> : null}
@@ -507,7 +559,12 @@ export function DocumentFormFields({
                                 placeholder="Pilih Tahun"
                                 items={yearItems}
                                 invalid={Boolean(errors.publication_year)}
-                                onChange={(value) => onChange({ publication_year: value })}
+                                onChange={(value) =>
+                                    onChange({
+                                        publication_year: value,
+                                        ...autoTitlePatch(jenisId, data.regulation_number, value),
+                                    })
+                                }
                             />
                             {errors.publication_year ? <FieldError>{errors.publication_year}</FieldError> : null}
                         </Field>

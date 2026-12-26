@@ -19,13 +19,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { WysiwygEditor } from '@/components/WysiwygEditor';
 import { useActiveSection } from '@/hooks/use-active-section';
 import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { cn } from '@/lib/utils';
 
-type SettingKind = 'text' | 'textarea' | 'url' | 'email' | 'image' | 'document';
+type SettingKind = 'text' | 'textarea' | 'url' | 'email' | 'select' | 'image' | 'document';
 
 interface SettingField {
     key: string;
@@ -36,6 +37,7 @@ interface SettingField {
     file_url?: string;
     file_name?: string;
     accept?: string;
+    options?: { value: string; label: string }[];
 }
 
 interface SettingGroup {
@@ -286,6 +288,16 @@ function SettingControl({
                     invalid={Boolean(error)}
                     onChange={onChange}
                 />
+            ) : field.kind === 'select' ? (
+                <SelectControl
+                    id={id}
+                    value={text}
+                    options={field.options ?? []}
+                    required={required}
+                    invalid={Boolean(error)}
+                    describedBy={describedBy}
+                    onChange={onChange}
+                />
             ) : (
                 <Input
                     {...inputProps[field.kind]}
@@ -302,6 +314,49 @@ function SettingControl({
             {field.hint ? <FieldDescription id={hintId}>{field.hint}</FieldDescription> : null}
             {error ? <FieldError id={errorId}>{error}</FieldError> : null}
         </Field>
+    );
+}
+
+function SelectControl({
+    id,
+    value,
+    options,
+    required,
+    invalid,
+    describedBy,
+    onChange,
+}: {
+    id: string;
+    value: string;
+    options: { value: string; label: string }[];
+    required: boolean;
+    invalid: boolean;
+    describedBy?: string;
+    onChange: (value: string) => void;
+}) {
+    const items = [{ value: '', label: '— Belum dipilih —' }, ...options];
+
+    return (
+        <Select items={items} value={value} onValueChange={(next) => onChange(next ?? '')}>
+            <SelectTrigger
+                id={id}
+                className="h-11 w-full text-base md:h-8"
+                aria-required={required || undefined}
+                aria-invalid={invalid ? true : undefined}
+                aria-describedby={describedBy}
+            >
+                <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+                <SelectGroup>
+                    {items.map((option) => (
+                        <SelectItem key={option.value || 'empty'} value={option.value}>
+                            {option.label}
+                        </SelectItem>
+                    ))}
+                </SelectGroup>
+            </SelectContent>
+        </Select>
     );
 }
 

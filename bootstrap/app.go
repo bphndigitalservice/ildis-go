@@ -15,6 +15,7 @@ import (
 	"app/database/migrations"
 	"app/database/schema"
 	"app/database/seeders"
+	appsetup "app/handlers/setup"
 	"app/jobs"
 	"app/listeners"
 	"app/models"
@@ -40,6 +41,8 @@ func Options() laravel.Options {
 				Share:     share,
 				ErrorPage: "Error",
 			})
+
+			m.Web.Append(appsetup.RequireSetup{})
 		},
 		Users: []laravel.UserProvider{
 			laravel.Users[models.User](models.Users{}),

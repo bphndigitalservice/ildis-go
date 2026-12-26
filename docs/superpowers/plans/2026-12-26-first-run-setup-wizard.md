@@ -8,6 +8,12 @@
 
 **Tech Stack:** Go 1.27 (`go.laravel.com` / Laravel for Go), PostgreSQL (`pgx/v5`), MySQL driver (`github.com/go-sql-driver/mysql`), Inertia v3 + React + TypeScript + Tailwind, shadcn/ui (`@/components/ui`).
 
+**Spec:** `docs/superpowers/specs/2026-12-26-first-run-setup-wizard-design.md`
+
+## Current Status
+
+Tasks 1–5 are already implemented and committed on this branch (`717cba0` through `5bc0ccf`). Remaining work is Task 6 (the wizard UI, currently a stub that returns `null`) and Task 7 (HTTP tests for inputs the earlier tasks did not pin).
+
 ## Global Constraints
 
 - **English naming:** All table names, column names, Go types/fields, JSON/form attributes, Inertia props, catalog keys, and new `site_settings` keys (`member_type`, `website`, `install_mode`) must be in English. Existing legacy `site_settings.key` values (`instansi`, `kontak-alamat-footer`, `kontak-nomor-footer`, `kontak-email-footer`) remain supported for backward compatibility.
@@ -16,9 +22,21 @@
 - **No ReUI components:** Frontend pages must use only installed shadcn/ui components in `@/components/ui` (no ReUI Frame, Badge, Alert, etc.).
 - **Healthcheck & existing installs:** `/up` must always return 200 OK; once 1+ users exist, `/setup` and `/setup/test-mysql` must redirect/block; existing test suite (`APP_ENV=testing` without `APP_SETUP_WIZARD=true`) must remain green.
 
+## Review Focus
+
+These inputs are implied by the spec, not already covered by Tasks 1–5 tests, and would surprise a person using the wizard:
+
+1. Fresh `POST /setup` with a missing `address` or mismatched `password_confirmation` must fail validation and create no user.
+2. `POST /setup/test-mysql` against an unreachable host must return JSON `{ ok: false }` and leave `users` empty so the wizard can stay on Step 2.
+3. Migration with `create_admin=false` must not finish uninitialized if the imported legacy database has zero users; the installer is required to create a superadmin.
+4. After setup, a guest `POST /setup/test-mysql` must be blocked (403 or redirect) so a third party cannot probe MySQL.
+5. Typing `Kabupaten Bogor` for `regency_government` must preview and store `JDIH Pemerintah Kabupaten Bogor` / `Peraturan Bupati Bogor`, never `Kabupaten Kabupaten Bogor`. (Catalog unit tests already cover this; Task 6 must use the same `strip_prefixes` / `display_prefix` / `preview_templates` props, not a second client-side rule.)
+
 ---
 
 ### Task 1: Institution Catalog & Naming Service (`services/institution`)
+
+**Status:** Complete (`717cba0`)
 
 **Files:**
 - Create: `services/institution/catalog.go`
@@ -536,6 +554,8 @@ git commit -m "feat: add JDIHN institution member type catalog and regulation na
 ---
 
 ### Task 2: Setup Bootstrap Service (`services/setup`)
+
+**Status:** Complete (`546cf99`)
 
 **Files:**
 - Create: `services/setup/setup.go`
@@ -1148,6 +1168,8 @@ git commit -m "feat: add setup bootstrap service for fresh and migration install
 
 ### Task 3: Setup Middleware, Routes, and HTTP Handlers (`handlers/setup`)
 
+**Status:** Complete (`2f49518`)
+
 **Files:**
 - Create: `handlers/setup/middleware.go`
 - Create: `handlers/setup/setup.go`
@@ -1654,6 +1676,8 @@ git commit -m "feat: add setup wizard middleware, routes, and fresh/migration ha
 
 ### Task 4: Admin Site Settings (`member_type` & `website`)
 
+**Status:** Complete (`0d38810`)
+
 **Files:**
 - Modify: `handlers/admin/cms/settings.go`
 - Modify: `services/site/site.go`
@@ -1729,6 +1753,8 @@ git commit -m "feat: add member_type and website fields to admin site settings"
 ---
 
 ### Task 5: Document Form Regulation Pinning & Auto-Title Generation
+
+**Status:** Complete (`5bc0ccf`)
 
 **Files:**
 - Modify: `handlers/admin/documents/documents.go` (`Create`, `Edit`, `Index` + `loadRegulationNaming` helper)
@@ -1862,43 +1888,172 @@ git commit -m "feat: pin institution regulation types and auto-compose non-natio
 
 ### Task 6: Setup Wizard Frontend Page (`resources/js/pages/setup/Wizard.tsx`)
 
+**Status:** Remaining. `resources/js/pages/setup/Wizard.tsx` currently exists only as a stub (`return null`).
+
 **Files:**
-- Create: `resources/js/pages/setup/Wizard.tsx`
+- Modify: `resources/js/pages/setup/Wizard.tsx`
 
 **Interfaces:**
 - Consumes:
-  - Inertia props `{ member_types: MemberTypeOption[] }` from `GET /setup`
-  - `POST /setup` (Inertia form submission with English attributes)
-  - `POST /setup/test-mysql` (JSON fetch with CSRF token from `document.querySelector('meta[name="csrf-token"]')` or cookie `XSRF-TOKEN`)
+  - Inertia props `{ member_types: MemberTypeOption[] }` from `GET /setup`, where each option is `{ key, label, display_prefix, example_placeholder, strip_prefixes, preview_templates }`
+  - `POST /setup` via Inertia `useForm` with English attributes matching `handlers/setup.SetupForm`
+  - `POST /setup/test-mysql` returning JSON `{ ok: true, summary: { users_count, documents_count, detected_institution_name } }` or `{ ok: false, error }`
 - Produces:
   - Standalone 4-step wizard UI built exclusively with installed shadcn/ui components (`@/components/ui/*`), zero ReUI components.
 
-- [ ] **Step 1: Build `resources/js/pages/setup/Wizard.tsx`**
+- [ ] **Step 1: Replace the stub `resources/js/pages/setup/Wizard.tsx`**
 
-Implement `resources/js/pages/setup/Wizard.tsx` with:
-- Clean split or centered card layout matching `resources/js/pages/auth/Login.tsx` aesthetic (`BrandLogo`, `Card`, `Field`, `FieldGroup`, `FieldLabel`, `FieldDescription`, `FieldError`, `Input`, `Textarea`, `Select`, `Checkbox`, `Button`, `Alert`, `Spinner`).
-- 4-step stepper header that adapts labels based on `install_mode`:
-  - `fresh`: 1. Installation Mode → 2. Admin Account → 3. Member Type & Institution → 4. Contact & Address
-  - `migration`: 1. Installation Mode → 2. Legacy MySQL Source → 3. Member Type & Institution → 4. Admin & Review
-- Step 2 (Migration): MySQL host, port (`3306`), database, username, password, optional legacy files path, plus **Test Connection** button calling `POST /setup/test-mysql` that displays detected users/documents count and auto-fills `institution_name` when `detected_institution_name` is returned.
-- Step 3 (Both modes): `member_type` dropdown (all 15 JDIHN member types) + `institution_name` input with contextual `example_placeholder` + **Live Preview** card computing `shortName`, portal display name (`display_prefix + ' ' + shortName`), and sample generated regulation titles (`tpl.replace('{{short}}', shortName) + ' Nomor 1 Tahun 2026 tentang ...'`).
-- Server-side validation error handling (`onError`): automatically jumps back to the earliest step containing a field error so the user immediately sees what needs fixing.
+Match `resources/js/pages/auth/Login.tsx` (centered card, `BrandLogo`, shadcn `Card` / `Field` / `Input` / `Textarea` / `Select` / `Checkbox` / `Button` / `Alert` / `Spinner` / `RadioGroup`). Type `member_types` from the page props.
+
+Form fields (all English): `install_mode`, `name`, `username`, `email`, `password`, `password_confirmation`, `member_type`, `institution_name`, `address`, `phone`, `institution_email`, `website`, `mysql_host`, `mysql_port` (default `3306`), `mysql_database`, `mysql_username`, `mysql_password`, `legacy_files_path`, `create_admin`.
+
+Stepper labels:
+- `fresh`: 1. Installation Mode → 2. Admin Account → 3. Member Type & Institution → 4. Contact & Address
+- `migration`: 1. Installation Mode → 2. Legacy MySQL Source → 3. Member Type & Institution → 4. Admin & Review
+
+Client-side Next rules: do not advance from a step until that step's required fields are filled. Server errors (`form.errors`) jump to the earliest step that owns the failing field.
+
+Migration Step 2: **Test Connection** `fetch('/setup/test-mysql', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(cookie XSRF-TOKEN) }, credentials: 'same-origin', body })`. On `{ ok: true }`, show `users_count` / `documents_count` and pre-fill `institution_name` from `detected_institution_name` when present. On failure, stay on Step 2 and show `error`. If `users_count === 0`, force `create_admin = true` on Step 4.
+
+Step 3 live preview (both modes): strip `strip_prefixes` from `institution_name` the same way `institution.ShortName` does (repeat, case-insensitive), then show `display_prefix + ' ' + shortName` and each `preview_templates` entry with `{{short}}` replaced, plus the sample suffix ` Nomor 1 Tahun 2026 tentang ...`. Do not invent a second naming table in TypeScript.
 
 - [ ] **Step 2: Run frontend typecheck, lint, and production build**
 
 Run: `npm run types:check && npm run check && npm run build`
 Expected: PASS with 0 TypeScript errors, 0 lint errors, and clean Vite build.
 
-- [ ] **Step 3: Run the entire Go test suite and `go vet`**
+- [ ] **Step 3: Exercise the wizard in the browser**
+
+With `APP_SETUP_WIZARD` effectively on (non-testing app, empty `users` table): open `/setup`, complete the fresh path as `regency_government` + `Kabupaten Bogor`, confirm the preview reads `JDIH Pemerintah Kabupaten Bogor` and `Peraturan Bupati Bogor`, submit, and land on `/admin`. Then open `/admin/documents/create` and confirm selecting `PERATURAN BUPATI` auto-fills the title prefix. Also confirm `/admin/cms/settings` shows the member type select.
+
+- [ ] **Step 4: Run the entire Go test suite and `go vet`**
 
 Run: `go vet ./... && go test ./...`
 Expected: PASS across all packages and feature tests.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add resources/js/pages/setup/Wizard.tsx
 git commit -m "feat: add 4-step Inertia setup wizard UI for fresh and migration installs"
+```
+
+---
+
+### Task 7: Review-Focus HTTP Coverage for Setup Inputs
+
+**Files:**
+- Modify: `tests/feature/setup_wizard_test.go`
+- Modify if a test fails: `handlers/setup/setup.go`, `services/setup/setup.go`
+
+**Interfaces:**
+- Consumes: existing `POST /setup`, `POST /setup/test-mysql`, `setup.ResetCache()`, `laraveltest.Env({"APP_SETUP_WIZARD": "true"})`
+- Produces: feature tests for Review Focus items 1–4
+
+- [ ] **Step 1: Write the failing tests**
+
+Add to `tests/feature/setup_wizard_test.go`:
+
+```go
+func TestFreshSetupRejectsMissingAddressAndPasswordMismatch(t *testing.T) {
+	setup.ResetCache()
+	client := tests.New(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+
+	base := url.Values{
+		"install_mode":          {"fresh"},
+		"name":                  {"Admin"},
+		"username":              {"admin"},
+		"email":                 {"admin@example.com"},
+		"password":              {"secret1234"},
+		"password_confirmation": {"secret1234"},
+		"member_type":           {"regency_government"},
+		"institution_name":      {"Bogor"},
+		"address":               {"Jl. Contoh"},
+	}
+
+	missingAddress := cloneValues(base)
+	missingAddress.Set("address", "")
+	client.Post("/setup", missingAddress).AssertInvalid("address")
+
+	mismatch := cloneValues(base)
+	mismatch.Set("password_confirmation", "different1")
+	client.Post("/setup", mismatch).AssertInvalid("password_confirmation")
+
+	client.AssertDatabaseMissing("users", db.Values{"username": "admin"})
+}
+
+func TestSetupTestMySQLUnreachableHostReturnsJSONError(t *testing.T) {
+	setup.ResetCache()
+	client := tests.New(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+
+	client.PostJSON("/setup/test-mysql", map[string]any{
+		"mysql_host":     "127.0.0.1",
+		"mysql_port":     1,
+		"mysql_database": "ildis",
+		"mysql_username": "root",
+	}).AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("ok", false)
+
+	client.AssertDatabaseMissing("users", db.Values{"username": "root"})
+}
+
+func TestGuestCannotProbeMySQLAfterSetup(t *testing.T) {
+	setup.ResetCache()
+	client := tests.New(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+	_ = client.Create(factories.User)
+
+	client.PostJSON("/setup/test-mysql", map[string]any{
+		"mysql_host":     "127.0.0.1",
+		"mysql_database": "ildis",
+		"mysql_username": "root",
+	}).AssertStatus(http.StatusForbidden)
+}
+```
+
+Add a small `cloneValues` helper in the same file that copies a `url.Values` map.
+
+For Review Focus item 3, add this helper in `services/setup/setup.go` and call it from `CompleteMigration` after counting legacy `user` rows and **before** `migration.RunDB`:
+
+```go
+func AdminRequired(createAdmin bool, legacyUsers int) bool {
+	return createAdmin || legacyUsers == 0
+}
+```
+
+If `AdminRequired` is true, `CompleteMigration` must validate admin credentials and refuse to import when they are missing. Cover the helper in `services/setup/setup_test.go`:
+
+```go
+func TestAdminRequiredWhenCreateAdminOrZeroLegacyUsers(t *testing.T) {
+	if !setup.AdminRequired(false, 0) {
+		t.Fatal("zero legacy users must require a new superadmin")
+	}
+	if setup.AdminRequired(false, 3) {
+		t.Fatal("migrated users may sign in without creating a new superadmin")
+	}
+	if !setup.AdminRequired(true, 3) {
+		t.Fatal("create_admin=true must require admin credentials")
+	}
+}
+```
+
+- [ ] **Step 2: Run tests to verify they fail (or expose the zero-user migration gap)**
+
+Run: `go test ./tests/feature ./services/setup -run 'TestFreshSetupRejectsMissingAddressAndPasswordMismatch|TestSetupTestMySQLUnreachableHostReturnsJSONError|TestGuestCannotProbeMySQLAfterSetup|TestAdminRequiredWhenCreateAdminOrZeroLegacyUsers' -v`
+Expected: FAIL (`undefined: cloneValues` / missing tests / `undefined: setup.AdminRequired`).
+
+- [ ] **Step 3: Fix handler/service gaps only if a test fails**
+
+Keep `POST /setup/test-mysql` returning 403 once initialized. In `CompleteMigration`, count legacy users before `RunDB` and, when `AdminRequired(in.CreateAdmin, legacyUsers)` is true, validate admin credentials first. Do not create users when fresh validation fails.
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `go test ./tests/feature ./services/setup -count=1`
+Expected: PASS
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add tests/feature/setup_wizard_test.go services/setup/setup_test.go handlers/setup/setup.go services/setup/setup.go
+git commit -m "test: cover setup validation, mysql probe lock, and zero-user migration admin"
 ```
 
 ---
@@ -1912,5 +2067,7 @@ git commit -m "feat: add 4-step Inertia setup wizard UI for fresh and migration 
   - English table/column/key/attribute naming throughout → Tasks 1–6.
   - Standard JDIHN `document_types.name` + institution pinning + auto-title excluding national-level regulations → Task 1 & Task 5.
   - Admin Site Settings `member_type` and `website` → Task 4.
+  - Review Focus items 1–4 → Task 7; item 5 → Task 1 catalog tests + Task 6 preview using server props.
 - **Placeholder scan:** No `TBD`, `TODO`, or omitted signatures.
 - **Type consistency:** `MemberTypeOption`, `RegulationNaming` (`pinned_names`, `title_prefixes`), `FreshInput`, `MigrationInput`, `MySQLConfig`, and `MySQLSummary` match across all tasks.
+- **Review Focus:** All five lines have an owning task and a test or an explicit catalog+preview pairing.
