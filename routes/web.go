@@ -111,7 +111,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 		admin.Prefix("/reference").Middleware(appauth.RequirePermission("reference.manage")).Group(func(ref *routing.Router) {
 			ref.Get("", adminref.Index).Name("admin.reference.index")
-			ref.Get("/taxonomy", adminref.Taxonomy).Name("admin.reference.taxonomy")
+			ref.Get("/languages", adminref.Languages).Name("admin.reference.languages.index")
+			ref.Get("/publishers", adminref.Publishers).Name("admin.reference.publishers.index")
+			ref.Get("/initiators", adminref.Initiators).Name("admin.reference.initiators.index")
 			ref.Get("/legal-fields", adminref.LegalFields).Name("admin.reference.legal_fields.index")
 			ref.Post("/legal-fields", adminref.StoreLegalField).Name("admin.reference.legal_fields.store")
 			ref.Delete("/legal-fields/{id}", adminref.DestroyLegalField).Name("admin.reference.legal_fields.destroy")
@@ -123,6 +125,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 			c.Post("/news", admincms.StoreNews).Name("admin.cms.news.store")
 			c.Get("/settings", admincms.SettingsIndex).Name("admin.cms.settings.index")
 			c.Post("/settings", admincms.UpdateSetting).Name("admin.cms.settings.update")
+			c.Get("/feedback", admincms.FeedbackIndex).Name("admin.cms.feedback.index")
 			c.Post("/feedback/{id}/approve", admincms.ApproveFeedback).Name("admin.cms.feedback.approve")
 		})
 

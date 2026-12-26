@@ -60,13 +60,11 @@ export default function DocumentTypeFormPage({
     }
 
     return (
-        <AdminLayout title={isEdit ? 'Ubah Data Tipe Dokumen' : 'Tambah Data Tipe Dokumen'}>
-            <div>
-                <Button variant="link" render={<Link href="/admin/document-types" />} nativeButton={false}>
-                    Kembali ke Daftar Tipe Dokumen
-                </Button>
-            </div>
-
+        <AdminLayout
+            title={isEdit ? 'Ubah Data Tipe Dokumen' : 'Tambah Data Tipe Dokumen'}
+            description={document_type?.name}
+            crumbs={[{ href: '/admin/document-types', label: 'Tipe Dokumen' }]}
+        >
             <Card className="max-w-2xl">
                 <CardHeader>
                     <CardTitle>{isEdit ? 'Form Ubah Data Tipe Dokumen' : 'Form Tambah Data Tipe Dokumen'}</CardTitle>

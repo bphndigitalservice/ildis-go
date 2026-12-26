@@ -233,7 +233,8 @@ export default function Profile({
         const id = sectionId(key);
         const file = values.get(key)?.split('/').pop();
         const available = !availableSet || (file ? availableSet.has(file) : false);
-        return file && available && !brokenImages.includes(id) ? [{ key: id, label, file }] : [];
+        const isPdf = Boolean(file?.toLowerCase().endsWith('.pdf'));
+        return file && available && (isPdf || !brokenImages.includes(id)) ? [{ key: id, label, file }] : [];
     });
 
     const links: Array<{ key: string; label: string; href: string }> = linkSections.flatMap(({ key, label }) => {
@@ -254,7 +255,7 @@ export default function Profile({
             links.push({ key: s.key, label, href: raw });
             continue;
         }
-        if (imageFilename.test(raw)) {
+        if (imageFilename.test(raw) || /\.pdf$/i.test(raw)) {
             const id = sectionId(s.key);
             const file = raw.split('/').pop();
             const available = !availableSet || (file ? availableSet.has(file) : false);
@@ -298,21 +299,37 @@ export default function Profile({
                                     <RichText html={section.body} />
                                 </section>
                             ))}
-                            {images.map((section) => (
-                                <section
-                                    key={section.key}
-                                    id={section.key}
-                                    className="flex scroll-mt-24 flex-col gap-5 py-10 first:pt-0 last:pb-0"
-                                >
-                                    <h2 className="text-2xl font-medium tracking-tight">{section.label}</h2>
-                                    <img
-                                        src={`/common/dokumen/${encodeURIComponent(section.file)}`}
-                                        alt={section.label}
-                                        className="h-auto max-w-full border border-border"
-                                        onError={() => setBrokenImages((keys) => [...keys, section.key])}
-                                    />
-                                </section>
-                            ))}
+                            {images.map((section) => {
+                                const href = `/common/dokumen/${encodeURIComponent(section.file)}`;
+                                const isPdf = section.file.toLowerCase().endsWith('.pdf');
+                                return (
+                                    <section
+                                        key={section.key}
+                                        id={section.key}
+                                        className="flex scroll-mt-24 flex-col gap-5 py-10 first:pt-0 last:pb-0"
+                                    >
+                                        <h2 className="text-2xl font-medium tracking-tight">{section.label}</h2>
+                                        {isPdf ? (
+                                            <a
+                                                href={href}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="flex min-h-12 items-center justify-between gap-4 border border-border px-4 text-sm font-medium transition-colors hover:bg-muted"
+                                            >
+                                                Buka {section.label}
+                                                <ArrowUpRightIcon className="size-4" aria-hidden="true" />
+                                            </a>
+                                        ) : (
+                                            <img
+                                                src={href}
+                                                alt={section.label}
+                                                className="h-auto max-w-full border border-border"
+                                                onError={() => setBrokenImages((keys) => [...keys, section.key])}
+                                            />
+                                        )}
+                                    </section>
+                                );
+                            })}
                             {links.length > 0 ? (
                                 <section
                                     id="tautan"

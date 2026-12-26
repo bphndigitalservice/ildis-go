@@ -87,14 +87,16 @@ export default function LegalFields({ legal_fields }: { legal_fields: LegalField
     );
 
     return (
-        <AdminLayout title="Bidang">
-            <div className="flex justify-end">
-                <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+        <AdminLayout
+            title="Bidang"
+            description="Kelola daftar bidang hukum untuk pengelompokan dokumen."
+            actions={
+                <Button type="button" onClick={() => setCreateOpen(true)}>
                     <PlusIcon data-icon="inline-start" />
                     Tambah Data
                 </Button>
-            </div>
-
+            }
+        >
             <Card>
                 <CardHeader>
                     <CardTitle>Bidang Hukum</CardTitle>

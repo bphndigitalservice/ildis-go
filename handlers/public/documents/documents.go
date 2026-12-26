@@ -38,13 +38,26 @@ type DocumentAuthorItem struct {
 	Category *string `json:"category,omitempty"`
 }
 
+type NamedOption struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type FilterOptions struct {
+	DocumentTypes []NamedOption `json:"document_types"`
+	LegalFields   []NamedOption `json:"legal_fields"`
+	LegalStatuses []NamedOption `json:"legal_statuses"`
+}
+
 type FilterQuery struct {
 	Q             string `json:"q"`
 	TypeID        int64  `json:"type_id"`
 	Year          string `json:"year"`
+	Number        string `json:"number"`
 	LegalFieldID  int64  `json:"legal_field_id"`
 	LegalStatusID int64  `json:"legal_status_id"`
 	Subject       string `json:"subject"`
+	Author        string `json:"author"`
 	Page          int    `json:"page"`
 }
 
@@ -69,9 +82,11 @@ func renderIndex(r *web.Request, typeCode int16, heading string) *web.Response {
 		DocumentTypeCode: typeCode,
 		DocumentTypeID:   q.TypeID,
 		Year:             q.Year,
+		Number:           q.Number,
 		LegalFieldID:     q.LegalFieldID,
 		LegalStatusID:    q.LegalStatusID,
 		Subject:          q.Subject,
+		Author:           q.Author,
 		PublishedOnly:    true,
 		Page:             q.Page,
 		PerPage:          20,
@@ -80,12 +95,70 @@ func renderIndex(r *web.Request, typeCode int16, heading string) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("public/DocumentsIndex", inertia.Props{
+	props := inertia.Props{
 		"heading":  heading,
 		"typeCode": typeCode,
 		"filters":  q,
 		"result":   res,
-	})
+	}
+
+	if typeCode == models.DocumentTypeRegulation {
+		opts, err := loadRegulationFilterOptions(r)
+		if err != nil {
+			return web.Fail(err)
+		}
+		props["filterOptions"] = opts
+	}
+
+	return inertia.Render("public/DocumentsIndex", props)
+}
+
+func loadRegulationFilterOptions(ctx context.Context) (FilterOptions, error) {
+	rootID := int64(models.DocumentTypeRegulation)
+	if root, err := model.Find[models.DocumentType](ctx, rootID); err != nil || root.ParentID != nil {
+		if byCode, err := model.Query[models.DocumentType]().
+			WhereNull("parent_id").
+			WhereEq("code", strconv.Itoa(int(models.DocumentTypeRegulation))).
+			First(ctx); err == nil {
+			rootID = byCode.ID
+		}
+	}
+
+	typeRows, err := model.Query[models.DocumentType]().
+		WhereEq("parent_id", rootID).
+		OrderBy("name").
+		Get(ctx)
+	if err != nil {
+		return FilterOptions{}, err
+	}
+	docTypes := make([]NamedOption, 0, len(typeRows))
+	for _, row := range typeRows {
+		docTypes = append(docTypes, NamedOption{ID: row.ID, Name: row.Name})
+	}
+
+	fieldRows, err := model.Query[models.LegalField]().OrderBy("name").Get(ctx)
+	if err != nil {
+		return FilterOptions{}, err
+	}
+	fields := make([]NamedOption, 0, len(fieldRows))
+	for _, row := range fieldRows {
+		fields = append(fields, NamedOption{ID: row.ID, Name: row.Name})
+	}
+
+	statusRows, err := model.Query[models.LegalStatus]().OrderBy("name").Get(ctx)
+	if err != nil {
+		return FilterOptions{}, err
+	}
+	statuses := make([]NamedOption, 0, len(statusRows))
+	for _, row := range statusRows {
+		statuses = append(statuses, NamedOption{ID: row.ID, Name: row.Name})
+	}
+
+	return FilterOptions{
+		DocumentTypes: docTypes,
+		LegalFields:   fields,
+		LegalStatuses: statuses,
+	}, nil
 }
 
 func Show(r *web.Request) *web.Response {

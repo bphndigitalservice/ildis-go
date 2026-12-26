@@ -164,32 +164,33 @@ export default function DocumentFormPage({
         <AdminLayout
             title={isEdit ? `Edit: ${document?.title ?? 'Dokumen'}` : 'Tambah Dokumen'}
             crumbs={[{ href: '/admin/documents', label: 'Dokumen Hukum' }]}
+            actions={
+                <>
+                    <Button variant="outline" render={<Link href="/admin/documents" />} nativeButton={false}>
+                        Kembali
+                    </Button>
+                    {isEdit && document?.is_published ? (
+                        <Button
+                            variant="outline"
+                            render={
+                                <a
+                                    href={documentPath(document.document_type_code, document.slug, document.id)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                />
+                            }
+                            nativeButton={false}
+                        >
+                            Lihat di portal
+                        </Button>
+                    ) : null}
+                    <Button type="submit" form="document-form" disabled={form.processing}>
+                        {form.processing ? <Spinner data-icon="inline-start" /> : null}
+                        {isEdit ? 'Simpan Perubahan' : 'Simpan Dokumen'}
+                    </Button>
+                </>
+            }
         >
-            <div className="flex flex-col gap-1">
-                <h1 className="text-sm font-semibold tracking-tight">
-                    {isEdit ? `Edit: ${document?.title ?? 'Dokumen'}` : 'Tambah Dokumen'}
-                </h1>
-                {isEdit && document?.is_published ? (
-                    <a
-                        href={documentPath(document.document_type_code, document.slug, document.id)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-sm text-muted-foreground underline-offset-4 hover:underline"
-                    >
-                        Lihat di portal
-                    </a>
-                ) : null}
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <Button variant="outline" size="sm" render={<Link href="/admin/documents" />} nativeButton={false}>
-                    Kembali
-                </Button>
-                <Button type="submit" size="sm" form="document-form" disabled={form.processing}>
-                    {form.processing ? <Spinner data-icon="inline-start" /> : null}
-                    {isEdit ? 'Simpan Perubahan' : 'Simpan Dokumen'}
-                </Button>
-            </div>
-
             <div className={isEdit ? 'grid grid-cols-1 gap-6 lg:grid-cols-3' : 'flex flex-col gap-6'}>
                 <form
                     id="document-form"

@@ -86,14 +86,16 @@ export default function LegislationIndex({ drafts, requests }: { drafts: Draft[]
     }
 
     return (
-        <AdminLayout title="Pembentukan PUU">
-            <div className="flex justify-end">
-                <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+        <AdminLayout
+            title="Pembentukan PUU"
+            description="Kelola rancangan peraturan dan usulan dari masyarakat."
+            actions={
+                <Button type="button" onClick={() => setCreateOpen(true)}>
                     <PlusIcon data-icon="inline-start" />
                     Tambah Rancangan
                 </Button>
-            </div>
-
+            }
+        >
             <div className="flex flex-col gap-6">
                 <Card>
                     <CardHeader>

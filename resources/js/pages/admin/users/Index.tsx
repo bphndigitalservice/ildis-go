@@ -112,14 +112,16 @@ export default function UsersIndex({ users, roles }: { users: UserRow[]; roles: 
     );
 
     return (
-        <AdminLayout title="Pengguna & RBAC">
-            <div className="flex justify-end">
-                <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+        <AdminLayout
+            title="Pengguna & RBAC"
+            description="Kelola akun admin dan hak aksesnya."
+            actions={
+                <Button type="button" onClick={() => setCreateOpen(true)}>
                     <PlusIcon data-icon="inline-start" />
                     Tambah Pengguna
                 </Button>
-            </div>
-
+            }
+        >
             <Card>
                 <CardHeader>
                     <CardTitle>Daftar Pengguna</CardTitle>

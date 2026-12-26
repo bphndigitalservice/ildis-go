@@ -72,14 +72,16 @@ export default function NewsIndex({ news }: { news: NewsRow[] }) {
     );
 
     return (
-        <AdminLayout title="Berita">
-            <div className="flex justify-end">
-                <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+        <AdminLayout
+            title="Berita"
+            description="Kelola berita yang tampil di portal publik."
+            actions={
+                <Button type="button" onClick={() => setCreateOpen(true)}>
                     <PlusIcon data-icon="inline-start" />
                     Tambah Berita
                 </Button>
-            </div>
-
+            }
+        >
             <Card>
                 <CardHeader>
                     <CardTitle>Daftar Berita</CardTitle>

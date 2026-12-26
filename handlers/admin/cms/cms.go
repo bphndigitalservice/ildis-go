@@ -33,17 +33,6 @@ func (f *NewsForm) Rules() validation.Rules {
 	)
 }
 
-type SettingForm struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
-}
-
-func (f *SettingForm) Rules() validation.Rules {
-	return validation.For(f,
-		rule.Field(&f.Key, rule.Required, rule.Max(255)),
-	)
-}
-
 func Index(r *web.Request) *web.Response {
 	return web.Redirect("/admin/cms/news")
 }
@@ -56,23 +45,6 @@ func NewsIndex(r *web.Request) *web.Response {
 
 	return inertia.Render("admin/cms/News", inertia.Props{
 		"news": newsList,
-	})
-}
-
-func SettingsIndex(r *web.Request) *web.Response {
-	ctx := r.Context()
-	settings, err := model.Query[models.SiteSetting]().OrderBy("key").Get(ctx)
-	if err != nil {
-		return web.Fail(err)
-	}
-	feedback, err := model.Query[models.PublicFeedback]().OrderByDesc("id").Get(ctx)
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	return inertia.Render("admin/cms/Settings", inertia.Props{
-		"settings": settings,
-		"feedback": feedback,
 	})
 }
 
@@ -109,33 +81,15 @@ func StoreNews(r *web.Request) *web.Response {
 	return web.Redirect("/admin/cms/news")
 }
 
-func UpdateSetting(r *web.Request) *web.Response {
-	in, err := r.Validate[SettingForm]()
+func FeedbackIndex(r *web.Request) *web.Response {
+	feedback, err := model.Query[models.PublicFeedback]().OrderByDesc("id").Get(r.Context())
 	if err != nil {
 		return web.Fail(err)
 	}
-	ctx := r.Context()
-	now := time.Now()
-	val := strings.TrimSpace(in.Value)
-	existing, err := model.Query[models.SiteSetting]().WhereEq("key", in.Key).First(ctx)
-	if err == nil {
-		existing.Value = &val
-		existing.UpdatedAt = &now
-		if err := model.Save(ctx, &existing); err != nil {
-			return web.Fail(err)
-		}
-	} else {
-		item := models.SiteSetting{
-			Key:       strings.TrimSpace(in.Key),
-			Value:     &val,
-			CreatedAt: &now,
-			UpdatedAt: &now,
-		}
-		if err := model.Create(ctx, &item); err != nil {
-			return web.Fail(err)
-		}
-	}
-	return web.Redirect("/admin/cms/settings")
+
+	return inertia.Render("admin/cms/Feedback", inertia.Props{
+		"feedback": feedback,
+	})
 }
 
 func ApproveFeedback(r *web.Request) *web.Response {
@@ -153,5 +107,6 @@ func ApproveFeedback(r *web.Request) *web.Response {
 	if err := model.Save(r.Context(), &item); err != nil {
 		return web.Fail(err)
 	}
-	return web.Redirect("/admin/cms/settings")
+	inertia.Flash(r, "toast", "Masukan disetujui.")
+	return web.Redirect("/admin/cms/feedback")
 }

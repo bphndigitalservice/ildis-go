@@ -7,9 +7,10 @@ import {
     FileCode2Icon,
     FolderIcon,
     GlobeIcon,
-    HomeIcon,
     LayoutGridIcon,
     LogOutIcon,
+    type LucideIcon,
+    MessageSquareIcon,
     MonitorIcon,
     MoonIcon,
     MoreHorizontalIcon,
@@ -25,8 +26,8 @@ import {
 } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
+import { AdminPageHeader, type AdminPageHeaderProps } from '@/components/AdminPageHeader';
 import { BrandLogo } from '@/components/BrandLogo';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
     DropdownMenu,
@@ -63,22 +64,39 @@ import { type ThemeMode, useTheme } from '@/hooks/use-theme';
 import { cn } from '@/lib/utils';
 import type { SharedProps } from '@/types/inertia';
 
-interface AdminLayoutProps {
-    title: string;
-    crumbs?: ReadonlyArray<{ href: string; label: string }>;
+interface AdminLayoutProps extends AdminPageHeaderProps {
     children: ReactNode;
 }
 
-const referenceSubItems = [
-    { href: '/admin/reference/taxonomy', label: 'Taksonomi' },
-    { href: '/admin/reference/legal-fields', label: 'Bidang' },
+interface NavItem {
+    href: string;
+    label: string;
+    icon: LucideIcon;
+}
+
+const documentItems: readonly NavItem[] = [
+    { href: '/admin/documents', label: 'Dokumen Hukum', icon: FolderIcon },
+    { href: '/admin/legislation', label: 'Pembentukan PUU', icon: ScaleIcon },
+];
+
+const referenceItems = [
     { href: '/admin/document-types', label: 'Tipe Dokumen' },
+    { href: '/admin/reference/legal-fields', label: 'Bidang' },
+    { href: '/admin/reference/languages', label: 'Bahasa' },
+    { href: '/admin/reference/publishers', label: 'Penerbit' },
+    { href: '/admin/reference/initiators', label: 'Pemrakarsa' },
 ] as const;
 
-const cmsSubItems = [
-    { href: '/admin/cms/settings', label: 'Metadata situs' },
-    { href: '/admin/cms/news', label: 'Berita' },
-] as const;
+const contentItems: readonly NavItem[] = [
+    { href: '/admin/cms/news', label: 'Berita', icon: NewspaperIcon },
+    { href: '/admin/cms/feedback', label: 'Masukan masyarakat', icon: MessageSquareIcon },
+    { href: '/admin/cms/settings', label: 'Pengaturan situs', icon: SettingsIcon },
+];
+
+const administrationItems: readonly NavItem[] = [
+    { href: '/admin/users', label: 'Pengguna & RBAC', icon: UsersIcon },
+    { href: '/admin/reports', label: 'Laporan & Feed', icon: BarChart3Icon },
+];
 
 const portalItems = [
     {
@@ -109,12 +127,11 @@ const themeOptions: ReadonlyArray<{ mode: ThemeMode; label: string; icon: typeof
     { mode: 'system', label: 'Ikuti sistem', icon: MonitorIcon },
 ];
 
-const activePillClass =
-    'data-active:bg-background data-active:text-foreground data-active:ring-1 data-active:ring-border/80 dark:data-active:bg-sidebar-accent dark:data-active:text-sidebar-accent-foreground dark:data-active:ring-sidebar-border';
+const activeItemClass = 'data-active:font-medium data-active:shadow-[inset_2px_0_0_var(--foreground)]';
 
-function isNavActive(href: string, url: string, exact = false) {
+function isNavActive(href: string, url: string) {
     const path = url.split('?')[0];
-    if (exact || href === '/admin' || href === '/') {
+    if (href === '/admin') {
         return path === href;
     }
     return path === href || path.startsWith(`${href}/`);
@@ -146,10 +163,52 @@ function getInitials(name: string) {
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+function NavLink({ item }: { item: NavItem }) {
+    const { url } = usePage();
+    const { isMobile, setOpenMobile } = useSidebar();
+    const active = isNavActive(item.href, url);
+    const Icon = item.icon;
+
+    return (
+        <SidebarMenuItem>
+            <SidebarMenuButton
+                render={<Link href={item.href} />}
+                isActive={active}
+                aria-current={active ? 'page' : undefined}
+                tooltip={item.label}
+                className={activeItemClass}
+                onClick={() => {
+                    if (isMobile) {
+                        setOpenMobile(false);
+                    }
+                }}
+            >
+                <Icon />
+                <span>{item.label}</span>
+            </SidebarMenuButton>
+        </SidebarMenuItem>
+    );
+}
+
+function NavGroup({ label, items, children }: { label: string; items: readonly NavItem[]; children?: ReactNode }) {
+    return (
+        <SidebarGroup>
+            <SidebarGroupLabel>{label}</SidebarGroupLabel>
+            <SidebarGroupContent>
+                <SidebarMenu className="gap-0.5">
+                    {items.map((item) => (
+                        <NavLink key={item.href} item={item} />
+                    ))}
+                    {children}
+                </SidebarMenu>
+            </SidebarGroupContent>
+        </SidebarGroup>
+    );
+}
+
 function AdminSidebar() {
     const { props, url } = usePage<SharedProps>();
     const user = props.auth?.user;
-    const visitor = props.visitor;
     const { isMobile, setOpenMobile } = useSidebar();
     const { theme, setTheme } = useTheme();
     const [searchQuery, setSearchQuery] = useState('');
@@ -159,16 +218,8 @@ function AdminSidebar() {
     const displayHandle = user?.username ? `@${user.username}` : 'admin@jdih';
     const initials = getInitials(displayName);
 
-    const refSectionActive = isNavActive('/admin/reference', url) || isNavActive('/admin/document-types', url);
-    const cmsSectionActive = isNavActive('/admin/cms', url);
-    const [refOpen, setRefOpen] = useState(refSectionActive);
-    const [cmsOpen, setCmsOpen] = useState(cmsSectionActive);
+    const [refOpen, setRefOpen] = useState(referenceItems.some((item) => isNavActive(item.href, url)));
     const [portalOpen, setPortalOpen] = useState(true);
-
-    const monthVisits = visitor?.month ?? 0;
-    const weekVisits = visitor?.week ?? 0;
-    const todayVisits = visitor?.today ?? 0;
-    const weekRatio = monthVisits > 0 ? Math.min(100, Math.round((weekVisits / monthVisits) * 100)) : 0;
 
     useEffect(() => {
         function handleKeyDown(event: KeyboardEvent) {
@@ -204,7 +255,7 @@ function AdminSidebar() {
                         className="flex min-w-0 items-center gap-2 rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring"
                     >
                         <BrandLogo className="size-7 shrink-0" />
-                        <span className="truncate text-sm font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
+                        <span className="truncate text-sm font-medium tracking-tight group-data-[collapsible=icon]:hidden">
                             ILDIS
                         </span>
                     </Link>
@@ -222,13 +273,7 @@ function AdminSidebar() {
                     </div>
                 </div>
 
-                <form
-                    onSubmit={handleSearchSubmit}
-                    className={cn(
-                        'group-data-[collapsible=icon]:hidden',
-                        url.split('?')[0].startsWith('/admin/documents') ? 'hidden' : null,
-                    )}
-                >
+                <form onSubmit={handleSearchSubmit} className="group-data-[collapsible=icon]:hidden">
                     <div className="relative flex items-center">
                         <SearchIcon
                             className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"
@@ -252,155 +297,52 @@ function AdminSidebar() {
 
             <SidebarContent>
                 <SidebarGroup>
-                    <SidebarGroupLabel>Platform</SidebarGroupLabel>
                     <SidebarGroupContent>
-                        <SidebarMenu className="gap-0.5">
-                            <SidebarMenuItem>
-                                <SidebarMenuButton
-                                    render={<Link href="/admin" />}
-                                    isActive={isNavActive('/admin', url, true)}
-                                    aria-current={isNavActive('/admin', url, true) ? 'page' : undefined}
-                                    tooltip="Dasbor"
-                                    className={activePillClass}
-                                    onClick={closeMobileSidebar}
-                                >
-                                    <LayoutGridIcon />
-                                    <span>Dasbor</span>
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>
-
-                            <SidebarMenuItem>
-                                <SidebarMenuButton
-                                    render={<Link href="/admin/documents" />}
-                                    isActive={isNavActive('/admin/documents', url)}
-                                    aria-current={isNavActive('/admin/documents', url) ? 'page' : undefined}
-                                    tooltip="Dokumen Hukum"
-                                    className={activePillClass}
-                                    onClick={closeMobileSidebar}
-                                >
-                                    <FolderIcon />
-                                    <span>Dokumen Hukum</span>
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>
-
-                            <SidebarMenuItem>
-                                <SidebarMenuButton
-                                    render={<Link href="/admin/legislation" />}
-                                    isActive={isNavActive('/admin/legislation', url)}
-                                    aria-current={isNavActive('/admin/legislation', url) ? 'page' : undefined}
-                                    tooltip="Pembentukan PUU"
-                                    className={activePillClass}
-                                    onClick={closeMobileSidebar}
-                                >
-                                    <ScaleIcon />
-                                    <span>Pembentukan PUU</span>
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>
-
-                            <Collapsible open={refOpen} onOpenChange={setRefOpen} className="group/ref">
-                                <div className="t-acc" data-open={refOpen ? 'true' : 'false'}>
-                                    <SidebarMenuItem>
-                                        <CollapsibleTrigger
-                                            render={
-                                                <SidebarMenuButton tooltip="Data Referensi" className="t-acc-head" />
-                                            }
-                                        >
-                                            <DatabaseIcon />
-                                            <span>Data Referensi</span>
-                                            <AccordionChevron className="ml-auto" />
-                                        </CollapsibleTrigger>
-                                        <div className="t-acc-panel" inert={!refOpen ? true : undefined}>
-                                            <div className="t-acc-panel-inner">
-                                                <SidebarMenuSub>
-                                                    {referenceSubItems.map((sub) => {
-                                                        const active = isNavActive(sub.href, url, true);
-                                                        return (
-                                                            <SidebarMenuSubItem key={sub.href}>
-                                                                <SidebarMenuSubButton
-                                                                    render={<Link href={sub.href} />}
-                                                                    isActive={active}
-                                                                    aria-current={active ? 'page' : undefined}
-                                                                    className={activePillClass}
-                                                                    onClick={closeMobileSidebar}
-                                                                >
-                                                                    <span>{sub.label}</span>
-                                                                </SidebarMenuSubButton>
-                                                            </SidebarMenuSubItem>
-                                                        );
-                                                    })}
-                                                </SidebarMenuSub>
-                                            </div>
-                                        </div>
-                                    </SidebarMenuItem>
-                                </div>
-                            </Collapsible>
-
-                            <SidebarMenuItem>
-                                <SidebarMenuButton
-                                    render={<Link href="/admin/users" />}
-                                    isActive={isNavActive('/admin/users', url)}
-                                    aria-current={isNavActive('/admin/users', url) ? 'page' : undefined}
-                                    tooltip="Pengguna & RBAC"
-                                    className={activePillClass}
-                                    onClick={closeMobileSidebar}
-                                >
-                                    <UsersIcon />
-                                    <span>Pengguna &amp; RBAC</span>
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>
-
-                            <Collapsible open={cmsOpen} onOpenChange={setCmsOpen} className="group/cms">
-                                <div className="t-acc" data-open={cmsOpen ? 'true' : 'false'}>
-                                    <SidebarMenuItem>
-                                        <CollapsibleTrigger
-                                            render={<SidebarMenuButton tooltip="Konten situs" className="t-acc-head" />}
-                                        >
-                                            <NewspaperIcon />
-                                            <span>Konten situs</span>
-                                            <AccordionChevron className="ml-auto" />
-                                        </CollapsibleTrigger>
-                                        <div className="t-acc-panel" inert={!cmsOpen ? true : undefined}>
-                                            <div className="t-acc-panel-inner">
-                                                <SidebarMenuSub>
-                                                    {cmsSubItems.map((sub) => {
-                                                        const active = isNavActive(sub.href, url);
-                                                        return (
-                                                            <SidebarMenuSubItem key={sub.href}>
-                                                                <SidebarMenuSubButton
-                                                                    render={<Link href={sub.href} />}
-                                                                    isActive={active}
-                                                                    aria-current={active ? 'page' : undefined}
-                                                                    className={activePillClass}
-                                                                    onClick={closeMobileSidebar}
-                                                                >
-                                                                    <span>{sub.label}</span>
-                                                                </SidebarMenuSubButton>
-                                                            </SidebarMenuSubItem>
-                                                        );
-                                                    })}
-                                                </SidebarMenuSub>
-                                            </div>
-                                        </div>
-                                    </SidebarMenuItem>
-                                </div>
-                            </Collapsible>
-
-                            <SidebarMenuItem>
-                                <SidebarMenuButton
-                                    render={<Link href="/admin/reports" />}
-                                    isActive={isNavActive('/admin/reports', url)}
-                                    aria-current={isNavActive('/admin/reports', url) ? 'page' : undefined}
-                                    tooltip="Laporan & Feed"
-                                    className={activePillClass}
-                                    onClick={closeMobileSidebar}
-                                >
-                                    <BarChart3Icon />
-                                    <span>Laporan &amp; Feed</span>
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>
+                        <SidebarMenu>
+                            <NavLink item={{ href: '/admin', label: 'Dasbor', icon: LayoutGridIcon }} />
                         </SidebarMenu>
                     </SidebarGroupContent>
                 </SidebarGroup>
+
+                <NavGroup label="Dokumen" items={documentItems}>
+                    <Collapsible open={refOpen} onOpenChange={setRefOpen} className="group/ref">
+                        <div className="t-acc" data-open={refOpen ? 'true' : 'false'}>
+                            <SidebarMenuItem>
+                                <CollapsibleTrigger
+                                    render={<SidebarMenuButton tooltip="Data Referensi" className="t-acc-head" />}
+                                >
+                                    <DatabaseIcon />
+                                    <span>Data Referensi</span>
+                                    <AccordionChevron className="ml-auto" />
+                                </CollapsibleTrigger>
+                                <div className="t-acc-panel" inert={!refOpen ? true : undefined}>
+                                    <div className="t-acc-panel-inner">
+                                        <SidebarMenuSub>
+                                            {referenceItems.map((sub) => {
+                                                const active = isNavActive(sub.href, url);
+                                                return (
+                                                    <SidebarMenuSubItem key={sub.href}>
+                                                        <SidebarMenuSubButton
+                                                            render={<Link href={sub.href} />}
+                                                            isActive={active}
+                                                            aria-current={active ? 'page' : undefined}
+                                                            className={activeItemClass}
+                                                            onClick={closeMobileSidebar}
+                                                        >
+                                                            <span>{sub.label}</span>
+                                                        </SidebarMenuSubButton>
+                                                    </SidebarMenuSubItem>
+                                                );
+                                            })}
+                                        </SidebarMenuSub>
+                                    </div>
+                                </div>
+                            </SidebarMenuItem>
+                        </div>
+                    </Collapsible>
+                </NavGroup>
+                <NavGroup label="Konten situs" items={contentItems} />
+                <NavGroup label="Administrasi" items={administrationItems} />
 
                 <Collapsible open={portalOpen} onOpenChange={setPortalOpen} className="group/portal">
                     <div className="t-acc" data-open={portalOpen ? 'true' : 'false'}>
@@ -426,7 +368,7 @@ function AdminSidebar() {
                                                             isActive={active}
                                                             aria-current={active ? 'page' : undefined}
                                                             tooltip={item.label}
-                                                            className={activePillClass}
+                                                            className={activeItemClass}
                                                             onClick={closeMobileSidebar}
                                                         >
                                                             <GlobeIcon />
@@ -445,35 +387,6 @@ function AdminSidebar() {
             </SidebarContent>
 
             <SidebarFooter className="gap-2 p-2">
-                {visitor ? (
-                    <Card size="sm" className="group-data-[collapsible=icon]:hidden">
-                        <CardHeader>
-                            <CardTitle>Statistik Kunjungan</CardTitle>
-                            <CardDescription className="text-xs">
-                                Ringkasan kunjungan portal publik bulan berjalan.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="flex flex-col gap-2">
-                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                                <div
-                                    className="h-full rounded-full bg-emerald-600 dark:bg-emerald-400"
-                                    style={{ width: `${Math.max(8, weekRatio)}%` }}
-                                />
-                            </div>
-                            <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                                <span className="font-medium text-foreground">
-                                    {todayVisits.toLocaleString('id-ID')}{' '}
-                                    <span className="font-normal text-muted-foreground">Hari ini</span>
-                                </span>
-                                <span className="font-medium text-foreground">
-                                    {monthVisits.toLocaleString('id-ID')}{' '}
-                                    <span className="font-normal text-muted-foreground">Bulan ini</span>
-                                </span>
-                            </div>
-                        </CardContent>
-                    </Card>
-                ) : null}
-
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <DropdownMenu>
@@ -482,7 +395,7 @@ function AdminSidebar() {
                                     <SidebarMenuButton
                                         size="lg"
                                         tooltip={displayName}
-                                        className="border border-sidebar-border/80 bg-background/70 data-popup-open:bg-background data-popup-open:text-foreground dark:data-popup-open:bg-sidebar-accent"
+                                        className="border border-sidebar-border data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
                                     />
                                 }
                             >
@@ -575,7 +488,7 @@ function AdminSidebar() {
                                         }}
                                     >
                                         <SettingsIcon />
-                                        <span>Pengaturan CMS</span>
+                                        <span>Pengaturan situs</span>
                                     </DropdownMenuItem>
                                 </DropdownMenuGroup>
 
@@ -635,56 +548,6 @@ function AdminSidebar() {
     );
 }
 
-function AdminInsetHeader({
-    title,
-    crumbs = [],
-}: {
-    title: string;
-    crumbs?: ReadonlyArray<{ href: string; label: string }>;
-}) {
-    const { state, isMobile } = useSidebar();
-    const isDashboard = title === 'Dashboard' || title === 'Dasbor';
-    const currentCrumb = isDashboard ? 'Ringkasan' : title;
-
-    return (
-        <header className="flex h-12 shrink-0 items-center gap-2 px-4 md:px-6">
-            {isMobile || state === 'collapsed' ? <SidebarTrigger /> : null}
-            <nav aria-label="Breadcrumb" className="min-w-0">
-                <ol className="flex items-center gap-1.5 text-sm">
-                    <li className="shrink-0">
-                        <Link
-                            href="/admin"
-                            className="inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
-                        >
-                            <HomeIcon className="size-4" aria-hidden />
-                            <span>Beranda</span>
-                        </Link>
-                    </li>
-                    {crumbs.map((crumb) => (
-                        <li key={crumb.href} className="flex items-center gap-1.5">
-                            <span aria-hidden className="text-muted-foreground/50">
-                                —
-                            </span>
-                            <Link
-                                href={crumb.href}
-                                className="text-muted-foreground transition-colors hover:text-foreground"
-                            >
-                                {crumb.label}
-                            </Link>
-                        </li>
-                    ))}
-                    <li aria-hidden className="text-muted-foreground/50">
-                        —
-                    </li>
-                    <li className="min-w-0 truncate font-medium text-foreground" aria-current="page">
-                        {currentCrumb}
-                    </li>
-                </ol>
-            </nav>
-        </header>
-    );
-}
-
 function AdminFlash() {
     const { flash } = usePage<SharedProps>();
     const toastMessage = typeof flash?.toast === 'string' ? flash.toast : null;
@@ -702,10 +565,10 @@ function AdminFlash() {
     return null;
 }
 
-export function AdminLayout({ title, crumbs, children }: AdminLayoutProps) {
+export function AdminLayout({ title, description, crumbs, actions, children }: AdminLayoutProps) {
     return (
         <TooltipProvider>
-            <SidebarProvider>
+            <SidebarProvider className="admin-site">
                 <Head title={`${title} · Admin JDIH`} />
                 <a
                     href="#admin-content"
@@ -715,8 +578,8 @@ export function AdminLayout({ title, crumbs, children }: AdminLayoutProps) {
                 </a>
                 <AdminSidebar />
                 <SidebarInset className="min-w-0">
-                    <AdminInsetHeader title={title} crumbs={crumbs} />
-                    <div id="admin-content" className="flex min-w-0 flex-1 flex-col gap-6 p-4 pt-2 md:p-6 md:pt-2">
+                    <AdminPageHeader title={title} description={description} crumbs={crumbs} actions={actions} />
+                    <div id="admin-content" className="flex min-w-0 flex-1 flex-col gap-6 p-4 md:p-6">
                         <AdminFlash />
                         {children}
                     </div>

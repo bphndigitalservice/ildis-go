@@ -87,11 +87,11 @@ export const useFileUpload = (
     (file: File | FileMetadata): string | null => {
       if (file instanceof File) {
         if (file.size > maxSize) {
-          return `File "${file.name}" exceeds the maximum size of ${formatBytes(maxSize)}.`
+          return `Berkas "${file.name}" melebihi batas ${formatBytes(maxSize)}. Pilih berkas yang lebih kecil.`
         }
       } else {
         if (file.size > maxSize) {
-          return `File "${file.name}" exceeds the maximum size of ${formatBytes(maxSize)}.`
+          return `Berkas "${file.name}" melebihi batas ${formatBytes(maxSize)}. Pilih berkas yang lebih kecil.`
         }
       }
 
@@ -112,7 +112,7 @@ export const useFileUpload = (
         })
 
         if (!isAccepted) {
-          return `File "${file instanceof File ? file.name : file.name}" is not an accepted file type.`
+          return `Jenis berkas "${file.name}" tidak didukung. Pilih jenis berkas lain.`
         }
       }
 
@@ -187,7 +187,7 @@ export const useFileUpload = (
         maxFiles !== Number.POSITIVE_INFINITY &&
         state.files.length + newFilesArray.length > maxFiles
       ) {
-        errors.push(`You can only upload a maximum of ${maxFiles} files.`)
+        errors.push(`Maksimal ${maxFiles} berkas.`)
         onError?.(errors)
         setState((prev) => ({ ...prev, errors }))
         return
@@ -214,8 +214,8 @@ export const useFileUpload = (
         if (file.size > maxSize) {
           errors.push(
             multiple
-              ? `Some files exceed the maximum size of ${formatBytes(maxSize)}.`
-              : `File exceeds the maximum size of ${formatBytes(maxSize)}.`
+              ? `Beberapa berkas melebihi batas ${formatBytes(maxSize)}.`
+              : `Berkas melebihi batas ${formatBytes(maxSize)}. Pilih berkas yang lebih kecil.`
           )
           continue
         }

@@ -6,6 +6,8 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
 @import "./public.css";
+@import "./transitions-root.css";
+@import "./transitions-accordion.css";
 
 @custom-variant dark (&:is(.dark *));
 

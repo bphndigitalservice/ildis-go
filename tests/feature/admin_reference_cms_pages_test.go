@@ -17,14 +17,69 @@ import (
 func TestAdminReferenceAndCmsPagesRequireAuth(t *testing.T) {
 	client := tests.New(t)
 
-	client.Get("/admin/reference/taxonomy").AssertRedirect("/login")
+	client.Get("/admin/reference/languages").AssertRedirect("/login")
 	client.Get("/admin/reference/legal-fields").AssertRedirect("/login")
 	client.Get("/admin/cms/news").AssertRedirect("/login")
 	client.Get("/admin/cms/settings").AssertRedirect("/login")
+	client.Get("/admin/cms/feedback").AssertRedirect("/login")
 
 	plainUser := client.Create(factories.User)
-	client.ActingAs(&plainUser).Get("/admin/reference/taxonomy").AssertStatus(http.StatusForbidden)
+	client.ActingAs(&plainUser).Get("/admin/reference/languages").AssertStatus(http.StatusForbidden)
 	client.ActingAs(&plainUser).Get("/admin/cms/news").AssertStatus(http.StatusForbidden)
+	client.ActingAs(&plainUser).Get("/admin/cms/feedback").AssertStatus(http.StatusForbidden)
+}
+
+func TestAdminReferenceNamesHaveTheirOwnPages(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	adminUser := client.Create(factories.User)
+	tests.AssignRole(t, client, &adminUser, "superadmin")
+
+	if err := model.Create(ctx, &models.Language{Name: "Aceh Uji"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Create(ctx, &models.Publisher{Name: "Aneka Uji"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Create(ctx, &models.Initiator{Name: "Asisten Uji"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for resource, name := range map[string]string{
+		"languages":  "Aceh Uji",
+		"publishers": "Aneka Uji",
+		"initiators": "Asisten Uji",
+	} {
+		client.ActingAs(&adminUser).Get("/admin/reference/"+resource).
+			AssertOK().
+			AssertInertia("admin/reference/Names").
+			AssertProp("resource", resource).
+			AssertPropCount("items", 1).
+			AssertProp("items.0.name", name)
+	}
+}
+
+func TestAdminFeedbackIsListedAndApprovedOnItsOwnPage(t *testing.T) {
+	client := tests.New(t)
+
+	adminUser := client.Create(factories.User)
+	tests.AssignRole(t, client, &adminUser, "superadmin")
+
+	item := models.PublicFeedback{SenderName: "Siti", Comment: "Mohon diperjelas.", Status: "pending"}
+	if err := model.Create(client.Context(), &item); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&adminUser).Get("/admin/cms/feedback").
+		AssertOK().
+		AssertInertia("admin/cms/Feedback").
+		AssertPropCount("feedback", 1).
+		AssertProp("feedback.0.sender_name", "Siti")
+
+	client.ActingAs(&adminUser).Post(fmt.Sprintf("/admin/cms/feedback/%d/approve", item.ID), nil).
+		AssertRedirect("/admin/cms/feedback")
+	client.AssertDatabaseHas("public_feedback", db.Values{"id": item.ID, "status": "approved"})
 }
 
 func TestAdminLegalFieldsCanBeCreatedAndDeleted(t *testing.T) {
@@ -63,10 +118,9 @@ func TestAdminNewsAndSettingsRedirectToTheirPages(t *testing.T) {
 	}).AssertRedirect("/admin/cms/news")
 
 	client.ActingAs(&adminUser).Post("/admin/cms/settings", url.Values{
-		"key":   {"site_name"},
-		"value": {"JDIH Kota"},
+		"instansi": {"JDIH Kota"},
 	}).AssertRedirect("/admin/cms/settings")
 
 	client.AssertDatabaseHas("news", db.Values{"title": "Kegiatan JDIH"})
-	client.AssertDatabaseHas("site_settings", db.Values{"key": "site_name"})
+	client.AssertDatabaseHas("site_settings", db.Values{"key": "instansi", "value": "JDIH Kota"})
 }

@@ -49,19 +49,36 @@ export default function DocumentTypeShow({
     ];
 
     return (
-        <AdminLayout title={document_type.name}>
-            <div className="flex flex-wrap gap-2">
-                <Button variant="outline" render={<Link href="/admin/document-types" />} nativeButton={false}>
-                    Kembali
-                </Button>
-                <Button render={<Link href={`/admin/document-types/${document_type.id}/edit`} />} nativeButton={false}>
-                    Ubah
-                </Button>
-                <Button type="button" variant="destructive" onClick={destroy}>
-                    Hapus
-                </Button>
-            </div>
-
+        <AdminLayout
+            title={document_type.name}
+            crumbs={[{ href: '/admin/document-types', label: 'Tipe Dokumen' }]}
+            actions={
+                <>
+                    <Button
+                        variant="outline"
+                        className="dark:bg-background"
+                        render={<Link href="/admin/document-types" />}
+                        nativeButton={false}
+                    >
+                        Kembali
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className="text-destructive hover:text-destructive dark:bg-background"
+                        onClick={destroy}
+                    >
+                        Hapus
+                    </Button>
+                    <Button
+                        render={<Link href={`/admin/document-types/${document_type.id}/edit`} />}
+                        nativeButton={false}
+                    >
+                        Ubah
+                    </Button>
+                </>
+            }
+        >
             <Card className="max-w-2xl">
                 <CardHeader>
                     <CardTitle>Detail Data Tipe Dokumen</CardTitle>

@@ -14,6 +14,8 @@ export function DocumentFileDrop({
     existingFileName,
     hint,
     pickLabel = 'Pilih berkas',
+    label,
+    describedBy,
     onFile,
 }: {
     id: string;
@@ -24,6 +26,9 @@ export function DocumentFileDrop({
     existingFileName?: string | null;
     hint: string;
     pickLabel?: string;
+    /** Names the pick button when several drop zones share a page. */
+    label?: string;
+    describedBy?: string;
     onFile: (file: File | null) => void;
 }) {
     const [
@@ -45,7 +50,7 @@ export function DocumentFileDrop({
         <div className="flex w-full flex-col gap-3">
             <div
                 className={cn(
-                    'flex items-center gap-3 border border-dashed p-4 transition-colors',
+                    'flex flex-wrap items-center gap-3 border border-dashed p-4 transition-colors focus-within:border-ring',
                     isDragging
                         ? 'border-primary bg-primary/5'
                         : 'border-muted-foreground/25 hover:border-muted-foreground/50',
@@ -59,8 +64,18 @@ export function DocumentFileDrop({
                 <input
                     {...getInputProps({ id, required: required && !selected && !existingFileName })}
                     className="sr-only"
+                    tabIndex={-1}
+                    aria-invalid={invalid ? true : undefined}
+                    aria-describedby={describedBy}
                 />
-                <Button type="button" size="sm" onClick={openFileDialog}>
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 md:h-7"
+                    aria-label={label ? `${pickLabel}: ${label}` : undefined}
+                    aria-describedby={describedBy}
+                    onClick={openFileDialog}
+                >
                     <PlusIcon data-icon="inline-start" aria-hidden />
                     {pickLabel}
                 </Button>
@@ -71,7 +86,11 @@ export function DocumentFileDrop({
                                 className="flex size-12 items-center justify-center border bg-muted"
                                 title={`${selected.file.name} (${formatBytes(selected.file.size)})`}
                             >
-                                <FileIcon className="size-5 text-muted-foreground" aria-hidden />
+                                {selected.preview && selected.file.type.startsWith('image/') ? (
+                                    <img src={selected.preview} alt="" className="size-full object-contain" />
+                                ) : (
+                                    <FileIcon className="size-5 text-muted-foreground" aria-hidden />
+                                )}
                             </div>
                             <Button
                                 type="button"
@@ -85,11 +104,13 @@ export function DocumentFileDrop({
                             </Button>
                         </div>
                     ) : (
-                        <p className="text-sm text-muted-foreground">{existingFileName || hint}</p>
+                        <p className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
+                            {existingFileName || hint}
+                        </p>
                     )}
                 </div>
                 {selected ? (
-                    <p className="shrink-0 text-xs text-muted-foreground">
+                    <p className="min-w-0 text-xs wrap-anywhere text-muted-foreground">
                         {selected.file.name} · {formatBytes(fileSize(selected.file))}
                     </p>
                 ) : null}

@@ -26,28 +26,30 @@ func (f *LegalFieldForm) Rules() validation.Rules {
 }
 
 func Index(r *web.Request) *web.Response {
-	return web.Redirect("/admin/reference/taxonomy")
+	return web.Redirect("/admin/reference/legal-fields")
 }
 
-func Taxonomy(r *web.Request) *web.Response {
-	ctx := r.Context()
-	languages, err := model.Query[models.Language]().OrderBy("name").Get(ctx)
-	if err != nil {
-		return web.Fail(err)
-	}
-	publishers, err := model.Query[models.Publisher]().OrderBy("name").Get(ctx)
-	if err != nil {
-		return web.Fail(err)
-	}
-	initiators, err := model.Query[models.Initiator]().OrderBy("name").Get(ctx)
+func Languages(r *web.Request) *web.Response {
+	return nameList[models.Language](r, "languages")
+}
+
+func Publishers(r *web.Request) *web.Response {
+	return nameList[models.Publisher](r, "publishers")
+}
+
+func Initiators(r *web.Request) *web.Response {
+	return nameList[models.Initiator](r, "initiators")
+}
+
+func nameList[T any](r *web.Request, resource string) *web.Response {
+	items, err := model.Query[T]().OrderBy("name").Get(r.Context())
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("admin/reference/Taxonomy", inertia.Props{
-		"languages":  languages,
-		"publishers": publishers,
-		"initiators": initiators,
+	return inertia.Render("admin/reference/Names", inertia.Props{
+		"resource": resource,
+		"items":    items,
 	})
 }
 

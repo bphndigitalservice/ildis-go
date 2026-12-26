@@ -1,8 +1,8 @@
-/* Public portal tokens, measured from payloadcms.com (light and dark).
-   Set on the root while a public page is mounted, so menus and sheets that
-   portal to <body> match and the admin shell keeps its own theme. */
+/* Tokens shared by the public portal and the admin shell, measured from
+   payloadcms.com (light and dark). Set on the root while either is mounted, so
+   menus and sheets that portal to <body> match. */
 
-:root:has(.public-site) {
+:root:has(.public-site, .admin-site) {
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
@@ -24,7 +24,7 @@
     font-family: 'Geist Variable', 'Inter Variable', sans-serif;
 }
 
-:root.dark:has(.public-site) {
+:root.dark:has(.public-site, .admin-site) {
     --background: oklch(0 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.145 0 0);
@@ -44,15 +44,30 @@
     --ring: oklch(0.82 0 0);
 }
 
-:root:has(.public-site) .font-heading {
+:root:has(.admin-site) {
+    --sidebar: var(--background);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--accent-foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
+}
+
+:root:has(.admin-site) [data-slot='card'] {
+    --tw-ring-color: var(--border);
+}
+
+:root:has(.public-site, .admin-site) .font-heading {
     font-family: inherit;
 }
 
-.public-site :where(a, button, [role='button']) {
+:is(.public-site, .admin-site) :where(a, button, [role='button']) {
     cursor: pointer;
 }
 
-.public-site :where(h1, h2) {
+:is(.public-site, .admin-site) :where(h1, h2) {
     text-wrap: balance;
 }
 
@@ -80,7 +95,7 @@
    kept to the right side: parallel beams by default, a projector-like fan with
    `beams-fan`. The dark amber is deeper than in the hero so muted text stays
    above 4.5:1. */
-.public-site .beams {
+:is(.public-site, .admin-site) .beams {
     --beam-blue: #8cc3e6;
     --beam-amber: #f5c67c;
     --beam-blue-edge: color-mix(in oklab, var(--beam-blue) 40%, transparent);
@@ -90,7 +105,7 @@
     overflow: hidden;
 }
 
-.dark .public-site .beams {
+.dark :is(.public-site, .admin-site) .beams {
     --beam-blue: #0b4f7d;
     --beam-amber: #87581d;
     --muted-foreground: oklch(0.9 0 0);

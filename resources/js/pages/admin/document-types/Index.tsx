@@ -150,6 +150,7 @@ export default function DocumentTypesIndex({
             {
                 id: 'actions',
                 header: 'Aksi',
+                size: 190,
                 enableSorting: false,
                 enableCellSelection: false,
                 cell: ({ row }) => (
@@ -186,31 +187,33 @@ export default function DocumentTypesIndex({
     );
 
     return (
-        <AdminLayout title="Tipe Dokumen">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                <form onSubmit={handleFilter} className="w-full lg:max-w-xl">
-                    <FieldGroup className="flex-row flex-wrap items-end gap-2">
-                        <Field className="min-w-48 flex-1">
-                            <FieldLabel htmlFor="document-type-q">Cari</FieldLabel>
-                            <Input
-                                id="document-type-q"
-                                type="search"
-                                value={q}
-                                onChange={(e) => setQ(e.target.value)}
-                                placeholder="Cari nama, kode, atau singkatan..."
-                            />
-                        </Field>
-                        <Button type="submit" size="sm">
-                            Filter
-                        </Button>
-                    </FieldGroup>
-                </form>
-
-                <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+        <AdminLayout
+            title="Tipe Dokumen"
+            description="Kelola master tipe dokumen beserta induk dan singkatannya."
+            actions={
+                <Button type="button" onClick={() => setCreateOpen(true)}>
                     <PlusIcon data-icon="inline-start" />
                     Tambah Data
                 </Button>
-            </div>
+            }
+        >
+            <form onSubmit={handleFilter} className="w-full lg:max-w-xl">
+                <FieldGroup className="flex-row flex-wrap items-end gap-2">
+                    <Field className="min-w-48 flex-1">
+                        <FieldLabel htmlFor="document-type-q">Cari</FieldLabel>
+                        <Input
+                            id="document-type-q"
+                            type="search"
+                            value={q}
+                            onChange={(e) => setQ(e.target.value)}
+                            placeholder="Cari nama, kode, atau singkatan..."
+                        />
+                    </Field>
+                    <Button type="submit" variant="outline">
+                        Filter
+                    </Button>
+                </FieldGroup>
+            </form>
 
             <Card>
                 <CardHeader>

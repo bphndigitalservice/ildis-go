@@ -101,7 +101,10 @@ export default function ReportsIndex({
     }
 
     return (
-        <AdminLayout title="Laporan, Audit & Feed JDIHN">
+        <AdminLayout
+            title="Laporan, Audit & Feed JDIHN"
+            description="Pantau verifikasi, kunjungan, dan aktivitas admin, serta perbarui feed JDIHN."
+        >
             <Card>
                 <CardHeader>
                     <CardTitle>Integrasi Feed JDIHN</CardTitle>

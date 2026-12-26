@@ -3,6 +3,7 @@ import { ArrowLeftIcon, ArrowRightIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { cmsHtml, looksLikeHtml } from '@/lib/cms-html';
 import { plainText } from '@/lib/plain-text';
 import { cn } from '@/lib/utils';
 
@@ -66,13 +67,12 @@ export function RecordRow({
 }) {
     return (
         <li>
-            <Link
-                href={href}
-                className="group flex min-h-16 items-center justify-between gap-6 py-4"
-            >
+            <Link href={href} className="group flex min-h-16 items-center justify-between gap-6 py-4">
                 <span className="flex min-w-0 flex-col gap-1.5">
                     {meta ? <span className="text-sm text-muted-foreground">{meta}</span> : null}
-                    <span className="text-base leading-snug font-medium break-words underline-offset-4 group-hover:underline">{title}</span>
+                    <span className="text-base leading-snug font-medium break-words underline-offset-4 group-hover:underline">
+                        {title}
+                    </span>
                     {children}
                 </span>
                 <ArrowRightIcon
@@ -142,8 +142,15 @@ function toBlocks(html: string): Block[] {
     return blocks;
 }
 
-/** Renders CMS HTML as plain paragraphs and lists, without injecting the markup. */
+const richTextClass =
+    'flex max-w-[70ch] flex-col gap-4 text-base leading-relaxed break-words [&_a]:underline [&_a]:underline-offset-4 [&_a]:focus-visible:ring-2 [&_a]:focus-visible:ring-ring [&_a]:focus-visible:outline-hidden [&_b]:font-medium [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-4 [&_em]:italic [&_h2]:text-xl [&_h2]:font-medium [&_h2]:tracking-tight [&_h3]:text-lg [&_h3]:font-medium [&_h4]:font-medium [&_i]:italic [&_li>ol]:mt-2 [&_li>ul]:mt-2 [&_ol]:flex [&_ol]:list-decimal [&_ol]:flex-col [&_ol]:gap-2 [&_ol]:pl-5 [&_ol]:marker:text-muted-foreground [&_ol[type=A]]:list-[upper-alpha] [&_ol[type=I]]:list-[upper-roman] [&_ol[type=a]]:list-[lower-alpha] [&_ol[type=i]]:list-[lower-roman] [&_p]:m-0 [&_s]:line-through [&_strike]:line-through [&_strong]:font-medium [&_u]:underline [&_ul]:flex [&_ul]:list-disc [&_ul]:flex-col [&_ul]:gap-2 [&_ul]:pl-5 [&_ul]:marker:text-muted-foreground';
+
+/** Renders CMS HTML, keeping headings, emphasis, lists, and safe links. */
 export function RichText({ html, className }: { html: string; className?: string }) {
+    if (looksLikeHtml(html)) {
+        return <div className={cn(richTextClass, className)}>{cmsHtml(html)}</div>;
+    }
+
     return (
         <div className={cn('flex max-w-[70ch] flex-col gap-4 text-base leading-relaxed break-words', className)}>
             {toBlocks(html).map((block, index) =>

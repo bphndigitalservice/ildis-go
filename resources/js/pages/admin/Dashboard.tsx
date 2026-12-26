@@ -1,8 +1,9 @@
 import { Link } from '@inertiajs/react';
+import { ArrowRightIcon } from 'lucide-react';
 
 import { AdminLayout } from '@/components/AdminLayout';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface Summary {
     total_documents: number;
@@ -28,23 +29,32 @@ export default function Dashboard({ summary, recent_logs = [] }: { summary: Summ
         { label: 'Belum Dipublikasi', value: summary.unpublished_documents, href: '/admin/documents' },
         { label: 'Rancangan PUU', value: summary.draft_regulations, href: '/admin/legislation' },
         { label: 'Pengguna', value: summary.total_users, href: '/admin/users' },
-        { label: 'Masukan Menunggu', value: summary.pending_feedback, href: '/admin/cms/settings' },
+        { label: 'Masukan Menunggu', value: summary.pending_feedback, href: '/admin/cms/feedback' },
     ];
 
     return (
-        <AdminLayout title="Dasbor">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <AdminLayout title="Dasbor" description="Ringkasan dokumen, rancangan, pengguna, dan masukan.">
+            <ul className="grid grid-cols-1 gap-px bg-border p-px sm:grid-cols-2 lg:grid-cols-3">
                 {cards.map((card) => (
-                    <Link key={card.label} href={card.href} className="block">
-                        <Card>
-                            <CardHeader>
-                                <CardDescription>{card.label}</CardDescription>
-                                <CardTitle className="text-3xl font-semibold tabular-nums">{card.value}</CardTitle>
-                            </CardHeader>
-                        </Card>
-                    </Link>
+                    <li key={card.label} className="bg-background">
+                        <Link
+                            href={card.href}
+                            className="group flex h-full flex-col gap-2 p-5 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            <span className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+                                {card.label}
+                                <ArrowRightIcon
+                                    className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground motion-reduce:transition-none"
+                                    aria-hidden="true"
+                                />
+                            </span>
+                            <span className="text-3xl font-medium tracking-tighter">
+                                {card.value.toLocaleString('id-ID')}
+                            </span>
+                        </Link>
+                    </li>
                 ))}
-            </div>
+            </ul>
 
             <Card>
                 <CardHeader>

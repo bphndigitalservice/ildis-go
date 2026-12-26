@@ -148,82 +148,76 @@ export default function DocumentsIndex({
     }
 
     return (
-        <AdminLayout title="Dokumen Hukum">
-            <div className="flex flex-col gap-1">
-                <h1 className="text-sm font-semibold tracking-tight">Dokumen Hukum</h1>
-                <p className="text-xs text-muted-foreground">
-                    {draft_count} Draft · {published_count} Publik
-                    {hasFilters ? ' · filter aktif' : ''}
-                </p>
-            </div>
-
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                <form onSubmit={handleFilter} className="w-full lg:max-w-3xl">
-                    <FieldGroup className="flex-row flex-wrap items-end gap-2">
-                        <Field className="min-w-48 flex-1">
-                            <FieldLabel htmlFor="admin-doc-q">Cari</FieldLabel>
-                            <Input
-                                id="admin-doc-q"
-                                type="search"
-                                value={q}
-                                onChange={(e) => setQ(e.target.value)}
-                                placeholder="Cari judul, nomor, atau TEU..."
-                            />
-                        </Field>
-                        <Field className="w-44">
-                            <FieldLabel htmlFor="admin-doc-type">Tipe</FieldLabel>
-                            <Select items={typeItems} value={type} onValueChange={(value) => setType(value ?? '')}>
-                                <SelectTrigger id="admin-doc-type" size="sm" className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectGroup>
-                                        {typeItems.map((item) => (
-                                            <SelectItem key={item.value || 'all'} value={item.value}>
-                                                {item.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectGroup>
-                                </SelectContent>
-                            </Select>
-                        </Field>
-                        <Field className="w-40">
-                            <FieldLabel htmlFor="admin-doc-status">Status</FieldLabel>
-                            <Select
-                                items={statusItems}
-                                value={status}
-                                onValueChange={(value) => setStatus(value ?? '')}
-                            >
-                                <SelectTrigger id="admin-doc-status" size="sm" className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectGroup>
-                                        {statusItems.map((item) => (
-                                            <SelectItem key={item.value || 'all-status'} value={item.value}>
-                                                {item.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectGroup>
-                                </SelectContent>
-                            </Select>
-                        </Field>
-                        <Button type="submit" size="sm">
-                            Filter
-                        </Button>
-                        {hasFilters ? (
-                            <Button type="button" size="sm" variant="outline" onClick={clearFilters}>
-                                Hapus filter
-                            </Button>
-                        ) : null}
-                    </FieldGroup>
-                </form>
-
-                <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+        <AdminLayout
+            title="Dokumen Hukum"
+            description={`${draft_count} Draft · ${published_count} Publik${hasFilters ? ' · filter aktif' : ''}`}
+            actions={
+                <Button type="button" onClick={() => setCreateOpen(true)}>
                     <PlusIcon data-icon="inline-start" />
                     Tambah Dokumen
                 </Button>
-            </div>
+            }
+        >
+            <form onSubmit={handleFilter} className="w-full lg:max-w-3xl">
+                <FieldGroup className="flex-row flex-wrap items-end gap-2">
+                    <Field className="min-w-48 flex-1">
+                        <FieldLabel htmlFor="admin-doc-q">Cari</FieldLabel>
+                        <Input
+                            id="admin-doc-q"
+                            type="search"
+                            value={q}
+                            onChange={(e) => setQ(e.target.value)}
+                            placeholder="Cari judul, nomor, atau TEU..."
+                        />
+                    </Field>
+                    <Field className="w-44">
+                        <FieldLabel htmlFor="admin-doc-type">Tipe</FieldLabel>
+                        <Select items={typeItems} value={type} onValueChange={(value) => setType(value ?? '')}>
+                            <SelectTrigger id="admin-doc-type" size="sm" className="w-full">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectGroup>
+                                    {typeItems.map((item) => (
+                                        <SelectItem key={item.value || 'all'} value={item.value}>
+                                            {item.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectGroup>
+                            </SelectContent>
+                        </Select>
+                    </Field>
+                    <Field className="w-40">
+                        <FieldLabel htmlFor="admin-doc-status">Status</FieldLabel>
+                        <Select
+                            items={statusItems}
+                            value={status}
+                            onValueChange={(value) => setStatus(value ?? '')}
+                        >
+                            <SelectTrigger id="admin-doc-status" size="sm" className="w-full">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectGroup>
+                                    {statusItems.map((item) => (
+                                        <SelectItem key={item.value || 'all-status'} value={item.value}>
+                                            {item.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectGroup>
+                            </SelectContent>
+                        </Select>
+                    </Field>
+                    <Button type="submit" size="sm" variant="outline">
+                        Filter
+                    </Button>
+                    {hasFilters ? (
+                        <Button type="button" size="sm" variant="outline" onClick={clearFilters}>
+                            Hapus filter
+                        </Button>
+                    ) : null}
+                </FieldGroup>
+            </form>
 
             <Card>
                 <CardHeader>

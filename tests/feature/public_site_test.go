@@ -463,3 +463,125 @@ func TestPublicDocumentShowIncludesFullTypeSpecificMetadata(t *testing.T) {
 		AssertProp("decision.respondent", "Termohon Uji").
 		AssertProp("decision.verdict_status", "Dikabulkan Sebagian")
 }
+
+func TestRegulationRichFilters(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	root := models.DocumentType{
+		Code:         "1",
+		Name:         "Peraturan Perundang-undangan",
+		Abbreviation: "PUU",
+	}
+	if err := model.Create(ctx, &root); err != nil {
+		t.Fatal(err)
+	}
+	uuType := models.DocumentType{
+		ParentID:     &root.ID,
+		Code:         "UU",
+		Name:         "Undang-Undang",
+		Abbreviation: "UU",
+	}
+	if err := model.Create(ctx, &uuType); err != nil {
+		t.Fatal(err)
+	}
+	ppType := models.DocumentType{
+		ParentID:     &root.ID,
+		Code:         "PP",
+		Name:         "Peraturan Pemerintah",
+		Abbreviation: "PP",
+	}
+	if err := model.Create(ctx, &ppType); err != nil {
+		t.Fatal(err)
+	}
+
+	field := models.LegalField{Name: "Hukum Agraria"}
+	if err := model.Create(ctx, &field); err != nil {
+		t.Fatal(err)
+	}
+	status := models.LegalStatus{Name: "Berlaku"}
+	if err := model.Create(ctx, &status); err != nil {
+		t.Fatal(err)
+	}
+	author := models.Author{Name: "Kementerian Hukum"}
+	if err := model.Create(ctx, &author); err != nil {
+		t.Fatal(err)
+	}
+
+	slug1 := "uu-10-2025-agraria"
+	year1 := "2025"
+	teu1 := "Indonesia. Presiden"
+	doc1 := models.Document{
+		DocumentTypeCode: models.DocumentTypeRegulation,
+		DocumentTypeID:   &uuType.ID,
+		Title:            "Undang-Undang Agraria Nasional",
+		Slug:             &slug1,
+		TEU:              &teu1,
+		PublicationYear:  &year1,
+		LegalFieldID:     &field.ID,
+		LegalStatusID:    &status.ID,
+		IsPublished:      true,
+	}
+	if err := model.Create(ctx, &doc1); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("document_regulations").Insert(ctx, db.Values{
+		"document_id":       doc1.ID,
+		"regulation_number": "10 Tahun 2025",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("document_subjects").Insert(ctx, db.Values{
+		"document_id":  doc1.ID,
+		"subject":      "Pertanahan",
+		"subject_type": "Subjek",
+		"subject_kind": "Umum",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("document_authors").Insert(ctx, db.Values{
+		"document_id": doc1.ID,
+		"author_id":   author.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	slug2 := "pp-5-2024-lainnya"
+	year2 := "2024"
+	doc2 := models.Document{
+		DocumentTypeCode: models.DocumentTypeRegulation,
+		DocumentTypeID:   &ppType.ID,
+		Title:            "Peraturan Pemerintah Lainnya",
+		Slug:             &slug2,
+		PublicationYear:  &year2,
+		IsPublished:      true,
+	}
+	if err := model.Create(ctx, &doc2); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Get("/peraturan").AssertOK().AssertInertia("public/DocumentsIndex").
+		AssertProp("typeCode", float64(models.DocumentTypeRegulation)).
+		AssertPropCount("filterOptions.document_types", 2).
+		AssertPropCount("filterOptions.legal_fields", 1).
+		AssertPropCount("filterOptions.legal_statuses", 1).
+		AssertProp("result.total", float64(2))
+
+	query := url.Values{
+		"type_id":         {strconv.FormatInt(uuType.ID, 10)},
+		"legal_field_id":  {strconv.FormatInt(field.ID, 10)},
+		"legal_status_id": {strconv.FormatInt(status.ID, 10)},
+		"subject":         {"Pertanahan"},
+		"author":          {"Kementerian"},
+		"number":          {"10 Tahun"},
+		"year":            {"2025"},
+	}
+	client.Get("/peraturan?"+query.Encode()).AssertOK().AssertInertia("public/DocumentsIndex").
+		AssertProp("result.total", float64(1)).
+		AssertProp("result.items.0.title", "Undang-Undang Agraria Nasional")
+
+	// Also matches TEU via author filter
+	client.Get("/peraturan?author=Presiden").AssertOK().AssertInertia("public/DocumentsIndex").
+		AssertProp("result.total", float64(1)).
+		AssertProp("result.items.0.title", "Undang-Undang Agraria Nasional")
+}
