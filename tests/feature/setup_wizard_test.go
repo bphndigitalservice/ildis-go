@@ -109,3 +109,66 @@ func TestExistingInstallWithUsersNeverRedirectsToSetup(t *testing.T) {
 	client.Get("/").AssertOK().AssertInertia("public/Home")
 	client.Get("/setup").AssertRedirect("/login")
 }
+
+func TestFreshSetupRejectsMissingAddressAndPasswordMismatch(t *testing.T) {
+	setup.ResetCache()
+	client := tests.New(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+
+	base := url.Values{
+		"install_mode":          {"fresh"},
+		"name":                  {"Admin"},
+		"username":              {"admin"},
+		"email":                 {"admin@example.com"},
+		"password":              {"secret1234"},
+		"password_confirmation": {"secret1234"},
+		"member_type":           {"regency_government"},
+		"institution_name":      {"Bogor"},
+		"address":               {"Jl. Contoh"},
+	}
+
+	missingAddress := cloneValues(base)
+	missingAddress.Set("address", "")
+	client.Post("/setup", missingAddress).AssertInvalid("address")
+
+	mismatch := cloneValues(base)
+	mismatch.Set("password_confirmation", "different1")
+	client.Post("/setup", mismatch).AssertInvalid("password_confirmation")
+
+	client.AssertDatabaseMissing("users", db.Values{"username": "admin"})
+}
+
+func TestSetupTestMySQLUnreachableHostReturnsJSONError(t *testing.T) {
+	setup.ResetCache()
+	client := tests.New(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+
+	client.PostJSON("/setup/test-mysql", map[string]any{
+		"mysql_host":     "127.0.0.1",
+		"mysql_port":     1,
+		"mysql_database": "ildis",
+		"mysql_username": "root",
+	}).AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("ok", false)
+
+	client.AssertDatabaseMissing("users", db.Values{"username": "root"})
+}
+
+func TestGuestCannotProbeMySQLAfterSetup(t *testing.T) {
+	setup.ResetCache()
+	client := tests.New(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+	_ = client.Create(factories.User)
+
+	client.PostJSON("/setup/test-mysql", map[string]any{
+		"mysql_host":     "127.0.0.1",
+		"mysql_database": "ildis",
+		"mysql_username": "root",
+	}).AssertStatus(http.StatusForbidden)
+}
+
+func cloneValues(src url.Values) url.Values {
+	dst := make(url.Values, len(src))
+	for key, values := range src {
+		copied := make([]string, len(values))
+		copy(copied, values)
+		dst[key] = copied
+	}
+	return dst
+}

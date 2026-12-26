@@ -217,6 +217,10 @@ func validateAdminCredentials(username, password string) error {
 	return nil
 }
 
+func AdminRequired(createAdmin bool, legacyUsers int) bool {
+	return createAdmin || legacyUsers == 0
+}
+
 func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, error) {
 	if !institution.IsValidMemberType(in.MemberType) {
 		return nil, fmt.Errorf("setup: invalid member_type %q", in.MemberType)
@@ -268,6 +272,16 @@ func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, er
 		return nil, fmt.Errorf("connect mysql source: %w", err)
 	}
 
+	var legacyUsers int
+	if err := mysqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM user`).Scan(&legacyUsers); err != nil {
+		return nil, fmt.Errorf("count legacy users: %w", err)
+	}
+	if AdminRequired(in.CreateAdmin, legacyUsers) {
+		if err := validateAdminCredentials(in.AdminUsername, in.AdminPassword); err != nil {
+			return nil, err
+		}
+	}
+
 	if _, err := migration.RunDB(ctx, pgPool, mysqlDB, migration.DBOptions{
 		BatchSize: 500,
 	}); err != nil {
@@ -306,7 +320,7 @@ func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, er
 		if err != nil {
 			return err
 		}
-		if in.CreateAdmin || migratedUsers == 0 {
+		if AdminRequired(in.CreateAdmin, migratedUsers) {
 			if err := validateAdminCredentials(in.AdminUsername, in.AdminPassword); err != nil {
 				return err
 			}

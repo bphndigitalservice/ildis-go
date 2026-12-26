@@ -220,6 +220,18 @@ func TestCompleteMigrationAlreadyInitialized(t *testing.T) {
 	}
 }
 
+func TestAdminRequiredWhenCreateAdminOrZeroLegacyUsers(t *testing.T) {
+	if !setup.AdminRequired(false, 0) {
+		t.Fatal("zero legacy users must require a new superadmin")
+	}
+	if setup.AdminRequired(false, 3) {
+		t.Fatal("migrated users may sign in without creating a new superadmin")
+	}
+	if !setup.AdminRequired(true, 3) {
+		t.Fatal("create_admin=true must require admin credentials")
+	}
+}
+
 func TestCompleteMigrationValidatesAdminCredentials(t *testing.T) {
 	setup.ResetCache()
 	client := tests.New(t)
