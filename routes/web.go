@@ -25,6 +25,7 @@ import (
 	pubnews "app/handlers/public/news"
 	pubnewscovers "app/handlers/public/newscovers"
 	pubpages "app/handlers/public/pages"
+	appsetup "app/handlers/setup"
 	"app/models"
 )
 
@@ -70,6 +71,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Post("/masukan-masyarakat", pubcommunity.FeedbackStore).Name("feedback.store")
 	route.Get("/survey-kepuasan", pubcommunity.SurveyCreate).Name("survey.create")
 	route.Post("/survey-kepuasan", pubcommunity.SurveyStore).Name("survey.store")
+
+	// First-run setup wizard (locked once users exist)
+	route.Get("/setup", appsetup.Create).Name("setup.create")
+	route.Post("/setup", appsetup.Store).Name("setup.store")
+	route.Post("/setup/test-mysql", appsetup.TestMySQL).Name("setup.test_mysql")
 
 	// Authentication
 	route.Middleware(laravelauth.RedirectIfAuthenticated{}).Group(func(guest *routing.Router) {

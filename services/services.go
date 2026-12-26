@@ -7,10 +7,14 @@ import (
 	"go.laravel.com/config"
 )
 
-type Services struct{}
+type Services struct {
+	SetupWizardEnabled bool
+}
 
 func New(env *config.Env, app *laravel.App) Services {
-	return Services{}
+	return Services{
+		SetupWizardEnabled: env.Bool("APP_SETUP_WIZARD", false),
+	}
 }
 
 func From(ctx context.Context) *Services {
