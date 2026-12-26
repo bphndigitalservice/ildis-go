@@ -28,7 +28,7 @@ export default function Dashboard({ summary, recent_logs = [] }: { summary: Summ
         { label: 'Belum Dipublikasi', value: summary.unpublished_documents, href: '/admin/documents' },
         { label: 'Rancangan PUU', value: summary.draft_regulations, href: '/admin/legislation' },
         { label: 'Pengguna', value: summary.total_users, href: '/admin/users' },
-        { label: 'Masukan Menunggu', value: summary.pending_feedback, href: '/admin/cms' },
+        { label: 'Masukan Menunggu', value: summary.pending_feedback, href: '/admin/cms/settings' },
     ];
 
     return (

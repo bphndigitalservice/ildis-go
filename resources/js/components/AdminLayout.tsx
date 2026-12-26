@@ -15,6 +15,7 @@ import {
     MonitorIcon,
     MoonIcon,
     MoreHorizontalIcon,
+    NewspaperIcon,
     PaletteIcon,
     PlusIcon,
     ScaleIcon,
@@ -69,14 +70,15 @@ interface AdminLayoutProps {
 }
 
 const referenceSubItems = [
-    { href: '/admin/reference', label: 'Taksonomi & Bidang' },
+    { href: '/admin/reference/taxonomy', label: 'Taxonomi' },
+    { href: '/admin/reference/legal-fields', label: 'Bidang' },
     { href: '/admin/document-types', label: 'Tipe Dokumen' },
     { href: '/admin/documents/create', label: 'Tambah Dokumen' },
 ] as const;
 
-const teamSubItems = [
-    { href: '/admin/users', label: 'Pengguna & RBAC' },
-    { href: '/admin/cms', label: 'CMS & Pengaturan' },
+const cmsSubItems = [
+    { href: '/admin/cms/settings', label: 'Site Metadata' },
+    { href: '/admin/cms/news', label: 'News' },
 ] as const;
 
 const portalItems = [
@@ -180,7 +182,7 @@ function AdminSidebar() {
         isNavActive('/admin/reference', url) ||
         isNavActive('/admin/document-types', url) ||
         isNavActive('/admin/documents/create', url, true);
-    const teamSectionActive = isNavActive('/admin/users', url) || isNavActive('/admin/cms', url);
+    const cmsSectionActive = isNavActive('/admin/cms', url);
 
     const monthVisits = visitor?.month ?? 0;
     const weekVisits = visitor?.week ?? 0;
@@ -347,19 +349,33 @@ function AdminSidebar() {
                                 </SidebarMenuItem>
                             </Collapsible>
 
-                            <Collapsible defaultOpen={teamSectionActive} className="group/team">
+                            <SidebarMenuItem>
+                                <SidebarMenuButton
+                                    render={<Link href="/admin/users" />}
+                                    isActive={isNavActive('/admin/users', url)}
+                                    aria-current={isNavActive('/admin/users', url) ? 'page' : undefined}
+                                    tooltip="Pengguna & RBAC"
+                                    className={activePillClass}
+                                    onClick={closeMobileSidebar}
+                                >
+                                    <UsersIcon />
+                                    <span>Pengguna &amp; RBAC</span>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+
+                            <Collapsible defaultOpen={cmsSectionActive} className="group/cms">
                                 <SidebarMenuItem>
-                                    <CollapsibleTrigger render={<SidebarMenuButton tooltip="Pengguna & CMS" />}>
-                                        <UsersIcon />
-                                        <span>Pengguna &amp; CMS</span>
+                                    <CollapsibleTrigger render={<SidebarMenuButton tooltip="CMS" />}>
+                                        <NewspaperIcon />
+                                        <span>CMS</span>
                                         <ChevronRightIcon
-                                            className="ml-auto size-4 text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none group-data-[open]/team:rotate-90"
+                                            className="ml-auto size-4 text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none group-data-[open]/cms:rotate-90"
                                             aria-hidden
                                         />
                                     </CollapsibleTrigger>
                                     <CollapsibleContent>
                                         <SidebarMenuSub>
-                                            {teamSubItems.map((sub) => {
+                                            {cmsSubItems.map((sub) => {
                                                 const active = isNavActive(sub.href, url);
                                                 return (
                                                     <SidebarMenuSubItem key={sub.href}>
@@ -567,7 +583,7 @@ function AdminSidebar() {
                                     <DropdownMenuItem
                                         onClick={() => {
                                             closeMobileSidebar();
-                                            router.visit('/admin/cms');
+                                            router.visit('/admin/cms/settings');
                                         }}
                                     >
                                         <SettingsIcon />

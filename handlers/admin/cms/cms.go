@@ -41,13 +41,32 @@ func (f *SettingForm) Rules() validation.Rules {
 }
 
 func Index(r *web.Request) *web.Response {
-	ctx := r.Context()
-	newsList, _ := model.Query[models.News]().OrderByDesc("id").Limit(30).Get(ctx)
-	settings, _ := model.Query[models.SiteSetting]().OrderBy("key").Limit(100).Get(ctx)
-	feedback, _ := model.Query[models.PublicFeedback]().OrderByDesc("id").Limit(30).Get(ctx)
+	return web.Redirect("/admin/cms/news")
+}
 
-	return inertia.Render("admin/cms/Index", inertia.Props{
-		"news":     newsList,
+func NewsIndex(r *web.Request) *web.Response {
+	newsList, err := model.Query[models.News]().OrderByDesc("id").Get(r.Context())
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("admin/cms/News", inertia.Props{
+		"news": newsList,
+	})
+}
+
+func SettingsIndex(r *web.Request) *web.Response {
+	ctx := r.Context()
+	settings, err := model.Query[models.SiteSetting]().OrderBy("key").Get(ctx)
+	if err != nil {
+		return web.Fail(err)
+	}
+	feedback, err := model.Query[models.PublicFeedback]().OrderByDesc("id").Get(ctx)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("admin/cms/Settings", inertia.Props{
 		"settings": settings,
 		"feedback": feedback,
 	})
@@ -76,7 +95,7 @@ func StoreNews(r *web.Request) *web.Response {
 		article.Slug = &uniqueSlug
 		_ = model.Save(ctx, &article)
 	}
-	return web.Redirect("/admin/cms")
+	return web.Redirect("/admin/cms/news")
 }
 
 func UpdateSetting(r *web.Request) *web.Response {
@@ -105,7 +124,7 @@ func UpdateSetting(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 	}
-	return web.Redirect("/admin/cms")
+	return web.Redirect("/admin/cms/settings")
 }
 
 func ApproveFeedback(r *web.Request) *web.Response {
@@ -123,5 +142,5 @@ func ApproveFeedback(r *web.Request) *web.Response {
 	if err := model.Save(r.Context(), &item); err != nil {
 		return web.Fail(err)
 	}
-	return web.Redirect("/admin/cms")
+	return web.Redirect("/admin/cms/settings")
 }
