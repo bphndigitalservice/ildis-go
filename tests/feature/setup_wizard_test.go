@@ -1,8 +1,10 @@
 package feature_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"go.laravel.com/db"
@@ -148,7 +150,7 @@ func TestSetupTestMySQLUnreachableHostReturnsJSONError(t *testing.T) {
 		"mysql_username": "root",
 	}).AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("ok", false)
 
-	client.AssertDatabaseMissing("users", db.Values{"username": "root"})
+	client.AssertDatabaseCount("users", 0)
 }
 
 func TestGuestCannotProbeMySQLAfterSetup(t *testing.T) {
@@ -161,6 +163,187 @@ func TestGuestCannotProbeMySQLAfterSetup(t *testing.T) {
 		"mysql_database": "ildis",
 		"mysql_username": "root",
 	}).AssertStatus(http.StatusForbidden)
+}
+
+func TestFreshSetupRejectsInvalidUsernameAndLongPhone(t *testing.T) {
+	setup.ResetCache()
+	client := tests.New(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+
+	client.Post("/setup", url.Values{
+		"install_mode":          {"fresh"},
+		"name":                  {"Admin"},
+		"username":              {"bad user"},
+		"email":                 {"admin@example.com"},
+		"password":              {"secret1234"},
+		"password_confirmation": {"secret1234"},
+		"member_type":           {"regency_government"},
+		"institution_name":      {"Bogor"},
+		"address":               {"Jl. Contoh"},
+		"phone":                 {strings.Repeat("1", 101)},
+	}).AssertInvalid("username")
+
+	client.AssertDatabaseCount("users", 0)
+}
+
+func TestMigrationSetupImportsLegacyUsersAndLocksSetup(t *testing.T) {
+	setup.ResetCache()
+	mysql := tests.StartLegacyMySQL(t)
+	database := mysql.CreateFixture(t, []tests.LegacyUser{
+		{ID: 7, Username: "legacyadmin", Email: "legacy@bogorkab.go.id"},
+	})
+	client := tests.NewMigrationClient(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+
+	client.Post("/setup", migrationForm(mysql, database, url.Values{
+		"create_admin": {"0"},
+	})).AssertRedirect("/login")
+
+	client.AssertDatabaseHas("users", db.Values{"username": "legacyadmin"})
+	client.AssertDatabaseHas("site_settings", db.Values{"key": "member_type", "value": "regency_government"})
+	client.AssertDatabaseHas("site_settings", db.Values{"key": "install_mode", "value": "migration"})
+	client.Get("/setup").AssertRedirect("/login")
+}
+
+func TestMigrationSetupCreatesAdminWhenRequested(t *testing.T) {
+	setup.ResetCache()
+	mysql := tests.StartLegacyMySQL(t)
+	database := mysql.CreateFixture(t, []tests.LegacyUser{
+		{ID: 7, Username: "legacyadmin", Email: "legacy@bogorkab.go.id"},
+	})
+	client := tests.NewMigrationClient(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+
+	client.Post("/setup", migrationForm(mysql, database, url.Values{
+		"create_admin":          {"1"},
+		"name":                  {"Setup Admin"},
+		"username":              {"setupadmin"},
+		"email":                 {"setup@bogorkab.go.id"},
+		"password":              {"secret1234"},
+		"password_confirmation": {"secret1234"},
+	})).AssertRedirect("/admin")
+
+	client.AssertDatabaseHas("users", db.Values{"username": "legacyadmin"})
+	client.AssertDatabaseHas("users", db.Values{"username": "setupadmin"})
+	client.AssertDatabaseHas("site_settings", db.Values{"key": "install_mode", "value": "migration"})
+	client.Get("/admin").AssertOK()
+	client.Get("/setup").AssertRedirect("/admin")
+}
+
+func TestMigrationSetupZeroUserCreatesRequiredAdmin(t *testing.T) {
+	setup.ResetCache()
+	mysql := tests.StartLegacyMySQL(t)
+	database := mysql.CreateFixture(t, nil)
+	client := tests.NewMigrationClient(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+
+	client.Post("/setup", migrationForm(mysql, database, url.Values{
+		"create_admin":          {"1"},
+		"name":                  {"Setup Admin"},
+		"username":              {"setupadmin"},
+		"email":                 {"setup@bogorkab.go.id"},
+		"password":              {"secret1234"},
+		"password_confirmation": {"secret1234"},
+	})).AssertRedirect("/admin")
+
+	client.AssertDatabaseHas("users", db.Values{"username": "setupadmin"})
+	client.AssertDatabaseHas("site_settings", db.Values{"key": "install_mode", "value": "migration"})
+	client.Get("/setup").AssertRedirect("/admin")
+}
+
+func TestMigrationSetupZeroUserWithoutAdminCredentialsIsRefused(t *testing.T) {
+	setup.ResetCache()
+	mysql := tests.StartLegacyMySQL(t)
+	database := mysql.CreateFixture(t, nil)
+	client := tests.NewMigrationClient(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+
+	client.From("/setup").Post("/setup", migrationForm(mysql, database, url.Values{
+		"create_admin": {"0"},
+	})).AssertInvalid("name")
+
+	client.AssertDatabaseCount("users", 0)
+	client.Get("/setup").AssertOK()
+}
+
+func TestMigrationSetupZeroUserRejectsIncompleteAdminFields(t *testing.T) {
+	setup.ResetCache()
+	mysql := tests.StartLegacyMySQL(t)
+	database := mysql.CreateFixture(t, nil)
+	client := tests.NewMigrationClient(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+
+	client.From("/setup").Post("/setup", migrationForm(mysql, database, url.Values{
+		"create_admin": {"0"},
+		"username":     {"setupadmin"},
+		"password":     {"secret1234"},
+	})).AssertInvalid("name")
+
+	client.AssertDatabaseCount("users", 0)
+}
+
+func TestMigrationSetupRejectsMissingLegacyFilesPathBeforeImport(t *testing.T) {
+	setup.ResetCache()
+	mysql := tests.StartLegacyMySQL(t)
+	database := mysql.CreateFixture(t, []tests.LegacyUser{
+		{ID: 7, Username: "legacyadmin", Email: "legacy@bogorkab.go.id"},
+	})
+	client := tests.NewMigrationClient(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+
+	client.From("/setup").Post("/setup", migrationForm(mysql, database, url.Values{
+		"legacy_files_path": {"/tmp/ildis-legacy-files-does-not-exist"},
+	})).AssertInvalid("legacy_files_path")
+
+	client.AssertDatabaseCount("users", 0)
+	client.Get("/setup").AssertOK()
+}
+
+func TestMigrationSetupRejectsAdminUsernameThatExistsInLegacyDB(t *testing.T) {
+	setup.ResetCache()
+	mysql := tests.StartLegacyMySQL(t)
+	database := mysql.CreateFixture(t, []tests.LegacyUser{
+		{ID: 7, Username: "legacyadmin", Email: "legacy@bogorkab.go.id"},
+	})
+	client := tests.NewMigrationClient(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+
+	client.From("/setup").Post("/setup", migrationForm(mysql, database, url.Values{
+		"create_admin":          {"1"},
+		"name":                  {"Setup Admin"},
+		"username":              {"legacyadmin"},
+		"email":                 {"setup@bogorkab.go.id"},
+		"password":              {"secret1234"},
+		"password_confirmation": {"secret1234"},
+	})).AssertInvalid("username")
+
+	client.AssertDatabaseCount("users", 0)
+}
+
+func TestMigrationSetupMapsUnreachableMySQLToHost(t *testing.T) {
+	setup.ResetCache()
+	client := tests.New(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+
+	client.From("/setup").Post("/setup", url.Values{
+		"install_mode":     {"migration"},
+		"mysql_host":       {"127.0.0.1"},
+		"mysql_port":       {"1"},
+		"mysql_database":   {"ildis"},
+		"mysql_username":   {"root"},
+		"member_type":      {"regency_government"},
+		"institution_name": {"Bogor"},
+	}).AssertInvalid("mysql_host")
+
+	client.AssertDatabaseCount("users", 0)
+}
+
+func migrationForm(mysql tests.LegacyMySQL, database string, extra url.Values) url.Values {
+	form := url.Values{
+		"install_mode":     {"migration"},
+		"mysql_host":       {mysql.Host},
+		"mysql_port":       {fmt.Sprintf("%d", mysql.Port)},
+		"mysql_database":   {database},
+		"mysql_username":   {mysql.Username},
+		"mysql_password":   {mysql.Password},
+		"member_type":      {"regency_government"},
+		"institution_name": {"Kabupaten Bogor"},
+	}
+	for key, values := range extra {
+		form[key] = values
+	}
+	return form
 }
 
 func cloneValues(src url.Values) url.Values {

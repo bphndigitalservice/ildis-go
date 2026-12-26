@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -27,6 +29,33 @@ import (
 var ErrAlreadyInitialized = errors.New("setup: application is already initialized")
 
 const setupAdvisoryLockID int64 = 748291042
+
+var adminUsernamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+type InputError struct {
+	Field   string
+	Message string
+}
+
+func (e *InputError) Error() string {
+	return e.Message
+}
+
+func invalidInput(field, message string) error {
+	return &InputError{Field: field, Message: message}
+}
+
+type FileSyncError struct {
+	Err error
+}
+
+func (e *FileSyncError) Error() string {
+	return "legacy file sync failed; retry with ildis:migrate-files: " + e.Err.Error()
+}
+
+func (e *FileSyncError) Unwrap() error {
+	return e.Err
+}
 
 var initializedCache atomic.Bool
 
@@ -58,15 +87,16 @@ type MySQLSummary struct {
 }
 
 type MigrationInput struct {
-	MySQL           MySQLConfig
-	LegacyFilesPath string
-	MemberType      string
-	InstitutionName string
-	CreateAdmin     bool
-	AdminName       string
-	AdminUsername   string
-	AdminEmail      string
-	AdminPassword   string
+	MySQL                     MySQLConfig
+	LegacyFilesPath           string
+	MemberType                string
+	InstitutionName           string
+	CreateAdmin               bool
+	AdminName                 string
+	AdminUsername             string
+	AdminEmail                string
+	AdminPassword             string
+	AdminPasswordConfirmation string
 }
 
 func ResetCache() {
@@ -181,15 +211,11 @@ func TestMySQL(ctx context.Context, cfg MySQLConfig) (MySQLSummary, error) {
 	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	mysqlDB, err := sql.Open("mysql", cfg.dsn(15*time.Second))
+	mysqlDB, err := openLegacyMySQL(pingCtx, cfg, 15*time.Second)
 	if err != nil {
-		return MySQLSummary{}, fmt.Errorf("open mysql: %w", err)
+		return MySQLSummary{}, err
 	}
 	defer mysqlDB.Close()
-
-	if err := mysqlDB.PingContext(pingCtx); err != nil {
-		return MySQLSummary{}, fmt.Errorf("connect mysql: %w", err)
-	}
 
 	var summary MySQLSummary
 	if err := mysqlDB.QueryRowContext(pingCtx, `SELECT COUNT(*) FROM user`).Scan(&summary.UsersCount); err != nil {
@@ -207,12 +233,37 @@ func TestMySQL(ctx context.Context, cfg MySQLConfig) (MySQLSummary, error) {
 	return summary, nil
 }
 
-func validateAdminCredentials(username, password string) error {
-	if strings.TrimSpace(username) == "" {
-		return errors.New("setup: admin username is required")
+func openLegacyMySQL(ctx context.Context, cfg MySQLConfig, readTimeout time.Duration) (*sql.DB, error) {
+	mysqlDB, err := sql.Open("mysql", cfg.dsn(readTimeout))
+	if err != nil {
+		return nil, fmt.Errorf("open mysql: %w", err)
+	}
+	if err := mysqlDB.PingContext(ctx); err != nil {
+		_ = mysqlDB.Close()
+		return nil, fmt.Errorf("connect mysql: %w", err)
+	}
+	return mysqlDB, nil
+}
+
+func validateAdminAccount(name, username, email, password, confirmation string) error {
+	if strings.TrimSpace(name) == "" {
+		return invalidInput("name", "setup: admin name is required")
+	}
+	username = strings.TrimSpace(username)
+	if username == "" {
+		return invalidInput("username", "setup: admin username is required")
+	}
+	if len(username) > 100 || !adminUsernamePattern.MatchString(username) {
+		return invalidInput("username", "setup: admin username must use letters, numbers, underscores, or dashes")
+	}
+	if strings.TrimSpace(email) == "" || !strings.Contains(email, "@") {
+		return invalidInput("email", "setup: a valid admin email is required")
 	}
 	if len(password) < 8 {
-		return errors.New("setup: admin password must be at least 8 characters")
+		return invalidInput("password", "setup: admin password must be at least 8 characters")
+	}
+	if password != confirmation {
+		return invalidInput("password_confirmation", "setup: admin password confirmation does not match")
 	}
 	return nil
 }
@@ -223,7 +274,7 @@ func AdminRequired(createAdmin bool, legacyUsers int) bool {
 
 func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, error) {
 	if !institution.IsValidMemberType(in.MemberType) {
-		return nil, fmt.Errorf("setup: invalid member_type %q", in.MemberType)
+		return nil, invalidInput("member_type", fmt.Sprintf("setup: invalid member_type %q", in.MemberType))
 	}
 
 	pgDSN := config.From(ctx).Database.URL
@@ -257,28 +308,48 @@ func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, er
 	}
 
 	if in.CreateAdmin {
-		if err := validateAdminCredentials(in.AdminUsername, in.AdminPassword); err != nil {
+		if err := validateAdminAccount(in.AdminName, in.AdminUsername, in.AdminEmail, in.AdminPassword, in.AdminPasswordConfirmation); err != nil {
 			return nil, err
 		}
 	}
 
-	mysqlDB, err := sql.Open("mysql", in.MySQL.dsn(0))
+	pingCtx, cancelPing := context.WithTimeout(ctx, 10*time.Second)
+	mysqlDB, err := openLegacyMySQL(pingCtx, in.MySQL, 0)
 	if err != nil {
-		return nil, fmt.Errorf("open mysql source: %w", err)
+		cancelPing()
+		return nil, invalidInput("mysql_host", err.Error())
 	}
 	defer mysqlDB.Close()
 
-	if err := mysqlDB.PingContext(ctx); err != nil {
-		return nil, fmt.Errorf("connect mysql source: %w", err)
+	var legacyUsers int
+	if err := mysqlDB.QueryRowContext(pingCtx, `SELECT COUNT(*) FROM user`).Scan(&legacyUsers); err != nil {
+		cancelPing()
+		return nil, invalidInput("mysql_host", fmt.Sprintf("count legacy users: %v", err))
 	}
 
-	var legacyUsers int
-	if err := mysqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM user`).Scan(&legacyUsers); err != nil {
-		return nil, fmt.Errorf("count legacy users: %w", err)
-	}
-	if AdminRequired(in.CreateAdmin, legacyUsers) {
-		if err := validateAdminCredentials(in.AdminUsername, in.AdminPassword); err != nil {
+	needAdmin := AdminRequired(in.CreateAdmin, legacyUsers)
+	if needAdmin {
+		if err := validateAdminAccount(in.AdminName, in.AdminUsername, in.AdminEmail, in.AdminPassword, in.AdminPasswordConfirmation); err != nil {
+			cancelPing()
 			return nil, err
+		}
+		var taken int
+		if err := mysqlDB.QueryRowContext(pingCtx, "SELECT COUNT(*) FROM `user` WHERE username = ?", strings.TrimSpace(in.AdminUsername)).Scan(&taken); err != nil {
+			cancelPing()
+			return nil, invalidInput("mysql_host", fmt.Sprintf("check legacy username: %v", err))
+		}
+		if taken > 0 {
+			cancelPing()
+			return nil, invalidInput("username", "That username already exists in the legacy database.")
+		}
+	}
+	cancelPing()
+
+	filesPath := strings.TrimSpace(in.LegacyFilesPath)
+	if filesPath != "" {
+		info, err := os.Stat(filesPath)
+		if err != nil || !info.IsDir() {
+			return nil, invalidInput("legacy_files_path", "Legacy files path does not exist.")
 		}
 	}
 
@@ -288,13 +359,14 @@ func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, er
 		return nil, fmt.Errorf("migrate legacy database: %w", err)
 	}
 
-	if path := strings.TrimSpace(in.LegacyFilesPath); path != "" {
+	var fileErr error
+	if filesPath != "" {
 		if _, err := migration.RunFiles(ctx, migration.FileOptions{
-			SourceRoot:  path,
+			SourceRoot:  filesPath,
 			Concurrency: 4,
 			VerifyDB:    true,
 		}); err != nil {
-			return nil, fmt.Errorf("migrate legacy files: %w", err)
+			fileErr = err
 		}
 	}
 
@@ -316,14 +388,7 @@ func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, er
 			}
 		}
 
-		migratedUsers, err := model.Query[models.User]().Count(txCtx)
-		if err != nil {
-			return err
-		}
-		if AdminRequired(in.CreateAdmin, migratedUsers) {
-			if err := validateAdminCredentials(in.AdminUsername, in.AdminPassword); err != nil {
-				return err
-			}
+		if needAdmin {
 			user, err := actions.CreateUser(txCtx, actions.NewUser{
 				Username: in.AdminUsername,
 				Name:     in.AdminName,
@@ -348,6 +413,9 @@ func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, er
 	}
 
 	initializedCache.Store(true)
+	if fileErr != nil {
+		return created, &FileSyncError{Err: fileErr}
+	}
 	return created, nil
 }
 

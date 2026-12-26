@@ -78,6 +78,9 @@ export default function Login() {
                                 <p className="text-sm text-muted-foreground">Welcome back.</p>
                             </div>
                         </div>
+                        {typeof props.status === 'string' && props.status !== '' ? (
+                            <p className="text-center text-sm text-muted-foreground">{props.status}</p>
+                        ) : null}
                         <form onSubmit={handleSubmit}>
                             <FieldGroup>
                                 <Field data-invalid={form.errors.username ? true : undefined}>

@@ -61,6 +61,7 @@ type TestMySQLForm struct {
 func (f *TestMySQLForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.MySQLHost, rule.Required, rule.Max(255)),
+		rule.Field(&f.MySQLPort, rule.Min(1), rule.Max(65535)),
 		rule.Field(&f.MySQLDatabase, rule.Required, rule.Max(255)),
 		rule.Field(&f.MySQLUsername, rule.Required, rule.Max(255)),
 	)
@@ -100,7 +101,7 @@ func TestMySQL(r *web.Request) *web.Response {
 	if err != nil {
 		return web.JSON(map[string]any{
 			"ok":    false,
-			"error": err.Error(),
+			"error": "Could not connect to MySQL or read the legacy ILDIS tables.",
 		}).WithStatus(http.StatusUnprocessableEntity)
 	}
 
@@ -161,32 +162,55 @@ func Store(r *web.Request) *web.Response {
 			Username: in.MySQLUsername,
 			Password: in.MySQLPassword,
 		},
-		LegacyFilesPath: in.LegacyFilesPath,
-		MemberType:      in.MemberType,
-		InstitutionName: in.InstitutionName,
-		CreateAdmin:     in.CreateAdmin,
-		AdminName:       in.Name,
-		AdminUsername:   in.Username,
-		AdminEmail:      in.Email,
-		AdminPassword:   in.Password,
+		LegacyFilesPath:           in.LegacyFilesPath,
+		MemberType:                in.MemberType,
+		InstitutionName:           in.InstitutionName,
+		CreateAdmin:               in.CreateAdmin,
+		AdminName:                 in.Name,
+		AdminUsername:             in.Username,
+		AdminEmail:                in.Email,
+		AdminPassword:             in.Password,
+		AdminPasswordConfirmation: in.PasswordConfirmation,
 	})
+	fileSyncFailed := false
+	fileSyncMessage := ""
 	if err != nil {
 		if errors.Is(err, appsetup.ErrAlreadyInitialized) {
 			return redirectIfInitialized(r)
 		}
-		return web.Invalid("mysql_host", err.Error())
+		var fileErr *appsetup.FileSyncError
+		if errors.As(err, &fileErr) {
+			fileSyncFailed = true
+			fileSyncMessage = fileErr.Error()
+			inertia.Flash(r, "toast", fileSyncMessage)
+		} else {
+			return migrationInvalid(err)
+		}
 	}
 
 	if user != nil {
 		if err := laravelauth.Login(r, user, false); err != nil {
 			return web.Fail(err)
 		}
-		inertia.Flash(r, "toast", "Migration completed. Welcome to your JDIH portal.")
+		if !fileSyncFailed {
+			inertia.Flash(r, "toast", "Migration completed. Welcome to your JDIH portal.")
+		}
 		return web.Redirect("/admin")
 	}
 
+	if fileSyncFailed {
+		return web.Redirect("/login").With("status", fileSyncMessage)
+	}
 	inertia.Flash(r, "toast", "Migration completed. Please sign in with your migrated account.")
 	return web.Redirect("/login")
+}
+
+func migrationInvalid(err error) *web.Response {
+	var input *appsetup.InputError
+	if errors.As(err, &input) {
+		return web.Invalid(input.Field, input.Message)
+	}
+	return web.Invalid("mysql_host", err.Error())
 }
 
 func redirectIfInitialized(r *web.Request) *web.Response {
@@ -209,6 +233,9 @@ func validateFreshAdminAndContact(in SetupForm) *web.Response {
 	}
 	if strings.TrimSpace(in.Address) == "" {
 		return web.Invalid("address", "Address is required.")
+	}
+	if len(strings.TrimSpace(in.Phone)) > 100 {
+		return web.Invalid("phone", "Phone must be at most 100 characters.")
 	}
 	return nil
 }
@@ -233,8 +260,12 @@ func validateAdminFields(in SetupForm) *web.Response {
 	if strings.TrimSpace(in.Name) == "" {
 		return web.Invalid("name", "Full name is required.")
 	}
-	if strings.TrimSpace(in.Username) == "" {
+	username := strings.TrimSpace(in.Username)
+	if username == "" {
 		return web.Invalid("username", "Username is required.")
+	}
+	if len(username) > 100 || !validAdminUsername(username) {
+		return web.Invalid("username", "Username may only contain letters, numbers, underscores, or dashes.")
 	}
 	if strings.TrimSpace(in.Email) == "" || !strings.Contains(in.Email, "@") {
 		return web.Invalid("email", "A valid email address is required.")
@@ -246,6 +277,16 @@ func validateAdminFields(in SetupForm) *web.Response {
 		return web.Invalid("password_confirmation", "Password confirmation does not match.")
 	}
 	return nil
+}
+
+func validAdminUsername(username string) bool {
+	for _, r := range username {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-' {
+			continue
+		}
+		return false
+	}
+	return username != ""
 }
 
 func validMemberType(_ context.Context, field validation.Field) error {

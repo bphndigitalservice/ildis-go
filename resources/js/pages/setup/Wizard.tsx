@@ -117,6 +117,22 @@ function filled(value: string) {
     return value.trim() !== '';
 }
 
+function parseMysqlPort(value: string): number | null {
+    const trimmed = value.trim();
+    if (!/^\d+$/.test(trimmed)) {
+        return null;
+    }
+    const port = Number(trimmed);
+    if (port < 1 || port > 65535) {
+        return null;
+    }
+    return port;
+}
+
+function validUsername(value: string) {
+    return /^[A-Za-z0-9_-]+$/.test(value.trim());
+}
+
 function readXsrfToken() {
     const parts = document.cookie.split(';');
     for (const part of parts) {
@@ -299,6 +315,8 @@ export default function SetupWizard({ member_types = [] }: { member_types?: Memb
         }
         if (!filled(form.data.username)) {
             nextErrors.username = 'Username wajib diisi.';
+        } else if (!validUsername(form.data.username) || form.data.username.trim().length > 100) {
+            nextErrors.username = 'Username hanya boleh berisi huruf, angka, garis bawah, atau tanda hubung.';
         }
         if (!filled(form.data.email) || !form.data.email.includes('@')) {
             nextErrors.email = 'Alamat email yang valid wajib diisi.';
@@ -328,6 +346,8 @@ export default function SetupWizard({ member_types = [] }: { member_types?: Memb
             }
             if (!filled(form.data.mysql_port)) {
                 nextErrors.mysql_port = 'Port MySQL wajib diisi.';
+            } else if (parseMysqlPort(form.data.mysql_port) === null) {
+                nextErrors.mysql_port = 'Port MySQL harus berupa angka 1–65535.';
             }
             if (!filled(form.data.mysql_database)) {
                 nextErrors.mysql_database = 'Nama database MySQL wajib diisi.';
@@ -351,6 +371,9 @@ export default function SetupWizard({ member_types = [] }: { member_types?: Memb
 
         if (current === 4 && mode === 'fresh' && !filled(form.data.address)) {
             nextErrors.address = 'Alamat wajib diisi.';
+        }
+        if (current === 4 && mode === 'fresh' && form.data.phone.trim().length > 100) {
+            nextErrors.phone = 'Telepon maksimal 100 karakter.';
         }
 
         if (current === 4 && mode === 'migration' && (form.data.create_admin || forceAdmin)) {
@@ -384,7 +407,13 @@ export default function SetupWizard({ member_types = [] }: { member_types?: Memb
         if (!filled(form.data.mysql_username)) {
             nextErrors.mysql_username = 'Username MySQL wajib diisi.';
         }
-        if (Object.keys(nextErrors).length > 0) {
+        const mysqlPort = parseMysqlPort(form.data.mysql_port);
+        if (mysqlPort === null) {
+            nextErrors.mysql_port = filled(form.data.mysql_port)
+                ? 'Port MySQL harus berupa angka 1–65535.'
+                : 'Port MySQL wajib diisi.';
+        }
+        if (Object.keys(nextErrors).length > 0 || mysqlPort === null) {
             setClientErrors(nextErrors);
             return;
         }
@@ -402,7 +431,7 @@ export default function SetupWizard({ member_types = [] }: { member_types?: Memb
                 credentials: 'same-origin',
                 body: JSON.stringify({
                     mysql_host: form.data.mysql_host,
-                    mysql_port: Number(form.data.mysql_port) || 3306,
+                    mysql_port: mysqlPort,
                     mysql_database: form.data.mysql_database,
                     mysql_username: form.data.mysql_username,
                     mysql_password: form.data.mysql_password,
@@ -447,6 +476,7 @@ export default function SetupWizard({ member_types = [] }: { member_types?: Memb
         }
         form.transform((data) => ({
             ...data,
+            mysql_port: parseMysqlPort(data.mysql_port) ?? data.mysql_port,
             create_admin: data.create_admin || forceAdmin,
         }));
         form.post('/setup');
@@ -513,6 +543,7 @@ export default function SetupWizard({ member_types = [] }: { member_types?: Memb
                                             onValueChange={(value) => {
                                                 if (value === 'fresh' || value === 'migration') {
                                                     change('install_mode', value);
+                                                    clearMysqlTest();
                                                 }
                                             }}
                                         >

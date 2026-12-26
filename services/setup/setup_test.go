@@ -3,11 +3,14 @@ package setup_test
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
 	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
 	"app/actions"
@@ -232,26 +235,208 @@ func TestAdminRequiredWhenCreateAdminOrZeroLegacyUsers(t *testing.T) {
 	}
 }
 
+func TestCompleteMigrationImportsLegacyUsersAndSettings(t *testing.T) {
+	setup.ResetCache()
+	mysql := tests.StartLegacyMySQL(t)
+	database := mysql.CreateFixture(t, []tests.LegacyUser{
+		{ID: 7, Username: "legacyadmin", Email: "legacy@bogorkab.go.id"},
+	})
+	client := tests.NewMigrationClient(t)
+	ctx := client.Context()
+
+	user, err := setup.CompleteMigration(ctx, setup.MigrationInput{
+		MySQL: setup.MySQLConfig{
+			Host:     mysql.Host,
+			Port:     mysql.Port,
+			Database: database,
+			Username: mysql.Username,
+			Password: mysql.Password,
+		},
+		MemberType:      "regency_government",
+		InstitutionName: "Kabupaten Bogor",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if user != nil {
+		t.Fatalf("expected no newly created admin, got %+v", user)
+	}
+
+	imported, err := model.Query[models.User]().WhereEq("username", "legacyadmin").First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imported.Username != "legacyadmin" {
+		t.Fatalf("expected imported legacy user, got %+v", imported)
+	}
+
+	for key, want := range map[string]string{
+		"install_mode": "migration",
+		"member_type":  "regency_government",
+		"instansi":     "JDIH Pemerintah Kabupaten Bogor",
+	} {
+		setting, err := model.Query[models.SiteSetting]().WhereEq("key", key).First(ctx)
+		if err != nil {
+			t.Fatalf("missing site_setting %q: %v", key, err)
+		}
+		if setting.Value == nil || *setting.Value != want {
+			t.Fatalf("site_setting %q = %v, want %q", key, setting.Value, want)
+		}
+	}
+}
+
+func TestCompleteMigrationRequiresFullAdminWhenLegacyUsersAreZero(t *testing.T) {
+	setup.ResetCache()
+	mysql := tests.StartLegacyMySQL(t)
+	database := mysql.CreateFixture(t, nil)
+	client := tests.NewMigrationClient(t)
+	ctx := client.Context()
+
+	_, err := setup.CompleteMigration(ctx, setup.MigrationInput{
+		MySQL: setup.MySQLConfig{
+			Host:     mysql.Host,
+			Port:     mysql.Port,
+			Database: database,
+			Username: mysql.Username,
+			Password: mysql.Password,
+		},
+		MemberType:      "regency_government",
+		InstitutionName: "Kabupaten Bogor",
+		AdminUsername:   "setupadmin",
+		AdminPassword:   "secret1234",
+	})
+	if err == nil {
+		t.Fatal("expected zero-user migration without full admin fields to fail")
+	}
+
+	count, err := model.Query[models.User]().Count(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("expected users to stay empty, got %d", count)
+	}
+}
+
+func TestCompleteMigrationRejectsMissingLegacyFilesPathBeforeImport(t *testing.T) {
+	setup.ResetCache()
+	mysql := tests.StartLegacyMySQL(t)
+	database := mysql.CreateFixture(t, []tests.LegacyUser{
+		{ID: 7, Username: "legacyadmin", Email: "legacy@bogorkab.go.id"},
+	})
+	client := tests.NewMigrationClient(t)
+	ctx := client.Context()
+
+	_, err := setup.CompleteMigration(ctx, setup.MigrationInput{
+		MySQL: setup.MySQLConfig{
+			Host:     mysql.Host,
+			Port:     mysql.Port,
+			Database: database,
+			Username: mysql.Username,
+			Password: mysql.Password,
+		},
+		LegacyFilesPath: "/tmp/ildis-legacy-files-does-not-exist",
+		MemberType:      "regency_government",
+		InstitutionName: "Kabupaten Bogor",
+	})
+	if err == nil {
+		t.Fatal("expected missing legacy files path to fail before import")
+	}
+
+	count, err := model.Query[models.User]().Count(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("expected users to stay empty when files path is missing, got %d", count)
+	}
+}
+
+func TestCompleteMigrationPersistsSetupWhenFileSyncFails(t *testing.T) {
+	setup.ResetCache()
+	mysql := tests.StartLegacyMySQL(t)
+	database := mysql.CreateFixture(t, []tests.LegacyUser{
+		{ID: 7, Username: "legacyadmin", Email: "legacy@bogorkab.go.id"},
+	})
+	client := tests.NewMigrationClient(t, laraveltest.FakeDisk("local"))
+	ctx := client.Context()
+
+	root := t.TempDir()
+	blocked := filepath.Join(root, "common", "dokumen")
+	if err := os.MkdirAll(blocked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(blocked, "doc.pdf"), []byte("%PDF"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(blocked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(blocked, 0o755) })
+
+	user, err := setup.CompleteMigration(ctx, setup.MigrationInput{
+		MySQL: setup.MySQLConfig{
+			Host:     mysql.Host,
+			Port:     mysql.Port,
+			Database: database,
+			Username: mysql.Username,
+			Password: mysql.Password,
+		},
+		LegacyFilesPath:           root,
+		MemberType:                "regency_government",
+		InstitutionName:           "Kabupaten Bogor",
+		CreateAdmin:               true,
+		AdminName:                 "Setup Admin",
+		AdminUsername:             "setupadmin",
+		AdminEmail:                "setup@bogorkab.go.id",
+		AdminPassword:             "secret1234",
+		AdminPasswordConfirmation: "secret1234",
+	})
+	if err == nil {
+		t.Fatal("expected file sync failure to be returned")
+	}
+	if user == nil || user.Username != "setupadmin" {
+		t.Fatalf("expected requested admin to be created despite file sync failure, got %+v", user)
+	}
+
+	if _, err := model.Query[models.User]().WhereEq("username", "legacyadmin").First(ctx); err != nil {
+		t.Fatalf("expected imported legacy user to remain: %v", err)
+	}
+	setting, err := model.Query[models.SiteSetting]().WhereEq("key", "install_mode").First(ctx)
+	if err != nil {
+		t.Fatalf("expected install_mode to be persisted after file sync failure: %v", err)
+	}
+	if setting.Value == nil || *setting.Value != "migration" {
+		t.Fatalf("install_mode = %v, want migration", setting.Value)
+	}
+}
+
 func TestCompleteMigrationValidatesAdminCredentials(t *testing.T) {
 	setup.ResetCache()
 	client := tests.New(t)
 	ctx := client.Context()
 
 	_, err := setup.CompleteMigration(ctx, setup.MigrationInput{
-		MemberType:    "regency_government",
-		CreateAdmin:   true,
-		AdminUsername: "   ",
-		AdminPassword: "secret1234",
+		MemberType:                "regency_government",
+		CreateAdmin:               true,
+		AdminName:                 "Super Admin",
+		AdminUsername:             "   ",
+		AdminEmail:                "admin@example.com",
+		AdminPassword:             "secret1234",
+		AdminPasswordConfirmation: "secret1234",
 	})
 	if err == nil || !strings.Contains(err.Error(), "admin username") {
 		t.Fatalf("expected admin username validation error, got %v", err)
 	}
 
 	_, err = setup.CompleteMigration(ctx, setup.MigrationInput{
-		MemberType:    "regency_government",
-		CreateAdmin:   true,
-		AdminUsername: "superadmin",
-		AdminPassword: "short",
+		MemberType:                "regency_government",
+		CreateAdmin:               true,
+		AdminName:                 "Super Admin",
+		AdminUsername:             "superadmin",
+		AdminEmail:                "admin@example.com",
+		AdminPassword:             "short",
+		AdminPasswordConfirmation: "short",
 	})
 	if err == nil || !strings.Contains(err.Error(), "at least 8 characters") {
 		t.Fatalf("expected admin password length validation error, got %v", err)
