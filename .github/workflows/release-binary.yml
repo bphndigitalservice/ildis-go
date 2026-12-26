@@ -1,0 +1,101 @@
+name: Build Linux amd64 Binary
+
+on:
+    push:
+        tags:
+            - 'v*.*.*'
+    workflow_call:
+        inputs:
+            ref:
+                description: 'Git ref or tag to build (for example, v0.1.0)'
+                required: false
+                type: string
+            tag:
+                description: 'Release tag to upload assets to (for example, v0.1.0)'
+                required: false
+                type: string
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: 'Optional existing GitHub Release tag to attach the tarball to'
+                required: false
+                type: string
+
+permissions:
+    contents: write
+
+jobs:
+    build-linux-amd64:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+              with:
+                  ref: ${{ inputs.ref || github.sha }}
+
+            - name: Set up Go
+              uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+                  cache: true
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: '24'
+                  cache: npm
+
+            - name: Build frontend assets
+              env:
+                  HUSKY: '0'
+              run: |
+                  npm ci
+                  npm run build
+                  rm -f public/hot
+
+            - name: Build static Linux amd64 binary
+              run: |
+                  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+                    go build -trimpath -ldflags="-s -w" -o dist/ildis .
+
+            - name: Package release archive
+              env:
+                  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+              run: |
+                  ARCHIVE="ildis-go-${RELEASE_TAG}-linux-amd64.tar.gz"
+                  STAGE="dist/package"
+                  mkdir -p "${STAGE}"
+                  cp dist/ildis "${STAGE}/ildis"
+                  cp -R public "${STAGE}/public"
+                  cp .env.example "${STAGE}/.env.example"
+                  if [ -d deploy/native ]; then
+                    mkdir -p "${STAGE}/deploy"
+                    cp -R deploy/native "${STAGE}/deploy/native"
+                  fi
+                  tar -C "${STAGE}" -czf "dist/${ARCHIVE}" .
+                  (cd dist && sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256")
+                  echo "archive=dist/${ARCHIVE}" >> "${GITHUB_OUTPUT}"
+                  echo "checksum=dist/${ARCHIVE}.sha256" >> "${GITHUB_OUTPUT}"
+                  echo "tag=${RELEASE_TAG}" >> "${GITHUB_OUTPUT}"
+              id: package
+
+            - name: Upload build artifact
+              uses: actions/upload-artifact@v4
+              with:
+                  name: ildis-go-${{ steps.package.outputs.tag }}-linux-amd64
+                  path: |
+                      ${{ steps.package.outputs.archive }}
+                      ${{ steps.package.outputs.checksum }}
+
+            - name: Attach archive to GitHub Release
+              if: startsWith(steps.package.outputs.tag, 'v')
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  RELEASE_TAG: ${{ steps.package.outputs.tag }}
+              run: |
+                  if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+                    gh release upload "${RELEASE_TAG}" \
+                      "${{ steps.package.outputs.archive }}" \
+                      "${{ steps.package.outputs.checksum }}" \
+                      --clobber
+                  fi

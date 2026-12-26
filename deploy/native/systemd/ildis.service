@@ -1,0 +1,32 @@
+[Unit]
+Description=ILDIS Go Web Server
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ildis
+Group=ildis
+WorkingDirectory=/opt/ildis
+EnvironmentFile=/opt/ildis/.env
+ExecStart=/opt/ildis/ildis serve
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+# Systemd hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/opt/ildis/storage
+
+[Install]
+WantedBy=multi-user.target

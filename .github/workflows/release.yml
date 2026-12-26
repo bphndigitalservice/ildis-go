@@ -32,3 +32,12 @@ jobs:
             ref: ${{ needs.release-please.outputs.tag_name }}
             tag: ${{ needs.release-please.outputs.tag_name }}
         secrets: inherit
+
+    binary:
+        needs: release-please
+        if: needs.release-please.outputs.release_created == 'true'
+        uses: ./.github/workflows/release-binary.yml
+        with:
+            ref: ${{ needs.release-please.outputs.tag_name }}
+            tag: ${{ needs.release-please.outputs.tag_name }}
+        secrets: inherit

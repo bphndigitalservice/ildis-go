@@ -1,0 +1,10 @@
+[Unit]
+Description=Run ILDIS Go Scheduled Tasks every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+Persistent=true
+Unit=ildis-schedule.service
+
+[Install]
+WantedBy=timers.target

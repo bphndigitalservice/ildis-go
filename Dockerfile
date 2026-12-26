@@ -9,7 +9,7 @@ RUN HUSKY=0 npm ci
 COPY tsconfig.json vite.config.ts ./
 COPY public ./public
 COPY resources ./resources
-RUN npm run build
+RUN npm run build && rm -f public/hot
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS backend
 WORKDIR /src
@@ -22,30 +22,29 @@ RUN go mod download
 
 COPY . .
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-    go build -trimpath -ldflags="-s -w" -o /out/app .
+    go build -trimpath -ldflags="-s -w" -o /out/app . \
+    && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -ldflags="-s -w" -o /out/healthcheck ./cmd/healthcheck \
+    && mkdir -p /out/storage/app/public /out/storage/framework/sessions /out/storage/framework/cache /out/storage/logs
 
-FROM alpine:3.23 AS runtime
+FROM gcr.io/distroless/static-debian12:nonroot AS runtime
 WORKDIR /app
 
-RUN apk add --no-cache ca-certificates tzdata \
-    && addgroup -S app \
-    && adduser -S -G app app
-
-COPY --from=backend /out/app ./app
-COPY --from=frontend /src/public ./public
-
-RUN mkdir -p storage/app/public storage/framework/sessions storage/logs \
-    && chown -R app:app /app
+COPY --from=backend --chown=65532:65532 /out/app ./app
+COPY --from=backend --chown=65532:65532 /out/healthcheck ./healthcheck
+COPY --from=frontend --chown=65532:65532 /src/public ./public
+COPY --from=backend --chown=65532:65532 /out/storage ./storage
 
 ENV APP_ENV=production \
     APP_DEBUG=false \
     SERVER_HOST=0.0.0.0 \
     SERVER_PORT=8000
 
-USER app
+USER 65532:65532
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD wget -q --spider http://127.0.0.1:${SERVER_PORT}/up || exit 1
+    CMD ["/app/healthcheck"]
 
-CMD ["./app"]
+ENTRYPOINT ["/app/app"]
+CMD ["serve"]

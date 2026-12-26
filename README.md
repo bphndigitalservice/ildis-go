@@ -109,6 +109,54 @@ Buka `http://localhost:8000` di browser. Pada database kosong, aplikasi akan men
 
 ---
 
+## Deployment Produksi
+
+### 1. Docker Compose (Full Stack: Distroless App + PostgreSQL 16 + Caddy)
+
+Image container dibangun menggunakan runtime **distroless** (`gcr.io/distroless/static-debian12:nonroot`, UID `65532`) dengan *read-only root filesystem*, `cap_drop: [ALL]`, `no-new-privileges`, dan *healthcheck* biner statis.
+
+```bash
+cd deploy/docker
+./install.sh --domain jdih.instansi.go.id --email admin@instansi.go.id
+```
+
+Script ini akan membuat `.env` dengan `APP_KEY` dan password PostgreSQL acak, mengatur izin volume storage untuk user `nonroot` (`65532:65532`), menjalankan migrasi database, serta menyalakan `app`, `queue`, `scheduler`, `postgres`, dan `caddy` (HTTPS otomatis).
+
+### 2. Native Linux (`amd64`) — One-Click Shell Install (systemd + Caddy)
+
+Setiap rilis menghasilkan arsip statis `ildis-go-<tag>-linux-amd64.tar.gz` beserta checksum SHA-256 di GitHub Releases. Anda dapat langsung memasang dan mengaktifkan seluruh layanan `systemd` dengan satu perintah:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/bphndigitalservice/ildis-go/main/deploy/native/install.sh \
+  | sudo bash -s -- \
+      --domain jdih.instansi.go.id \
+      --email admin@instansi.go.id \
+      --setup-postgres \
+      --setup-caddy
+```
+
+Perintah di atas otomatis:
+- Membuat user sistem `ildis` dan direktori `/opt/ildis`
+- Mengunduh rilis `linux-amd64` terbaru beserta verifikasi checksum SHA-256
+- Membuat `/opt/ildis/.env` (`APP_KEY` & password PostgreSQL acak), menyiapkan database PostgreSQL (`pg_trgm`, `unaccent`), dan menjalankan migrasi
+- Memasang, mengaktifkan (`enable --now`), dan menjalankan seluruh unit `systemd`:
+  - `ildis.service` — server web utama (`127.0.0.1:8000`)
+  - `ildis-queue.service` — worker antrean (`queue:work`)
+  - `ildis-schedule.timer` + `ildis-schedule.service` — penjadwal tiap menit (`schedule:run` untuk *feed* JDIHN per jam & agregasi pengunjung harian)
+- Mengonfigurasi Caddy reverse proxy dengan HTTPS otomatis
+
+Periksa status seluruh layanan `systemd`:
+```bash
+systemctl status ildis ildis-queue ildis-schedule.timer
+journalctl -u ildis -f
+```
+
+Opsi alternatif untuk lingkungan tanpa akses internet (*air-gapped*) atau build lokal:
+- Dari arsip lokal: `sudo ./deploy/native/install.sh --archive /path/to/ildis-go-v0.1.0-linux-amd64.tar.gz`
+- Dari source lokal: `sudo ./deploy/native/install.sh --from-source /path/to/ildis-go`
+
+---
+
 ## Migrasi dari ILDIS Lama (Yii 2)
 
 Migrasi dapat dilakukan melalui wizard web `/setup` atau lewat CLI:
