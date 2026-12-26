@@ -312,6 +312,26 @@ func TestMigrationSetupRejectsAdminUsernameThatExistsInLegacyDB(t *testing.T) {
 	client.AssertDatabaseCount("users", 0)
 }
 
+func TestMigrationSetupRejectsAdminEmailThatExistsInLegacyDB(t *testing.T) {
+	setup.ResetCache()
+	mysql := tests.StartLegacyMySQL(t)
+	database := mysql.CreateFixture(t, []tests.LegacyUser{
+		{ID: 7, Username: "legacyadmin", Email: "legacy@bogorkab.go.id"},
+	})
+	client := tests.NewMigrationClient(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))
+
+	client.From("/setup").Post("/setup", migrationForm(mysql, database, url.Values{
+		"create_admin":          {"1"},
+		"name":                  {"Setup Admin"},
+		"username":              {"setupadmin"},
+		"email":                 {"LEGACY@bogorkab.go.id"},
+		"password":              {"secret1234"},
+		"password_confirmation": {"secret1234"},
+	})).AssertInvalid("email")
+
+	client.AssertDatabaseCount("users", 0)
+}
+
 func TestMigrationSetupMapsUnreachableMySQLToHost(t *testing.T) {
 	setup.ResetCache()
 	client := tests.New(t, laraveltest.Env(map[string]string{"APP_SETUP_WIZARD": "true"}))

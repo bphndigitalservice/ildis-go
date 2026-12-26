@@ -15,7 +15,6 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/spatie/laravel-permission-go"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -24,6 +23,7 @@ import (
 	"app/models"
 	"app/services/institution"
 	"app/services/migration"
+	"app/services/site"
 )
 
 var ErrAlreadyInitialized = errors.New("setup: application is already initialized")
@@ -140,7 +140,7 @@ func CompleteFresh(ctx context.Context, in FreshInput) (*models.User, error) {
 			return ErrAlreadyInitialized
 		}
 
-		if err := SeedRolesAndPermissions(txCtx); err != nil {
+		if err := models.SyncRolesAndPermissions(txCtx); err != nil {
 			return err
 		}
 
@@ -169,7 +169,7 @@ func CompleteFresh(ctx context.Context, in FreshInput) (*models.User, error) {
 			{"website", strings.TrimSpace(in.Website), "footer"},
 		}
 		for _, s := range settings {
-			if err := upsertSetting(txCtx, s.key, s.value, s.kind); err != nil {
+			if err := site.UpsertSetting(txCtx, s.key, s.value, s.kind); err != nil {
 				return err
 			}
 		}
@@ -218,7 +218,7 @@ func TestMySQL(ctx context.Context, cfg MySQLConfig) (MySQLSummary, error) {
 	defer mysqlDB.Close()
 
 	var summary MySQLSummary
-	if err := mysqlDB.QueryRowContext(pingCtx, `SELECT COUNT(*) FROM user`).Scan(&summary.UsersCount); err != nil {
+	if err := mysqlDB.QueryRowContext(pingCtx, "SELECT COUNT(*) FROM `user`").Scan(&summary.UsersCount); err != nil {
 		return MySQLSummary{}, fmt.Errorf("query legacy user count: %w", err)
 	}
 	if err := mysqlDB.QueryRowContext(pingCtx, `SELECT COUNT(*) FROM document`).Scan(&summary.DocumentsCount); err != nil {
@@ -245,7 +245,7 @@ func openLegacyMySQL(ctx context.Context, cfg MySQLConfig, readTimeout time.Dura
 	return mysqlDB, nil
 }
 
-func validateAdminAccount(name, username, email, password, confirmation string) error {
+func ValidateAdminAccount(name, username, email, password, confirmation string) error {
 	if strings.TrimSpace(name) == "" {
 		return invalidInput("name", "setup: admin name is required")
 	}
@@ -308,7 +308,7 @@ func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, er
 	}
 
 	if in.CreateAdmin {
-		if err := validateAdminAccount(in.AdminName, in.AdminUsername, in.AdminEmail, in.AdminPassword, in.AdminPasswordConfirmation); err != nil {
+		if err := ValidateAdminAccount(in.AdminName, in.AdminUsername, in.AdminEmail, in.AdminPassword, in.AdminPasswordConfirmation); err != nil {
 			return nil, err
 		}
 	}
@@ -317,30 +317,27 @@ func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, er
 	mysqlDB, err := openLegacyMySQL(pingCtx, in.MySQL, 0)
 	if err != nil {
 		cancelPing()
-		return nil, invalidInput("mysql_host", err.Error())
+		return nil, invalidInput("mysql_host", "Could not connect to the legacy MySQL server.")
 	}
 	defer mysqlDB.Close()
 
 	var legacyUsers int
-	if err := mysqlDB.QueryRowContext(pingCtx, `SELECT COUNT(*) FROM user`).Scan(&legacyUsers); err != nil {
+	if err := mysqlDB.QueryRowContext(pingCtx, "SELECT COUNT(*) FROM `user`").Scan(&legacyUsers); err != nil {
 		cancelPing()
-		return nil, invalidInput("mysql_host", fmt.Sprintf("count legacy users: %v", err))
+		return nil, invalidInput("mysql_host", "Could not read the legacy user table.")
 	}
 
 	needAdmin := AdminRequired(in.CreateAdmin, legacyUsers)
 	if needAdmin {
-		if err := validateAdminAccount(in.AdminName, in.AdminUsername, in.AdminEmail, in.AdminPassword, in.AdminPasswordConfirmation); err != nil {
+		if !in.CreateAdmin {
+			if err := ValidateAdminAccount(in.AdminName, in.AdminUsername, in.AdminEmail, in.AdminPassword, in.AdminPasswordConfirmation); err != nil {
+				cancelPing()
+				return nil, err
+			}
+		}
+		if err := checkLegacyAdminConflicts(pingCtx, mysqlDB, in.AdminUsername, in.AdminEmail); err != nil {
 			cancelPing()
 			return nil, err
-		}
-		var taken int
-		if err := mysqlDB.QueryRowContext(pingCtx, "SELECT COUNT(*) FROM `user` WHERE username = ?", strings.TrimSpace(in.AdminUsername)).Scan(&taken); err != nil {
-			cancelPing()
-			return nil, invalidInput("mysql_host", fmt.Sprintf("check legacy username: %v", err))
-		}
-		if taken > 0 {
-			cancelPing()
-			return nil, invalidInput("username", "That username already exists in the legacy database.")
 		}
 	}
 	cancelPing()
@@ -372,18 +369,18 @@ func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, er
 
 	var created *models.User
 	err = db.Transaction(ctx, func(txCtx context.Context) error {
-		if err := SeedRolesAndPermissions(txCtx); err != nil {
+		if err := models.SyncRolesAndPermissions(txCtx); err != nil {
 			return err
 		}
 
-		if err := upsertSetting(txCtx, "install_mode", "migration", "setup"); err != nil {
+		if err := site.UpsertSetting(txCtx, "install_mode", "migration", "setup"); err != nil {
 			return err
 		}
-		if err := upsertSetting(txCtx, "member_type", in.MemberType, "index"); err != nil {
+		if err := site.UpsertSetting(txCtx, "member_type", in.MemberType, "index"); err != nil {
 			return err
 		}
 		if name := strings.TrimSpace(in.InstitutionName); name != "" {
-			if err := upsertSetting(txCtx, "instansi", institution.DisplayName(in.MemberType, name), "index"); err != nil {
+			if err := site.UpsertSetting(txCtx, "instansi", institution.DisplayName(in.MemberType, name), "index"); err != nil {
 				return err
 			}
 		}
@@ -419,30 +416,19 @@ func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, er
 	return created, nil
 }
 
-func SeedRolesAndPermissions(ctx context.Context) error {
-	if err := models.RenameLegacyRoles(ctx); err != nil {
-		return err
+func checkLegacyAdminConflicts(ctx context.Context, mysqlDB *sql.DB, username, email string) error {
+	var taken int
+	if err := mysqlDB.QueryRowContext(ctx, "SELECT COUNT(*) FROM `user` WHERE username = ?", strings.TrimSpace(username)).Scan(&taken); err != nil {
+		return invalidInput("mysql_host", "Could not verify username against the legacy database.")
 	}
-
-	registrar := permission.From(ctx)
-	for name := range models.RolePermissions {
-		if _, err := registrar.FindOrCreateRole(ctx, name, models.PermissionGuard); err != nil {
-			return err
-		}
+	if taken > 0 {
+		return invalidInput("username", "That username already exists in the legacy database.")
 	}
-	for _, name := range models.AppPermissions {
-		if _, err := registrar.FindOrCreatePermission(ctx, name, models.PermissionGuard); err != nil {
-			return err
-		}
+	if err := mysqlDB.QueryRowContext(ctx, "SELECT COUNT(*) FROM `user` WHERE LOWER(email) = LOWER(?)", strings.TrimSpace(email)).Scan(&taken); err != nil {
+		return invalidInput("mysql_host", "Could not verify email against the legacy database.")
 	}
-	for role, perms := range models.RolePermissions {
-		refs := make([]permission.Ref, 0, len(perms))
-		for _, perm := range perms {
-			refs = append(refs, permission.Name(perm))
-		}
-		if err := registrar.SyncRolePermissions(ctx, permission.Name(role), models.PermissionGuard, refs...); err != nil {
-			return err
-		}
+	if taken > 0 {
+		return invalidInput("email", "That email already exists in the legacy database.")
 	}
 	return nil
 }
@@ -543,29 +529,4 @@ func EnsureBaseReferenceData(ctx context.Context, memberTypeKey string, actorID 
 	}
 
 	return nil
-}
-
-func upsertSetting(ctx context.Context, key, value, kind string) error {
-	now := time.Now()
-	existing, err := model.Query[models.SiteSetting]().WhereEq("key", key).First(ctx)
-	if err == nil {
-		existing.Value = &value
-		existing.UpdatedAt = &now
-		if existing.Kind == nil || *existing.Kind == "" {
-			existing.Kind = &kind
-		}
-		return model.Save(ctx, &existing)
-	}
-	if !db.IsNotFound(err) {
-		return err
-	}
-
-	item := models.SiteSetting{
-		Key:       key,
-		Value:     &value,
-		Kind:      &kind,
-		CreatedAt: &now,
-		UpdatedAt: &now,
-	}
-	return model.Create(ctx, &item)
 }

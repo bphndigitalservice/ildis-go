@@ -374,9 +374,10 @@ export function DocumentFormFields({
     const showPublish = part === 'all' || part === 'publish';
     const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
     const [titleDirty, setTitleDirty] = useState(!autoTitle || data.title.trim() !== '');
+    const isTitleDirty = titleDirty && data.title.trim() !== '';
 
     function autoTitlePatch(nextJenisId: number, nextNumber: string, nextYear: string): Partial<DocumentFormData> {
-        if (!autoTitle || titleDirty || data.document_type_code !== 1 || !nextJenisId) {
+        if (!autoTitle || isTitleDirty || data.document_type_code !== 1 || !nextJenisId) {
             return {};
         }
         const selectedJenis = jenisOptions.find((type) => type.id === nextJenisId);

@@ -87,6 +87,35 @@ func RenameLegacyRoles(ctx context.Context) error {
 	return nil
 }
 
+func SyncRolesAndPermissions(ctx context.Context) error {
+	if err := RenameLegacyRoles(ctx); err != nil {
+		return err
+	}
+
+	registrar := permission.From(ctx)
+	for name := range RolePermissions {
+		if _, err := registrar.FindOrCreateRole(ctx, name, PermissionGuard); err != nil {
+			return err
+		}
+	}
+	for _, name := range AppPermissions {
+		if _, err := registrar.FindOrCreatePermission(ctx, name, PermissionGuard); err != nil {
+			return err
+		}
+	}
+	for role, perms := range RolePermissions {
+		refs := make([]permission.Ref, 0, len(perms))
+		for _, perm := range perms {
+			refs = append(refs, permission.Name(perm))
+		}
+		if err := registrar.SyncRolePermissions(ctx, permission.Name(role), PermissionGuard, refs...); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 func roleIDByName(ctx context.Context, name string) (int64, error) {
 	id, err := db.SelectOne[int64](ctx, `
 		SELECT id FROM roles WHERE lower(name) = lower(?) AND guard_name = ? AND team_id = ''

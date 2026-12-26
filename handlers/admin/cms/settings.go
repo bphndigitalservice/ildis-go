@@ -2,9 +2,7 @@ package cms
 
 import (
 	"context"
-	"net/url"
 	"strings"
-	"time"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -15,6 +13,7 @@ import (
 
 	"app/models"
 	"app/services/institution"
+	"app/services/site"
 	appstorage "app/services/storage"
 )
 
@@ -85,7 +84,7 @@ var settingGroups = []settingGroup{
 
 var settingFields = []settingField{
 	{Key: "instansi", Label: "Nama instansi", Hint: "Tampil di kepala dan kaki situs.", Kind: kindText, Group: "identitas", SiteKind: "index"},
-	{Key: "member_type", Label: "Jenis anggota JDIHN", Hint: "Menentukan jenis peraturan utama dan awalan judul otomatis.", Kind: kindSelect, Group: "identitas", SiteKind: "index"},
+	{Key: "member_type", Label: "Jenis anggota JDIHN", Hint: "Menentukan jenis peraturan utama dan awalan judul otomatis.", Kind: kindSelect, Group: "identitas", SiteKind: "index", Options: memberTypeSelectOptions()},
 	{Key: "logo-header", Label: "Logo", Hint: "PNG, JPG, atau WebP. Berkas diperiksa dari isinya, bukan dari nama.", Kind: kindImage, Group: "identitas", SiteKind: "index", Accept: imageAccept},
 	{Key: "deskripsi-footer", Label: "Deskripsi situs", Hint: "Ringkasan singkat tentang JDIH.", Kind: kindTextarea, Group: "identitas", SiteKind: "footer"},
 	{Key: "kontak-alamat-footer", Label: "Alamat", Kind: kindTextarea, Group: "kontak", SiteKind: "footer"},
@@ -225,7 +224,7 @@ func UpdateSetting(r *web.Request) *web.Response {
 		if field.Kind == kindImage || field.Kind == kindDocument {
 			continue
 		}
-		if err := upsertSetting(ctx, field, in.textValues()[field.Key]); err != nil {
+		if err := site.UpsertSetting(ctx, field.Key, in.textValues()[field.Key], field.SiteKind); err != nil {
 			return web.Fail(err)
 		}
 	}
@@ -242,7 +241,7 @@ func UpdateSetting(r *web.Request) *web.Response {
 		if err != nil {
 			return web.Fail(err)
 		}
-		if err := upsertSetting(ctx, field, name); err != nil {
+		if err := site.UpsertSetting(ctx, field.Key, name, field.SiteKind); err != nil {
 			return web.Fail(err)
 		}
 	}
@@ -264,14 +263,6 @@ func groupedSettings(values map[string]string) []settingGroupProps {
 			Accept:  field.Accept,
 			Options: field.Options,
 		}
-		if field.Key == "member_type" {
-			types := institution.AllMemberTypes()
-			options := make([]selectOption, 0, len(types))
-			for _, mt := range types {
-				options = append(options, selectOption{Value: mt.Key, Label: mt.Label})
-			}
-			item.Options = options
-		}
 		if field.Kind == kindImage || field.Kind == kindDocument {
 			item.FileName = appstorage.DocumentBaseName(value)
 			item.FileURL = appstorage.DocumentURL(value)
@@ -291,28 +282,13 @@ func groupedSettings(values map[string]string) []settingGroupProps {
 	return groups
 }
 
-func upsertSetting(ctx context.Context, field settingField, value string) error {
-	now := time.Now()
-	existing, err := model.Query[models.SiteSetting]().WhereEq("key", field.Key).First(ctx)
-	if err == nil {
-		existing.Value = &value
-		existing.UpdatedAt = &now
-		if existing.Kind == nil || *existing.Kind == "" {
-			kind := field.SiteKind
-			existing.Kind = &kind
-		}
-		return model.Save(ctx, &existing)
+func memberTypeSelectOptions() []selectOption {
+	types := institution.AllMemberTypes()
+	options := make([]selectOption, 0, len(types))
+	for _, mt := range types {
+		options = append(options, selectOption{Value: mt.Key, Label: mt.Label})
 	}
-
-	kind := field.SiteKind
-	item := models.SiteSetting{
-		Key:       field.Key,
-		Value:     &value,
-		Kind:      &kind,
-		CreatedAt: &now,
-		UpdatedAt: &now,
-	}
-	return model.Create(ctx, &item)
+	return options
 }
 
 func storeSettingFile(r *web.Request, key string, upload *web.Upload) (string, error) {
@@ -348,12 +324,7 @@ func optionalMemberType(_ context.Context, field validation.Field) error {
 }
 
 func optionalHTTPURL(_ context.Context, field validation.Field) error {
-	value := strings.TrimSpace(field.String())
-	if value == "" || value == "#" {
-		return nil
-	}
-	parsed, err := url.Parse(value)
-	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+	if !site.IsValidOptionalHTTPURL(field.String()) {
 		return field.Fail("Isi tautan http atau https.")
 	}
 	return nil

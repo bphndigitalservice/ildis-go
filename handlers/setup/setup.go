@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 
 	laravelauth "go.laravel.com/auth"
@@ -16,6 +15,7 @@ import (
 	"app/models"
 	"app/services/institution"
 	appsetup "app/services/setup"
+	"app/services/site"
 )
 
 type SetupForm struct {
@@ -210,7 +210,7 @@ func migrationInvalid(err error) *web.Response {
 	if errors.As(err, &input) {
 		return web.Invalid(input.Field, input.Message)
 	}
-	return web.Invalid("mysql_host", err.Error())
+	return web.Invalid("mysql_host", "Migration failed. Check the MySQL connection and try again.")
 }
 
 func redirectIfInitialized(r *web.Request) *web.Response {
@@ -257,36 +257,15 @@ func validateMigrationInputs(in SetupForm) *web.Response {
 }
 
 func validateAdminFields(in SetupForm) *web.Response {
-	if strings.TrimSpace(in.Name) == "" {
-		return web.Invalid("name", "Full name is required.")
+	err := appsetup.ValidateAdminAccount(in.Name, in.Username, in.Email, in.Password, in.PasswordConfirmation)
+	if err == nil {
+		return nil
 	}
-	username := strings.TrimSpace(in.Username)
-	if username == "" {
-		return web.Invalid("username", "Username is required.")
+	var input *appsetup.InputError
+	if errors.As(err, &input) {
+		return web.Invalid(input.Field, input.Message)
 	}
-	if len(username) > 100 || !validAdminUsername(username) {
-		return web.Invalid("username", "Username may only contain letters, numbers, underscores, or dashes.")
-	}
-	if strings.TrimSpace(in.Email) == "" || !strings.Contains(in.Email, "@") {
-		return web.Invalid("email", "A valid email address is required.")
-	}
-	if len(in.Password) < 8 {
-		return web.Invalid("password", "Password must be at least 8 characters.")
-	}
-	if in.Password != in.PasswordConfirmation {
-		return web.Invalid("password_confirmation", "Password confirmation does not match.")
-	}
-	return nil
-}
-
-func validAdminUsername(username string) bool {
-	for _, r := range username {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-' {
-			continue
-		}
-		return false
-	}
-	return username != ""
+	return web.Invalid("name", err.Error())
 }
 
 func validMemberType(_ context.Context, field validation.Field) error {
@@ -297,12 +276,7 @@ func validMemberType(_ context.Context, field validation.Field) error {
 }
 
 func optionalHTTPURL(_ context.Context, field validation.Field) error {
-	value := strings.TrimSpace(field.String())
-	if value == "" || value == "#" {
-		return nil
-	}
-	parsed, err := url.Parse(value)
-	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+	if !site.IsValidOptionalHTTPURL(field.String()) {
 		return field.Fail("Enter a valid http or https URL.")
 	}
 	return nil

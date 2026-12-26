@@ -118,30 +118,8 @@ func legacy(ctx context.Context) error {
 }
 
 func seedRolesAndPermissions(ctx context.Context) error {
-	if err := models.RenameLegacyRoles(ctx); err != nil {
+	if err := models.SyncRolesAndPermissions(ctx); err != nil {
 		return err
-	}
-
-	registrar := permission.From(ctx)
-	for name := range models.RolePermissions {
-		if _, err := registrar.FindOrCreateRole(ctx, name, models.PermissionGuard); err != nil {
-			return err
-		}
-	}
-	for _, name := range models.AppPermissions {
-		if _, err := registrar.FindOrCreatePermission(ctx, name, models.PermissionGuard); err != nil {
-			return err
-		}
-	}
-
-	for role, perms := range models.RolePermissions {
-		refs := make([]permission.Ref, 0, len(perms))
-		for _, perm := range perms {
-			refs = append(refs, permission.Name(perm))
-		}
-		if err := registrar.SyncRolePermissions(ctx, permission.Name(role), models.PermissionGuard, refs...); err != nil {
-			return err
-		}
 	}
 
 	if _, err := db.Exec(ctx, `DELETE FROM permissions WHERE name LIKE '/%'`); err != nil {

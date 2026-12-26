@@ -2,10 +2,15 @@ package site
 
 import (
 	"context"
+	"net/url"
+	"strings"
+	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"app/models"
+	"app/services/institution"
 	"app/services/storage"
 )
 
@@ -20,26 +25,17 @@ type Props struct {
 }
 
 func LoadProps(ctx context.Context) (Props, error) {
-	settings, err := model.Query[models.SiteSetting]().
-		WhereIn("key", []string{
-			"instansi",
-			"member_type",
-			"kontak-alamat-footer",
-			"kontak-nomor-footer",
-			"kontak-email-footer",
-			"website",
-			"logo-header",
-		}).
-		Get(ctx)
+	values, err := loadValues(ctx,
+		"instansi",
+		"member_type",
+		"kontak-alamat-footer",
+		"kontak-nomor-footer",
+		"kontak-email-footer",
+		"website",
+		"logo-header",
+	)
 	if err != nil {
 		return Props{}, err
-	}
-
-	values := make(map[string]string, len(settings))
-	for _, setting := range settings {
-		if setting.Value != nil {
-			values[setting.Key] = *setting.Value
-		}
 	}
 
 	return Props{
@@ -51,4 +47,63 @@ func LoadProps(ctx context.Context) (Props, error) {
 		Website:    values["website"],
 		Logo:       storage.DocumentURL(values["logo-header"]),
 	}, nil
+}
+
+func LoadRegulationNaming(ctx context.Context) (institution.RegulationNaming, error) {
+	values, err := loadValues(ctx, "member_type", "instansi")
+	if err != nil {
+		return institution.RegulationNaming{}, err
+	}
+	return institution.BuildRegulationNaming(values["member_type"], values["instansi"]), nil
+}
+
+func UpsertSetting(ctx context.Context, key, value, kind string) error {
+	now := time.Now()
+	existing, err := model.Query[models.SiteSetting]().WhereEq("key", key).First(ctx)
+	if err == nil {
+		existing.Value = &value
+		existing.UpdatedAt = &now
+		if existing.Kind == nil || *existing.Kind == "" {
+			existing.Kind = &kind
+		}
+		return model.Save(ctx, &existing)
+	}
+	if !db.IsNotFound(err) {
+		return err
+	}
+
+	item := models.SiteSetting{
+		Key:       key,
+		Value:     &value,
+		Kind:      &kind,
+		CreatedAt: &now,
+		UpdatedAt: &now,
+	}
+	return model.Create(ctx, &item)
+}
+
+func IsValidOptionalHTTPURL(raw string) bool {
+	value := strings.TrimSpace(raw)
+	if value == "" || value == "#" {
+		return true
+	}
+	parsed, err := url.Parse(value)
+	return err == nil && parsed.Host != "" && (parsed.Scheme == "http" || parsed.Scheme == "https")
+}
+
+func loadValues(ctx context.Context, keys ...string) (map[string]string, error) {
+	settings, err := model.Query[models.SiteSetting]().
+		WhereIn("key", keys).
+		Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	values := make(map[string]string, len(settings))
+	for _, setting := range settings {
+		if setting.Value != nil {
+			values[setting.Key] = *setting.Value
+		}
+	}
+	return values, nil
 }

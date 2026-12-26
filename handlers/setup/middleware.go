@@ -1,8 +1,6 @@
 package setup
 
 import (
-	"net/http"
-	"os"
 	"strings"
 
 	"go.laravel.com/config"
@@ -17,13 +15,12 @@ type RequireSetup struct{}
 func (RequireSetup) Handle(r *web.Request, next web.Next) *web.Response {
 	if cfg := config.From(r); cfg != nil && cfg.App.Env == "testing" {
 		svc := services.From(r.Context())
-		if os.Getenv("APP_SETUP_WIZARD") != "true" && (svc == nil || !svc.SetupWizardEnabled) {
+		if svc == nil || !svc.SetupWizardEnabled {
 			return next(r)
 		}
 	}
 
-	path := r.URL.Path
-	if isBypassPath(path) {
+	if isBypassPath(r.URL.Path) {
 		return next(r)
 	}
 
@@ -32,9 +29,6 @@ func (RequireSetup) Handle(r *web.Request, next web.Next) *web.Response {
 		return web.Fail(err)
 	}
 	if !initialized {
-		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			return web.Redirect("/setup")
-		}
 		return web.Redirect("/setup")
 	}
 

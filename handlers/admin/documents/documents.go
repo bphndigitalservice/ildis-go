@@ -19,8 +19,8 @@ import (
 	"go.laravel.com/web"
 
 	"app/models"
-	"app/services/institution"
 	"app/services/search"
+	"app/services/site"
 	"app/services/slug"
 	appstorage "app/services/storage"
 )
@@ -173,7 +173,7 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	naming, err := loadRegulationNaming(ctx)
+	naming, err := site.LoadRegulationNaming(ctx)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -324,7 +324,7 @@ func Create(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	naming, err := loadRegulationNaming(ctx)
+	naming, err := site.LoadRegulationNaming(ctx)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -437,7 +437,7 @@ func Edit(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	naming, err := loadRegulationNaming(ctx)
+	naming, err := site.LoadRegulationNaming(ctx)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -896,22 +896,6 @@ func findOrCreateClassification(ctx context.Context, name string) (*int64, error
 		return nil, err
 	}
 	return &classification.ID, nil
-}
-
-func loadRegulationNaming(ctx context.Context) (institution.RegulationNaming, error) {
-	settings, err := model.Query[models.SiteSetting]().
-		WhereIn("key", []string{"member_type", "instansi"}).
-		Get(ctx)
-	if err != nil {
-		return institution.RegulationNaming{}, err
-	}
-	values := make(map[string]string, len(settings))
-	for _, s := range settings {
-		if s.Value != nil {
-			values[s.Key] = *s.Value
-		}
-	}
-	return institution.BuildRegulationNaming(values["member_type"], values["instansi"]), nil
 }
 
 func loadFormLookups(ctx context.Context) (formLookups, error) {
