@@ -2,10 +2,15 @@ package setup_test
 
 import (
 	"errors"
+	"fmt"
+	"strings"
+	"sync"
 	"testing"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"app/actions"
 	"app/models"
 	"app/services/setup"
 	"app/tests"
@@ -105,5 +110,138 @@ func TestCompleteFreshSeedsAdminSettingsAndRegulationTypes(t *testing.T) {
 	}
 	if names["PERATURAN WALIKOTA"] || names["PERATURAN GUBERNUR"] {
 		t.Errorf("unexpected unrelated regulation type seeded: %v", names)
+	}
+}
+
+func TestCompleteFreshConcurrent(t *testing.T) {
+	setup.ResetCache()
+	client := tests.New(t)
+	ctx := client.Context()
+
+	const workers = 5
+	start := make(chan struct{})
+	errs := make([]error, workers)
+
+	var wg sync.WaitGroup
+	for i := range workers {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			<-start
+			_, errs[idx] = setup.CompleteFresh(db.Concurrent(ctx), setup.FreshInput{
+				Name:            fmt.Sprintf("Admin %d", idx),
+				Username:        fmt.Sprintf("admin_%d", idx),
+				Email:           fmt.Sprintf("admin_%d@example.com", idx),
+				Password:        "secret1234",
+				MemberType:      "regency_government",
+				InstitutionName: "Kabupaten Bogor",
+			})
+		}(i)
+	}
+
+	close(start)
+	wg.Wait()
+
+	var succeeded, alreadyInit int
+	for i, err := range errs {
+		switch {
+		case err == nil:
+			succeeded++
+		case errors.Is(err, setup.ErrAlreadyInitialized):
+			alreadyInit++
+		default:
+			t.Errorf("worker %d returned unexpected error: %v", i, err)
+		}
+	}
+
+	if succeeded != 1 {
+		t.Fatalf("expected exactly 1 concurrent CompleteFresh to succeed, got %d", succeeded)
+	}
+	if alreadyInit != workers-1 {
+		t.Fatalf("expected %d concurrent CompleteFresh calls to return ErrAlreadyInitialized, got %d", workers-1, alreadyInit)
+	}
+
+	count, err := model.Query[models.User]().Count(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("expected exactly 1 user after concurrent CompleteFresh, got %d", count)
+	}
+}
+
+func TestInvalidMemberType(t *testing.T) {
+	setup.ResetCache()
+	client := tests.New(t)
+	ctx := client.Context()
+
+	_, err := setup.CompleteFresh(ctx, setup.FreshInput{
+		Name:            "Super Admin",
+		Username:        "superadmin",
+		Email:           "admin@example.com",
+		Password:        "secret1234",
+		MemberType:      "invalid_member_type",
+		InstitutionName: "Test",
+	})
+	if err == nil || !strings.Contains(err.Error(), "invalid member_type") {
+		t.Fatalf("expected invalid member_type error from CompleteFresh, got %v", err)
+	}
+
+	_, err = setup.CompleteMigration(ctx, setup.MigrationInput{
+		MemberType: "invalid_member_type",
+	})
+	if err == nil || !strings.Contains(err.Error(), "invalid member_type") {
+		t.Fatalf("expected invalid member_type error from CompleteMigration, got %v", err)
+	}
+}
+
+func TestCompleteMigrationAlreadyInitialized(t *testing.T) {
+	setup.ResetCache()
+	client := tests.New(t)
+	ctx := client.Context()
+
+	// Seed an existing user directly (RefreshDatabase keeps an outer transaction
+	// open, so calling CompleteFresh here would hold pg_advisory_xact_lock on
+	// the test transaction until rollback).
+	if _, err := actions.CreateUser(ctx, actions.NewUser{
+		Username: "superadmin",
+		Name:     "Super Admin",
+		Email:    "admin@example.com",
+		Password: "secret1234",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := setup.CompleteMigration(ctx, setup.MigrationInput{
+		MemberType: "regency_government",
+	})
+	if !errors.Is(err, setup.ErrAlreadyInitialized) {
+		t.Fatalf("expected ErrAlreadyInitialized from CompleteMigration, got %v", err)
+	}
+}
+
+func TestCompleteMigrationValidatesAdminCredentials(t *testing.T) {
+	setup.ResetCache()
+	client := tests.New(t)
+	ctx := client.Context()
+
+	_, err := setup.CompleteMigration(ctx, setup.MigrationInput{
+		MemberType:    "regency_government",
+		CreateAdmin:   true,
+		AdminUsername: "   ",
+		AdminPassword: "secret1234",
+	})
+	if err == nil || !strings.Contains(err.Error(), "admin username") {
+		t.Fatalf("expected admin username validation error, got %v", err)
+	}
+
+	_, err = setup.CompleteMigration(ctx, setup.MigrationInput{
+		MemberType:    "regency_government",
+		CreateAdmin:   true,
+		AdminUsername: "superadmin",
+		AdminPassword: "short",
+	})
+	if err == nil || !strings.Contains(err.Error(), "at least 8 characters") {
+		t.Fatalf("expected admin password length validation error, got %v", err)
 	}
 }

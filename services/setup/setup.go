@@ -155,6 +155,10 @@ func CompleteFresh(ctx context.Context, in FreshInput) (*models.User, error) {
 }
 
 func (c MySQLConfig) DSN() string {
+	return c.dsn(15 * time.Second)
+}
+
+func (c MySQLConfig) dsn(readTimeout time.Duration) string {
 	port := c.Port
 	if port <= 0 {
 		port = 3306
@@ -167,7 +171,9 @@ func (c MySQLConfig) DSN() string {
 	cfg.DBName = strings.TrimSpace(c.Database)
 	cfg.ParseTime = true
 	cfg.Timeout = 8 * time.Second
-	cfg.ReadTimeout = 15 * time.Second
+	if readTimeout > 0 {
+		cfg.ReadTimeout = readTimeout
+	}
 	return cfg.FormatDSN()
 }
 
@@ -175,7 +181,7 @@ func TestMySQL(ctx context.Context, cfg MySQLConfig) (MySQLSummary, error) {
 	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	mysqlDB, err := sql.Open("mysql", cfg.DSN())
+	mysqlDB, err := sql.Open("mysql", cfg.dsn(15*time.Second))
 	if err != nil {
 		return MySQLSummary{}, fmt.Errorf("open mysql: %w", err)
 	}
@@ -186,8 +192,12 @@ func TestMySQL(ctx context.Context, cfg MySQLConfig) (MySQLSummary, error) {
 	}
 
 	var summary MySQLSummary
-	_ = mysqlDB.QueryRowContext(pingCtx, `SELECT COUNT(*) FROM user`).Scan(&summary.UsersCount)
-	_ = mysqlDB.QueryRowContext(pingCtx, `SELECT COUNT(*) FROM document`).Scan(&summary.DocumentsCount)
+	if err := mysqlDB.QueryRowContext(pingCtx, `SELECT COUNT(*) FROM user`).Scan(&summary.UsersCount); err != nil {
+		return MySQLSummary{}, fmt.Errorf("query legacy user count: %w", err)
+	}
+	if err := mysqlDB.QueryRowContext(pingCtx, `SELECT COUNT(*) FROM document`).Scan(&summary.DocumentsCount); err != nil {
+		return MySQLSummary{}, fmt.Errorf("query legacy document count: %w", err)
+	}
 
 	var instansi sql.NullString
 	if err := mysqlDB.QueryRowContext(pingCtx, `SELECT isi_konfig FROM frontend_config WHERE nama_konfig = 'instansi' LIMIT 1`).Scan(&instansi); err == nil && instansi.Valid {
@@ -197,10 +207,42 @@ func TestMySQL(ctx context.Context, cfg MySQLConfig) (MySQLSummary, error) {
 	return summary, nil
 }
 
+func validateAdminCredentials(username, password string) error {
+	if strings.TrimSpace(username) == "" {
+		return errors.New("setup: admin username is required")
+	}
+	if len(password) < 8 {
+		return errors.New("setup: admin password must be at least 8 characters")
+	}
+	return nil
+}
+
 func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, error) {
 	if !institution.IsValidMemberType(in.MemberType) {
 		return nil, fmt.Errorf("setup: invalid member_type %q", in.MemberType)
 	}
+
+	pgDSN := config.From(ctx).Database.URL
+	pgPool, err := pgxpool.New(ctx, pgDSN)
+	if err != nil {
+		return nil, fmt.Errorf("open postgres target: %w", err)
+	}
+	defer pgPool.Close()
+
+	lockConn, err := pgPool.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("acquire postgres advisory lock connection: %w", err)
+	}
+	if _, err := lockConn.Exec(ctx, `SELECT pg_advisory_lock($1)`, setupAdvisoryLockID); err != nil {
+		lockConn.Release()
+		return nil, fmt.Errorf("acquire setup advisory lock: %w", err)
+	}
+	defer func() {
+		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = lockConn.Exec(unlockCtx, `SELECT pg_advisory_unlock($1)`, setupAdvisoryLockID)
+		lockConn.Release()
+	}()
 
 	count, err := model.Query[models.User]().Count(ctx)
 	if err != nil {
@@ -210,7 +252,13 @@ func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, er
 		return nil, ErrAlreadyInitialized
 	}
 
-	mysqlDB, err := sql.Open("mysql", in.MySQL.DSN())
+	if in.CreateAdmin {
+		if err := validateAdminCredentials(in.AdminUsername, in.AdminPassword); err != nil {
+			return nil, err
+		}
+	}
+
+	mysqlDB, err := sql.Open("mysql", in.MySQL.dsn(0))
 	if err != nil {
 		return nil, fmt.Errorf("open mysql source: %w", err)
 	}
@@ -219,13 +267,6 @@ func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, er
 	if err := mysqlDB.PingContext(ctx); err != nil {
 		return nil, fmt.Errorf("connect mysql source: %w", err)
 	}
-
-	pgDSN := config.From(ctx).Database.URL
-	pgPool, err := pgxpool.New(ctx, pgDSN)
-	if err != nil {
-		return nil, fmt.Errorf("open postgres target: %w", err)
-	}
-	defer pgPool.Close()
 
 	if _, err := migration.RunDB(ctx, pgPool, mysqlDB, migration.DBOptions{
 		BatchSize: 500,
@@ -266,6 +307,9 @@ func CompleteMigration(ctx context.Context, in MigrationInput) (*models.User, er
 			return err
 		}
 		if in.CreateAdmin || migratedUsers == 0 {
+			if err := validateAdminCredentials(in.AdminUsername, in.AdminPassword); err != nil {
+				return err
+			}
 			user, err := actions.CreateUser(txCtx, actions.NewUser{
 				Username: in.AdminUsername,
 				Name:     in.AdminName,
