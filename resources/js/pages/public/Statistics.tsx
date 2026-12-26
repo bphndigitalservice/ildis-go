@@ -1,14 +1,9 @@
-import { Head, router } from '@inertiajs/react';
-import { type ColumnDef } from '@tanstack/react-table';
-import { useMemo } from 'react';
+import { Head } from '@inertiajs/react';
 
-import { GridEmpty, RecordsGrid, useInertiaLoading } from '@/components/RecordsGrid';
 import PublicLayout from '@/components/PublicLayout';
-import { type DataGridFeatures } from '@/components/reui/data-grid/data-grid';
-import { DataGridColumnHeader } from '@/components/reui/data-grid/data-grid-column-header';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { PublicEmpty, PublicPageBody, PublicPageHeader } from '@/components/PublicPage';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { formatDate } from '@/lib/datetime';
 
 interface YearStat {
     year?: string | null;
@@ -23,126 +18,111 @@ interface VisitorStat {
     unique_visits: number;
 }
 
-export default function Statistics({ byYear, visitorStats }: { byYear: YearStat[]; visitorStats: VisitorStat[] }) {
-    const loading = useInertiaLoading();
+const statTypeLabels: Record<string, string> = {
+    daily: 'Harian',
+    weekly: 'Mingguan',
+    monthly: 'Bulanan',
+    yearly: 'Tahunan',
+    all_time: 'Keseluruhan',
+};
 
-    const yearColumns = useMemo<ColumnDef<DataGridFeatures, YearStat>[]>(
-        () => [
-            {
-                id: 'year',
-                accessorFn: (row) => row.year || 'Tidak diketahui',
-                header: ({ column }) => <DataGridColumnHeader title="Tahun" column={column} />,
-                meta: { skeleton: <Skeleton className="h-4 w-20" />, autoSize: true },
-            },
-            {
-                accessorKey: 'count',
-                header: ({ column }) => <DataGridColumnHeader title="Jumlah" column={column} />,
-                cell: ({ row }) => <span className="font-medium">{row.original.count}</span>,
-                meta: {
-                    headerClassName: 'text-end [&>div]:justify-end',
-                    cellClassName: 'text-end tabular-nums',
-                    skeleton: <Skeleton className="h-4 w-12" />,
-                },
-            },
-        ],
-        [],
-    );
+function formatStatType(type: string) {
+    return statTypeLabels[type] ?? type;
+}
 
-    const visitColumns = useMemo<ColumnDef<DataGridFeatures, VisitorStat>[]>(
-        () => [
-            {
-                id: 'period',
-                accessorFn: (row) => `${row.stat_type} (${row.stat_date.slice(0, 10)})`,
-                header: ({ column }) => <DataGridColumnHeader title="Periode" column={column} />,
-                meta: { skeleton: <Skeleton className="h-4 w-32" />, autoSize: true },
-            },
-            {
-                id: 'visits',
-                accessorFn: (row) => `${row.total_visits} / ${row.unique_visits} unik`,
-                header: ({ column }) => <DataGridColumnHeader title="Kunjungan" column={column} />,
-                cell: ({ row }) => (
-                    <span className="font-medium tabular-nums">
-                        {row.original.total_visits} / {row.original.unique_visits} unik
-                    </span>
-                ),
-                meta: {
-                    headerClassName: 'text-end [&>div]:justify-end',
-                    cellClassName: 'text-end',
-                    skeleton: <Skeleton className="h-4 w-24" />,
-                },
-            },
-        ],
-        [],
-    );
+export default function Statistics({
+    byYear,
+    visitorStats,
+}: {
+    byYear?: YearStat[] | null;
+    visitorStats?: VisitorStat[] | null;
+}) {
+    const years = byYear ?? [];
+    const visits = visitorStats ?? [];
 
     return (
         <PublicLayout>
             <Head title="Statistik" />
-            <div className="flex flex-col gap-6">
-                <h1 className="text-2xl font-semibold tracking-tight">Statistik Dokumen & Pengunjung</h1>
-                <div className="grid gap-6 md:grid-cols-2">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Dokumen per Tahun</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <RecordsGrid
-                                data={byYear}
-                                columns={yearColumns}
-                                getRowId={(row) => row.year || 'unknown'}
-                                recordCount={byYear.length}
-                                isLoading={loading}
-                                emptyMessage={
-                                    <GridEmpty
-                                        title="Belum ada dokumen"
-                                        description="Jumlah per tahun akan tampil setelah ada dokumen."
-                                        action={
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                onClick={() => router.reload()}
-                                            >
-                                                Coba lagi
-                                            </Button>
-                                        }
-                                    />
-                                }
-                            />
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Ringkasan Kunjungan</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <RecordsGrid
-                                data={visitorStats}
-                                columns={visitColumns}
-                                getRowId={(row) => String(row.id)}
-                                recordCount={visitorStats.length}
-                                isLoading={loading}
-                                emptyMessage={
-                                    <GridEmpty
-                                        title="Belum ada kunjungan"
-                                        description="Ringkasan kunjungan akan tampil setelah tercatat."
-                                        action={
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                onClick={() => router.reload()}
-                                            >
-                                                Coba lagi
-                                            </Button>
-                                        }
-                                    />
-                                }
-                            />
-                        </CardContent>
-                    </Card>
-                </div>
-            </div>
+            <PublicPageHeader
+                title="Statistik Dokumen & Pengunjung"
+                description="Jumlah dokumen hukum menurut tahun terbit dan ringkasan kunjungan situs."
+            />
+            <PublicPageBody className="grid items-start gap-12 lg:grid-cols-2 lg:gap-16">
+                <section className="flex min-w-0 flex-col gap-4">
+                    <h2 className="text-xl font-medium tracking-tight">Dokumen per Tahun</h2>
+                    {years.length > 0 ? (
+                        <div className="border-y border-border">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow className="hover:bg-transparent">
+                                        <TableHead className="px-0 text-muted-foreground">Tahun</TableHead>
+                                        <TableHead className="px-0 text-right text-muted-foreground">Jumlah</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {years.map((row) => (
+                                        <TableRow key={row.year ?? 'unknown'}>
+                                            <TableCell className="px-0 py-3 font-medium">
+                                                {row.year || 'Tidak diketahui'}
+                                            </TableCell>
+                                            <TableCell className="px-0 py-3 text-right font-medium tabular-nums">
+                                                {row.count.toLocaleString('id-ID')}
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    ) : (
+                        <PublicEmpty
+                            title="Belum ada dokumen"
+                            description="Jumlah per tahun akan tampil setelah ada dokumen."
+                        />
+                    )}
+                </section>
+
+                <section className="flex min-w-0 flex-col gap-4">
+                    <h2 className="text-xl font-medium tracking-tight">Ringkasan Kunjungan</h2>
+                    {visits.length > 0 ? (
+                        <div className="border-y border-border">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow className="hover:bg-transparent">
+                                        <TableHead className="px-0 text-muted-foreground">Periode</TableHead>
+                                        <TableHead className="px-0 text-right text-muted-foreground">
+                                            Kunjungan
+                                        </TableHead>
+                                        <TableHead className="px-0 text-right text-muted-foreground">Unik</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {visits.map((row) => (
+                                        <TableRow key={row.id}>
+                                            <TableCell className="px-0 py-3">
+                                                <span className="font-medium">{formatStatType(row.stat_type)}</span>
+                                                <span className="ml-2 text-muted-foreground">
+                                                    {formatDate(row.stat_date)}
+                                                </span>
+                                            </TableCell>
+                                            <TableCell className="px-0 py-3 text-right font-medium tabular-nums">
+                                                {row.total_visits.toLocaleString('id-ID')}
+                                            </TableCell>
+                                            <TableCell className="px-0 py-3 text-right text-muted-foreground tabular-nums">
+                                                {row.unique_visits.toLocaleString('id-ID')}
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    ) : (
+                        <PublicEmpty
+                            title="Belum ada kunjungan"
+                            description="Ringkasan kunjungan akan tampil setelah tercatat."
+                        />
+                    )}
+                </section>
+            </PublicPageBody>
         </PublicLayout>
     );
 }

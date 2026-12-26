@@ -1,12 +1,11 @@
 import { Link, usePage } from '@inertiajs/react';
-import { ArrowUpRightIcon, ChevronDownIcon, MenuIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { ArrowUpRightIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { BrandLogo, CustomLogo } from '@/components/BrandLogo';
+import { PublicMobileMenu } from '@/components/PublicMobileMenu';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/toast';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
     NavigationMenu,
     NavigationMenuContent,
@@ -16,9 +15,8 @@ import {
     NavigationMenuTrigger,
     navigationMenuTriggerStyle,
 } from '@/components/ui/navigation-menu';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { DOCUMENT_TYPES } from '@/lib/document-types';
 import { plainText } from '@/lib/plain-text';
+import { isCurrent, navEntries } from '@/lib/public-nav';
 import { cn } from '@/lib/utils';
 import type { SharedProps, SiteProps, VisitorProps } from '@/types/inertia';
 
@@ -26,45 +24,11 @@ interface Props {
     children: ReactNode;
 }
 
-interface NavLinkItem {
-    readonly kind: 'link';
-    readonly label: string;
-    readonly href: string;
-}
-
-interface NavGroupItem {
-    readonly kind: 'group';
-    readonly label: string;
-    readonly widthClass: string;
-    readonly items: readonly Omit<NavLinkItem, 'kind'>[];
-}
-
-type NavEntry = NavLinkItem | NavGroupItem;
-
-const navEntries: readonly NavEntry[] = [
-    { kind: 'link', label: 'Beranda', href: '/' },
-    {
-        kind: 'group',
-        label: 'Tentang Kami',
-        widthClass: 'w-44',
-        items: [{ label: 'Profil', href: '/profil' }],
-    },
-    {
-        kind: 'group',
-        label: 'Jenis Dokumen',
-        widthClass: 'w-48',
-        items: DOCUMENT_TYPES.map((type) => ({ label: type.label, href: type.path })),
-    },
-    { kind: 'link', label: 'Pembentukan PUU', href: '/pembentukan-puu' },
-    { kind: 'link', label: 'Berita', href: '/berita' },
-    { kind: 'link', label: 'Statistik', href: '/statistik' },
-];
-
 const footerLinks = [
     { href: '/dokumen', label: 'Dokumen' },
     { href: '/berita', label: 'Berita' },
     { href: '/statistik', label: 'Statistik' },
-    { href: '/profil', label: 'Profil' },
+    { href: '/tentang-kami', label: 'Tentang Kami' },
     { href: '/masukan-masyarakat', label: 'Masukan Masyarakat' },
     { href: '/survey-kepuasan', label: 'Survei Kepuasan' },
 ] as const;
@@ -92,10 +56,6 @@ const emptyVisitor: VisitorProps = {
     year: 0,
 };
 
-function isCurrent(href: string, path: string) {
-    return href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`);
-}
-
 function navItemClass(active: boolean) {
     return cn(
         navigationMenuTriggerStyle(),
@@ -115,9 +75,13 @@ export default function PublicLayout({ children }: Props) {
     const address = plainText(site.alamat);
     const phone = plainText(site.telepon);
     const email = plainText(site.email);
-    const [menuOpen, setMenuOpen] = useState(false);
-
-    const closeMenu = () => setMenuOpen(false);
+    const brand = (
+        <>
+            <BrandLogo alt="" width={32} height={32} className="size-8 shrink-0" />
+            <CustomLogo src={site.logo} alt="" width={32} height={32} className="size-8 shrink-0" />
+            <span className="truncate text-sm font-medium tracking-tight">{siteName}</span>
+        </>
+    );
 
     return (
         <div className="public-site flex min-h-dvh flex-col bg-background text-foreground">
@@ -130,9 +94,7 @@ export default function PublicLayout({ children }: Props) {
             <header className="fixed inset-x-0 top-0 z-40 border-b border-border bg-background">
                 <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-4 lg:px-6">
                     <Link href="/" className="flex min-h-11 min-w-0 items-center gap-2.5">
-                        <BrandLogo alt="" width={32} height={32} className="size-8 shrink-0" />
-                        <CustomLogo src={site.logo} alt="" width={32} height={32} className="size-8 shrink-0" />
-                        <span className="truncate text-sm font-medium tracking-tight">{siteName}</span>
+                        {brand}
                     </Link>
 
                     <NavigationMenu className="hidden max-w-none flex-1 justify-end lg:flex">
@@ -180,48 +142,7 @@ export default function PublicLayout({ children }: Props) {
 
                     <div className="-mr-3 flex shrink-0 items-center lg:-ml-4">
                         <ThemeToggle />
-                        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-                            <SheetTrigger
-                                render={
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        className="size-11 lg:hidden"
-                                        aria-label="Buka menu"
-                                    />
-                                }
-                            >
-                                <MenuIcon />
-                            </SheetTrigger>
-                            <SheetContent side="right" className="overflow-y-auto">
-                                <SheetHeader>
-                                    <SheetTitle>Menu</SheetTitle>
-                                </SheetHeader>
-                                <nav className="flex flex-col gap-1 px-4 pb-4">
-                                    {navEntries.map((entry) =>
-                                        entry.kind === 'link' ? (
-                                            <MobileNavLink
-                                                key={entry.href}
-                                                item={entry}
-                                                active={isCurrent(entry.href, path)}
-                                                onNavigate={closeMenu}
-                                            />
-                                        ) : (
-                                            <MobileGroup key={entry.label} label={entry.label}>
-                                                {entry.items.map((item) => (
-                                                    <MobileNavLink
-                                                        key={item.href}
-                                                        item={item}
-                                                        active={isCurrent(item.href, path)}
-                                                        onNavigate={closeMenu}
-                                                    />
-                                                ))}
-                                            </MobileGroup>
-                                        ),
-                                    )}
-                                </nav>
-                            </SheetContent>
-                        </Sheet>
+                        <PublicMobileMenu path={path} brand={brand} />
                     </div>
                 </div>
             </header>
@@ -293,51 +214,6 @@ export default function PublicLayout({ children }: Props) {
             </footer>
             <Toaster />
         </div>
-    );
-}
-
-function MobileNavLink({
-    item,
-    active,
-    onNavigate,
-}: {
-    item: Omit<NavLinkItem, 'kind'>;
-    active: boolean;
-    onNavigate: () => void;
-}) {
-    return (
-        <Link
-            href={item.href}
-            onClick={onNavigate}
-            aria-current={active ? 'page' : undefined}
-            className={cn(
-                'flex min-h-11 items-center px-3 text-base hover:bg-muted',
-                active ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground',
-            )}
-        >
-            {item.label}
-        </Link>
-    );
-}
-
-function MobileGroup({ label, children }: { label: string; children: ReactNode }) {
-    return (
-        <Collapsible defaultOpen className="flex flex-col gap-1">
-            <CollapsibleTrigger
-                render={
-                    <Button
-                        variant="ghost"
-                        className="group min-h-11 w-full justify-between px-3 text-base font-normal text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground"
-                    />
-                }
-            >
-                {label}
-                <ChevronDownIcon className="transition-transform group-data-panel-open:rotate-180" />
-            </CollapsibleTrigger>
-            <CollapsibleContent className="ml-3 flex flex-col gap-1 border-l border-border pl-2">
-                {children}
-            </CollapsibleContent>
-        </Collapsible>
     );
 }
 

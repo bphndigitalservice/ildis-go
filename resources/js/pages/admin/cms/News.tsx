@@ -5,6 +5,7 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react';
 
 import { AdminLayout } from '@/components/AdminLayout';
 import { CreateSheet } from '@/components/CreateSheet';
+import { DocumentFileDrop } from '@/components/DocumentFileDrop';
 import { GridEmpty, RecordsGrid, useInertiaLoading } from '@/components/RecordsGrid';
 import { type DataGridFeatures } from '@/components/reui/data-grid/data-grid';
 import { DataGridColumnHeader } from '@/components/reui/data-grid/data-grid-column-header';
@@ -23,7 +24,12 @@ interface NewsRow {
 }
 
 export default function NewsIndex({ news }: { news: NewsRow[] }) {
-    const form = useForm({ title: '', body: '', is_published: true });
+    const form = useForm<{ title: string; body: string; image: File | null; is_published: boolean }>({
+        title: '',
+        body: '',
+        image: null,
+        is_published: true,
+    });
     const [createOpen, setCreateOpen] = useState(false);
     const loading = useInertiaLoading();
 
@@ -34,6 +40,7 @@ export default function NewsIndex({ news }: { news: NewsRow[] }) {
     function submitCreate(e: FormEvent) {
         e.preventDefault();
         form.post('/admin/cms/news', {
+            forceFormData: true,
             onSuccess: () => {
                 form.reset();
                 setCreateOpen(false);
@@ -121,6 +128,19 @@ export default function NewsIndex({ news }: { news: NewsRow[] }) {
                                 aria-invalid={form.errors.title ? true : undefined}
                             />
                             {form.errors.title ? <FieldError>{form.errors.title}</FieldError> : null}
+                        </Field>
+                        <Field data-invalid={form.errors.image ? true : undefined}>
+                            <FieldLabel htmlFor="news_image">Gambar sampul</FieldLabel>
+                            <DocumentFileDrop
+                                id="news_image"
+                                accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+                                maxSize={10 * 1024 * 1024}
+                                invalid={Boolean(form.errors.image)}
+                                hint="Opsional. PNG, JPG, atau WebP, maksimal 10 MB."
+                                pickLabel="Pilih gambar"
+                                onFile={(file) => form.setData('image', file)}
+                            />
+                            {form.errors.image ? <FieldError>{form.errors.image}</FieldError> : null}
                         </Field>
                         <Field data-invalid={form.errors.body ? true : undefined}>
                             <FieldLabel htmlFor="news_body">Isi berita</FieldLabel>

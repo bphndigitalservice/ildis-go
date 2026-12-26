@@ -5,6 +5,13 @@ export interface HeroBeamsScene {
     dispose: () => void;
 }
 
+// `maxLuminance` keeps white text on the brightest dark beam above 4.5:1. The
+// light beams are all pale enough for black text.
+const palettes = {
+    dark: { base: '#000000', blue: '#0b4f7d', amber: '#c47f2c', cream: '#b8954f', maxLuminance: 0.17 },
+    light: { base: '#ffffff', blue: '#6db3df', amber: '#f0b45c', cream: '#f7d79e', maxLuminance: 1 },
+} as const;
+
 const vertexShader = /* glsl */ `
     void main() {
         gl_Position = vec4(position.xy, 0.0, 1.0);
@@ -15,14 +22,14 @@ const fragmentShader = /* glsl */ `
     uniform vec2 resolution;
     uniform float pixelRatio;
     uniform float time;
+    uniform vec3 base;
     uniform vec3 blue;
     uniform vec3 amber;
     uniform vec3 cream;
+    uniform float maxLuminance;
 
     const float CELL = 4.0;
     const float SCALE = 620.0;
-    // Keeps white text on top of the brightest beam above 4.5:1.
-    const float MAX_LUMINANCE = 0.17;
 
     float hash(vec2 p) {
         p = fract(p * vec2(123.34, 456.21));
@@ -57,16 +64,18 @@ const fragmentShader = /* glsl */ `
         float warm = smoothstep(0.52, 0.8, noise(vec2(s * 1.3 + 3.0, along * 1.1 - time * 0.06)));
         float streak = 0.75 + 0.25 * noise(vec2(across * 16.0 - time * 0.1, along * 0.6));
 
-        vec3 color = mix(blue * (0.12 + 0.88 * cool), mix(amber, cream, cool), warm) * fold * streak;
+        vec3 beam = mix(mix(base, blue, 0.12 + 0.88 * cool), mix(amber, cream, cool), warm);
 
         float y = gl_FragCoord.y / (resolution.y * pixelRatio);
-        color *= smoothstep(1.0, 0.65, y) * smoothstep(-0.15, 0.3, y);
+        float strength = fold * streak * smoothstep(1.0, 0.65, y) * smoothstep(-0.15, 0.3, y);
 
         vec2 grid = step(vec2(1.0), mod(px, CELL));
-        color *= mix(0.68, 1.0, grid.x * grid.y);
+        strength *= mix(0.68, 1.0, grid.x * grid.y);
+
+        vec3 color = mix(base, beam, strength);
 
         float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
-        color *= min(1.0, MAX_LUMINANCE / max(luminance, 0.0001));
+        color *= min(1.0, maxLuminance / max(luminance, 0.0001));
 
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
@@ -80,9 +89,11 @@ export function createHeroBeams(container: HTMLElement): HeroBeamsScene {
         resolution: { value: new Vector2(1, 1) },
         pixelRatio: { value: 1 },
         time: { value: 40 },
-        blue: { value: new Color('#0b4f7d') },
-        amber: { value: new Color('#c47f2c') },
-        cream: { value: new Color('#b8954f') },
+        base: { value: new Color() },
+        blue: { value: new Color() },
+        amber: { value: new Color() },
+        cream: { value: new Color() },
+        maxLuminance: { value: 1 },
     };
     const geometry = new PlaneGeometry(2, 2);
     const material = new ShaderMaterial({ uniforms, vertexShader, fragmentShader, depthTest: false });
@@ -126,6 +137,18 @@ export function createHeroBeams(container: HTMLElement): HeroBeamsScene {
         render();
     }
 
+    function applyTheme() {
+        const palette = palettes[document.documentElement.classList.contains('dark') ? 'dark' : 'light'];
+        uniforms.base.value.set(palette.base);
+        uniforms.blue.value.set(palette.blue);
+        uniforms.amber.value.set(palette.amber);
+        uniforms.cream.value.set(palette.cream);
+        uniforms.maxLuminance.value = palette.maxLuminance;
+        // Drawn right away so a paused scene and the toggle's view transition pick it up.
+        render();
+    }
+
+    const themeObserver = new MutationObserver(applyTheme);
     const resizeObserver = new ResizeObserver(resize);
     const visibilityObserver = new IntersectionObserver(([entry]) => {
         visible = entry.isIntersecting;
@@ -133,8 +156,10 @@ export function createHeroBeams(container: HTMLElement): HeroBeamsScene {
     });
 
     container.append(renderer.domElement);
+    applyTheme();
     resize();
     updateLoop();
+    themeObserver.observe(document.documentElement, { attributeFilter: ['class'] });
     resizeObserver.observe(container);
     visibilityObserver.observe(container);
     reducedMotion.addEventListener('change', updateLoop);
@@ -146,6 +171,7 @@ export function createHeroBeams(container: HTMLElement): HeroBeamsScene {
         },
         dispose() {
             renderer.setAnimationLoop(null);
+            themeObserver.disconnect();
             resizeObserver.disconnect();
             visibilityObserver.disconnect();
             reducedMotion.removeEventListener('change', updateLoop);

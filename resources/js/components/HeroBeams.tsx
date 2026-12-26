@@ -47,7 +47,7 @@ export function HeroBeams() {
         <>
             <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(135deg,#000_15%,#06304d_45%,#000_60%,#4a3210_80%,#000)]"
+                className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(135deg,#fff_15%,#b9dbf0_45%,#fff_60%,#f9dfb3_80%,#fff)] dark:bg-[linear-gradient(135deg,#000_15%,#06304d_45%,#000_60%,#4a3210_80%,#000)]"
             >
                 <div
                     ref={containerRef}

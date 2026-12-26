@@ -1,6 +1,8 @@
 package models
 
 import (
+	"context"
+	"strconv"
 	"time"
 
 	"go.laravel.com/model"
@@ -37,6 +39,26 @@ type News struct {
 }
 
 func (News) TableName() string { return "news" }
+
+// FindPublishedNews looks up a published article by slug, falling back to its ID.
+func FindPublishedNews(ctx context.Context, slugOrID string) (News, error) {
+	item, err := model.Query[News]().
+		WhereEq("is_published", true).
+		WhereEq("slug", slugOrID).
+		First(ctx)
+	if err == nil {
+		return item, nil
+	}
+	id, parseErr := strconv.ParseInt(slugOrID, 10, 64)
+	if parseErr != nil {
+		return News{}, err
+	}
+
+	return model.Query[News]().
+		WhereEq("is_published", true).
+		WhereEq("id", id).
+		First(ctx)
+}
 
 type PublicFeedback struct {
 	model.Model

@@ -2,7 +2,6 @@ package news
 
 import (
 	"net/http"
-	"strconv"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -27,21 +26,9 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Show(r *web.Request) *web.Response {
-	slugParam := r.PathValue("slug")
-	item, err := model.Query[models.News]().
-		WhereEq("is_published", true).
-		WhereEq("slug", slugParam).
-		First(r)
+	item, err := models.FindPublishedNews(r, r.PathValue("slug"))
 	if err != nil {
-		if id, parseErr := strconv.ParseInt(slugParam, 10, 64); parseErr == nil {
-			item, err = model.Query[models.News]().
-				WhereEq("is_published", true).
-				WhereEq("id", id).
-				First(r)
-		}
-		if err != nil {
-			return web.Abort(http.StatusNotFound)
-		}
+		return web.Abort(http.StatusNotFound)
 	}
 
 	return inertia.Render("public/NewsShow", inertia.Props{

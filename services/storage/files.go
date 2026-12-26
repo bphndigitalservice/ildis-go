@@ -19,6 +19,9 @@ import (
 	"app/models"
 )
 
+// NewsCoverDir also holds the covers imported from the legacy backend uploads.
+const NewsCoverDir = "uploads/backend"
+
 var ErrInvalidKey = errors.New("storage: invalid file key")
 
 func DocumentBaseName(filename string) string {

@@ -53,7 +53,7 @@ export default function Home({ counts = [], latestDocs = [], latestNews = [] }: 
     return (
         <PublicLayout>
             <Head title="Beranda" />
-            <div className="dark relative isolate overflow-hidden border-b border-border bg-background text-foreground">
+            <div className="relative isolate overflow-hidden border-b border-border bg-background text-foreground">
                 <HeroBeams />
                 <PublicContainer className="grid gap-10 py-12 md:py-20 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16">
                     <section className="flex flex-col justify-center gap-8">

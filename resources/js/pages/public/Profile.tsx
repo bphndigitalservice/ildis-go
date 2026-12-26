@@ -1,15 +1,21 @@
 import { Head } from '@inertiajs/react';
 import { ArrowUpRightIcon } from 'lucide-react';
-import { useState } from 'react';
+import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 
 import PublicLayout from '@/components/PublicLayout';
 import { PublicEmpty, PublicPageBody, PublicPageHeader, RichText } from '@/components/PublicPage';
 import { plainText } from '@/lib/plain-text';
+import { cn } from '@/lib/utils';
 
 interface Setting {
     id: number;
     key: string;
     value?: string | null;
+}
+
+interface TocItem {
+    readonly key: string;
+    readonly label: string;
 }
 
 const textSections = [
@@ -74,6 +80,135 @@ function sectionId(key: string) {
     return key.toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
 }
 
+function ProfileToc({ items }: { items: readonly TocItem[] }) {
+    const navRef = useRef<HTMLElement>(null);
+    const linkRefs = useRef(new Map<string, HTMLAnchorElement>());
+    const [activeKey, setActiveKey] = useState(items[0]?.key ?? '');
+    const [indicator, setIndicator] = useState({ top: 0, height: 0 });
+    const itemKeys = useMemo(() => items.map((item) => item.key), [items]);
+    const currentKey = itemKeys.includes(activeKey) ? activeKey : (itemKeys[0] ?? '');
+
+    useEffect(() => {
+        if (itemKeys.length === 0) {
+            return;
+        }
+
+        let raf = 0;
+
+        function computeActive() {
+            raf = 0;
+            const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 8;
+            if (atBottom) {
+                setActiveKey(itemKeys[itemKeys.length - 1]);
+                return;
+            }
+
+            const threshold = 128;
+            let current = itemKeys[0];
+            for (const key of itemKeys) {
+                const el = document.getElementById(key);
+                if (!el) {
+                    continue;
+                }
+                if (el.getBoundingClientRect().top <= threshold) {
+                    current = key;
+                } else {
+                    break;
+                }
+            }
+            setActiveKey(current);
+        }
+
+        function onScroll() {
+            if (!raf) {
+                raf = window.requestAnimationFrame(computeActive);
+            }
+        }
+
+        computeActive();
+        window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('resize', onScroll);
+
+        return () => {
+            if (raf) {
+                window.cancelAnimationFrame(raf);
+            }
+            window.removeEventListener('scroll', onScroll);
+            window.removeEventListener('resize', onScroll);
+        };
+    }, [itemKeys]);
+
+    useEffect(() => {
+        function syncIndicator() {
+            const el = linkRefs.current.get(currentKey);
+            if (!el) {
+                return;
+            }
+            setIndicator({ top: el.offsetTop, height: el.offsetHeight });
+        }
+
+        syncIndicator();
+
+        const nav = navRef.current;
+        if (!nav) {
+            return;
+        }
+        const observer = new ResizeObserver(syncIndicator);
+        observer.observe(nav);
+        return () => observer.disconnect();
+    }, [currentKey, items]);
+
+    function handleSelect(e: MouseEvent<HTMLAnchorElement>, key: string) {
+        const target = document.getElementById(key);
+        if (!target) {
+            return;
+        }
+        e.preventDefault();
+        setActiveKey(key);
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+        window.history.replaceState(null, '', `#${key}`);
+    }
+
+    return (
+        <nav ref={navRef} aria-label="Isi halaman" className="relative border-l border-border lg:sticky lg:top-24">
+            <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -left-px w-0.5 bg-foreground transition-[transform,height,opacity] duration-300 ease-out motion-reduce:transition-none"
+                style={{
+                    transform: `translateY(${indicator.top}px)`,
+                    height: `${indicator.height}px`,
+                    opacity: indicator.height > 0 ? 1 : 0,
+                }}
+            />
+            {items.map((item) => {
+                const active = item.key === currentKey;
+                return (
+                    <a
+                        key={item.key}
+                        ref={(node) => {
+                            if (node) {
+                                linkRefs.current.set(item.key, node);
+                            } else {
+                                linkRefs.current.delete(item.key);
+                            }
+                        }}
+                        href={`#${item.key}`}
+                        aria-current={active ? 'location' : undefined}
+                        onClick={(e) => handleSelect(e, item.key)}
+                        className={cn(
+                            'flex min-h-11 items-center px-4 text-sm transition-colors hover:bg-muted hover:text-foreground lg:min-h-9',
+                            active ? 'font-medium text-foreground' : 'text-muted-foreground',
+                        )}
+                    >
+                        {item.label}
+                    </a>
+                );
+            })}
+        </nav>
+    );
+}
+
 export default function Profile({
     settings = [],
     availableFiles,
@@ -135,7 +270,7 @@ export default function Profile({
         }
     }
 
-    const contents = [
+    const contents: TocItem[] = [
         ...texts.map(({ key, label }) => ({ key, label })),
         ...images.map(({ key, label }) => ({ key, label })),
         ...(links.length > 0 ? [{ key: 'tautan', label: 'Kanal Resmi' }] : []),
@@ -143,31 +278,21 @@ export default function Profile({
 
     return (
         <PublicLayout>
-            <Head title="Profil JDIH" />
+            <Head title="Tentang Kami" />
             <PublicPageHeader
-                title="Profil JDIH"
+                title="Tentang Kami"
                 description="Sejarah, visi dan misi, dasar hukum, serta pengelola jaringan dokumentasi hukum."
             />
             <PublicPageBody className="grid items-start gap-10 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-16">
                 {contents.length > 0 ? (
                     <>
-                        <nav aria-label="Isi halaman" className="border-l border-border lg:sticky lg:top-24">
-                            {contents.map((item) => (
-                                <a
-                                    key={item.key}
-                                    href={`#${item.key}`}
-                                    className="flex min-h-11 items-center px-4 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:min-h-9"
-                                >
-                                    {item.label}
-                                </a>
-                            ))}
-                        </nav>
+                        <ProfileToc items={contents} />
                         <div className="flex min-w-0 flex-col divide-y divide-border">
                             {texts.map((section) => (
                                 <section
                                     key={section.key}
                                     id={section.key}
-                                    className="flex scroll-mt-20 flex-col gap-5 py-10 first:pt-0 last:pb-0"
+                                    className="flex scroll-mt-24 flex-col gap-5 py-10 first:pt-0 last:pb-0"
                                 >
                                     <h2 className="text-2xl font-medium tracking-tight">{section.title}</h2>
                                     <RichText html={section.body} />
@@ -177,7 +302,7 @@ export default function Profile({
                                 <section
                                     key={section.key}
                                     id={section.key}
-                                    className="flex scroll-mt-20 flex-col gap-5 py-10 first:pt-0 last:pb-0"
+                                    className="flex scroll-mt-24 flex-col gap-5 py-10 first:pt-0 last:pb-0"
                                 >
                                     <h2 className="text-2xl font-medium tracking-tight">{section.label}</h2>
                                     <img
@@ -191,7 +316,7 @@ export default function Profile({
                             {links.length > 0 ? (
                                 <section
                                     id="tautan"
-                                    className="flex scroll-mt-20 flex-col gap-5 py-10 first:pt-0 last:pb-0"
+                                    className="flex scroll-mt-24 flex-col gap-5 py-10 first:pt-0 last:pb-0"
                                 >
                                     <h2 className="text-2xl font-medium tracking-tight">Kanal Resmi</h2>
                                     <ul className="grid gap-2 sm:grid-cols-2">

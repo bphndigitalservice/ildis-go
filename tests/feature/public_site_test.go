@@ -97,7 +97,8 @@ func TestPublicSiteCatalogPUUNewsSitemapAndCommunity(t *testing.T) {
 	client.Get("/berita/kegiatan-jdih-2026").AssertOK().AssertInertia("public/NewsShow")
 
 	// Profile & Statistics
-	client.Get("/profil").AssertOK().AssertInertia("public/Profile")
+	client.Get("/tentang-kami").AssertOK().AssertInertia("public/Profile")
+	client.Get("/profil").AssertRedirect("/tentang-kami")
 	client.Get("/statistik").AssertOK().AssertInertia("public/Statistics")
 
 	// Sitemap XML lists published docs only

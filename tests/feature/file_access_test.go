@@ -177,7 +177,7 @@ func TestPublicProfileImagesAreDownloadableAndReportedWhenPresent(t *testing.T) 
 	}
 
 	client.Get("/common/dokumen/sto_pusjdihn.png").AssertOK()
-	client.Get("/profil").AssertOK().AssertInertia("public/Profile").
+	client.Get("/tentang-kami").AssertOK().AssertInertia("public/Profile").
 		AssertPropCount("availableFiles", 1).
 		AssertProp("availableFiles.0", "sto_pusjdihn.png")
 }

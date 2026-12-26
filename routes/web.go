@@ -23,6 +23,7 @@ import (
 	pubhome "app/handlers/public/home"
 	publeg "app/handlers/public/legislation"
 	pubnews "app/handlers/public/news"
+	pubnewscovers "app/handlers/public/newscovers"
 	pubpages "app/handlers/public/pages"
 	"app/models"
 )
@@ -59,9 +60,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 	// News
 	route.Get("/berita", pubnews.Index).Name("news.index")
 	route.Get("/berita/{slug}", pubnews.Show).Name("news.show")
+	route.Get("/berita/{slug}/sampul", pubnewscovers.Show).Name("news.cover")
 
 	// Profile, Statistics, Community
-	route.Get("/profil", pubpages.Profile).Name("profile")
+	route.Get("/tentang-kami", pubpages.Profile).Name("profile")
+	route.Redirect("/profil", "/tentang-kami")
 	route.Get("/statistik", pubpages.Statistics).Name("statistics")
 	route.Get("/masukan-masyarakat", pubcommunity.FeedbackCreate).Name("feedback.create")
 	route.Post("/masukan-masyarakat", pubcommunity.FeedbackStore).Name("feedback.store")

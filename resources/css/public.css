@@ -24,8 +24,7 @@
     font-family: 'Geist Variable', 'Inter Variable', sans-serif;
 }
 
-:root.dark:has(.public-site),
-.public-site .dark {
+:root.dark:has(.public-site) {
     --background: oklch(0 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.145 0 0);
@@ -71,6 +70,10 @@
 .public-site [data-slot='textarea'] {
     min-height: 9rem;
     padding-block: 0.75rem;
+}
+
+.hatch {
+    background-image: repeating-linear-gradient(135deg, var(--border) 0 1px, transparent 1px 5px);
 }
 
 /* Still, softer versions of the hero beams (resources/js/lib/hero-beams.ts),
