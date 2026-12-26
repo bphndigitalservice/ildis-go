@@ -1,7 +1,8 @@
 import { Head, useForm, usePage } from '@inertiajs/react';
-import { EyeIcon, EyeOffIcon, ScaleIcon } from 'lucide-react';
+import { EyeIcon, EyeOffIcon } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
+import { BrandLogo, CustomLogo } from '@/components/BrandLogo';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
@@ -14,18 +15,11 @@ function plainText(value: string) {
     return value.replace(/<[^>]*>/g, '').trim();
 }
 
-function LoginMark({ logoUrl, name }: { logoUrl: string; name: string }) {
-    const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
-    const showLogo = logoUrl !== '' && failedLogoUrl !== logoUrl;
-
-    if (showLogo) {
-        return <img src={logoUrl} alt="" className="h-8 w-auto" onError={() => setFailedLogoUrl(logoUrl)} />;
-    }
-
+function LoginMark({ name, logo }: { name: string; logo?: string }) {
     return (
-        <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <ScaleIcon aria-hidden="true" />
-            <span className="sr-only">{name}</span>
+        <div className="flex items-center gap-2.5">
+            <BrandLogo alt={name} width={32} height={32} className="h-8 w-auto" />
+            <CustomLogo src={logo} alt="" width={32} height={32} className="h-8 w-auto" />
         </div>
     );
 }
@@ -57,7 +51,6 @@ function LoginPanel() {
 export default function Login() {
     const { props } = usePage<SharedProps>();
     const siteName = plainText(props.site?.instansi ?? '') || 'ILDIS Admin';
-    const logoUrl = props.site?.logo?.trim() ?? '';
     const [passwordVisible, setPasswordVisible] = useState(false);
     const form = useForm({
         username: '',
@@ -77,7 +70,7 @@ export default function Login() {
                 <div className="flex items-center justify-center px-6 py-10">
                     <div className="flex w-full max-w-sm flex-col gap-6">
                         <div className="flex flex-col items-center gap-3 text-center">
-                            <LoginMark logoUrl={logoUrl} name={siteName} />
+                            <LoginMark name={siteName} logo={props.site?.logo} />
                             <div className="flex flex-col gap-0.5">
                                 <h1 className="font-heading text-xl font-semibold tracking-tight">
                                     Sign in to {siteName}

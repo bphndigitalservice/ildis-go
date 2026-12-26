@@ -1,6 +1,6 @@
 import { CircleAlertIcon, FileIcon, PlusIcon, XIcon } from 'lucide-react';
 
-import { Alert, AlertDescription, AlertTitle } from '@/components/reui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { formatBytes, useFileUpload, type FileMetadata } from '@/hooks/use-file-upload';
 import { cn } from '@/lib/utils';
@@ -13,6 +13,7 @@ export function DocumentFileDrop({
     invalid,
     existingFileName,
     hint,
+    pickLabel = 'Pilih berkas',
     onFile,
 }: {
     id: string;
@@ -22,6 +23,7 @@ export function DocumentFileDrop({
     invalid?: boolean;
     existingFileName?: string | null;
     hint: string;
+    pickLabel?: string;
     onFile: (file: File | null) => void;
 }) {
     const [
@@ -60,7 +62,7 @@ export function DocumentFileDrop({
                 />
                 <Button type="button" size="sm" onClick={openFileDialog}>
                     <PlusIcon data-icon="inline-start" aria-hidden />
-                    Pilih berkas
+                    {pickLabel}
                 </Button>
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                     {selected ? (
@@ -75,7 +77,7 @@ export function DocumentFileDrop({
                                 type="button"
                                 variant="outline"
                                 size="icon-sm"
-                                className="absolute -end-2 -top-2 rounded-full opacity-0 transition-opacity group-hover/item:opacity-100"
+                                className="absolute -end-2 -top-2 rounded-full"
                                 aria-label="Hapus berkas"
                                 onClick={() => removeFile(selected.id)}
                             >
@@ -83,7 +85,7 @@ export function DocumentFileDrop({
                             </Button>
                         </div>
                     ) : (
-                        <p className="truncate text-sm text-muted-foreground">{existingFileName || hint}</p>
+                        <p className="text-sm text-muted-foreground">{existingFileName || hint}</p>
                     )}
                 </div>
                 {selected ? (

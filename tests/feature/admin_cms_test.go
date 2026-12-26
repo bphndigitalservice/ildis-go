@@ -153,6 +153,6 @@ func TestAdminDocumentsCanBeSearchedByKeyword(t *testing.T) {
 		AssertOK().
 		AssertInertia("admin/documents/Index").
 		AssertProp("filters.q", "tesla").
-		AssertPropCount("documents", 1).
-		AssertProp("documents.0.title", "Tesla Regulation")
+		AssertPropCount("documents.data", 1).
+		AssertProp("documents.data.0.title", "Tesla Regulation")
 }

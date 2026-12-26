@@ -2,9 +2,9 @@ import { Head, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
 import PublicLayout from '@/components/PublicLayout';
+import { PublicPageBody, PublicPageHeader } from '@/components/PublicPage';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
@@ -32,17 +32,17 @@ export default function Survey({ options = [] }: { options: Option[] }) {
     return (
         <PublicLayout>
             <Head title="Survei Kepuasan" />
-            <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
+            <PublicPageHeader
+                title="Survei Kepuasan Layanan"
+                description="Penilaian Anda membantu kami memperbaiki layanan informasi hukum."
+            />
+            <PublicPageBody>
+            <div className="flex w-full max-w-xl flex-col gap-6">
                 {status ? (
                     <Alert>
                         <AlertDescription>{status}</AlertDescription>
                     </Alert>
                 ) : null}
-                <Card>
-                    <CardHeader>
-                        <h1 className="text-2xl font-semibold tracking-tight">Survei Kepuasan Layanan</h1>
-                    </CardHeader>
-                    <CardContent>
                         <form onSubmit={handleSubmit}>
                             <FieldGroup>
                                 <FieldSet>
@@ -53,7 +53,7 @@ export default function Survey({ options = [] }: { options: Option[] }) {
                                         onValueChange={(value) => form.setData('satisfaction_option_id', Number(value))}
                                     >
                                         {options.map((opt) => (
-                                            <Field key={opt.id} orientation="horizontal">
+                                            <Field key={opt.id} orientation="horizontal" className="min-h-11 items-center">
                                                 <RadioGroupItem value={String(opt.id)} id={`satisfaction-${opt.id}`} />
                                                 <FieldLabel htmlFor={`satisfaction-${opt.id}`} className="font-normal">
                                                     {opt.label}
@@ -66,11 +66,10 @@ export default function Survey({ options = [] }: { options: Option[] }) {
                                     ) : null}
                                 </FieldSet>
                                 <Field data-invalid={form.errors.comment ? true : undefined}>
-                                    <FieldLabel htmlFor="survey-comment">Saran tambahan</FieldLabel>
+                                    <FieldLabel htmlFor="survey-comment">Saran tambahan (opsional)</FieldLabel>
                                     <Textarea
                                         id="survey-comment"
                                         name="comment"
-                                        placeholder="Saran tambahan (opsional)"
                                         rows={3}
                                         value={form.data.comment}
                                         onChange={(e) => form.setData('comment', e.target.value)}
@@ -78,15 +77,14 @@ export default function Survey({ options = [] }: { options: Option[] }) {
                                     />
                                     {form.errors.comment ? <FieldError>{form.errors.comment}</FieldError> : null}
                                 </Field>
-                                <Button type="submit" disabled={form.processing}>
+                                <Button type="submit" disabled={form.processing} className="h-11 w-fit px-6">
                                     {form.processing ? <Spinner data-icon="inline-start" /> : null}
                                     Kirim Survei
                                 </Button>
                             </FieldGroup>
                         </form>
-                    </CardContent>
-                </Card>
             </div>
+            </PublicPageBody>
         </PublicLayout>
     );
 }

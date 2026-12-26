@@ -156,3 +156,28 @@ func TestUnpublishedAttachmentMatchingLogoFilenameStaysPrivate(t *testing.T) {
 		t.Fatalf("expected 403 or 404 for unpublished attachment named like the site logo, got %d", res.Status)
 	}
 }
+
+func TestPublicProfileImagesAreDownloadableAndReportedWhenPresent(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("local"))
+	ctx := client.Context()
+
+	if err := appstorage.Put(ctx, "local", "dokumen/sto_pusjdihn.png", bytes.NewReader([]byte("PNGSTO")), "image/png"); err != nil {
+		t.Fatal(err)
+	}
+
+	present := "sto_pusjdihn.png"
+	missing := "sop.png"
+	for _, item := range []models.SiteSetting{
+		{Key: "strukturjdih", Value: &present},
+		{Key: "sop", Value: &missing},
+	} {
+		if err := model.Create(ctx, &item); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	client.Get("/common/dokumen/sto_pusjdihn.png").AssertOK()
+	client.Get("/profil").AssertOK().AssertInertia("public/Profile").
+		AssertPropCount("availableFiles", 1).
+		AssertProp("availableFiles.0", "sto_pusjdihn.png")
+}

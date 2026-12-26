@@ -28,6 +28,9 @@ const gridI18n = {
         paginationInfo: ({ from, to, count }: { from: number; to: number; count: number }) =>
             `${from} - ${to} dari ${count}`,
         goToPage: (page: number) => `Halaman ${page}`,
+        previousPage: 'Halaman sebelumnya',
+        nextPage: 'Halaman berikutnya',
+        loading: 'Memuat...',
     },
 };
 
@@ -103,6 +106,7 @@ export function RecordsGrid<T extends object>({
     pageIndex = 0,
     pageSize = 20,
     onPaginationChange,
+    cellSelection = true,
 }: {
     data: T[];
     columns: ColumnDef<DataGridFeatures, T>[];
@@ -116,6 +120,7 @@ export function RecordsGrid<T extends object>({
     pageIndex?: number;
     pageSize?: number;
     onPaginationChange?: (next: PaginationState) => void;
+    cellSelection?: boolean;
 }) {
     const [sorting, setSorting] = useState<SortingState>([]);
     const [pagination, setPagination] = useState<PaginationState>({
@@ -184,7 +189,7 @@ export function RecordsGrid<T extends object>({
             }}
             tableLayout={{
                 dense: true,
-                cellSelection: true,
+                cellSelection,
                 cellBorder: true,
                 columnsResizable: true,
                 columnsPinnable: true,
@@ -200,7 +205,7 @@ export function RecordsGrid<T extends object>({
                 <DataGridScrollArea>
                     <DataGridTable />
                 </DataGridScrollArea>
-                <DataGridCellSelection />
+                {cellSelection ? <DataGridCellSelection /> : null}
             </DataGridContainer>
             <div className="px-4 py-3">
                 <DataGridPagination sizes={[10, 20, 50, 100]} />

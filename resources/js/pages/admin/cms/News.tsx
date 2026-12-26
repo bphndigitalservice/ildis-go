@@ -65,7 +65,7 @@ export default function NewsIndex({ news }: { news: NewsRow[] }) {
     );
 
     return (
-        <AdminLayout title="News">
+        <AdminLayout title="Berita">
             <div className="flex justify-end">
                 <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
                     <PlusIcon data-icon="inline-start" />

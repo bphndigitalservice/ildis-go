@@ -1,7 +1,7 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 
 import PublicLayout from '@/components/PublicLayout';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { PublicEmpty, PublicPageBody, PublicPageHeader, RecordList, RecordRow } from '@/components/PublicPage';
 
 interface Draft {
     id: number;
@@ -15,21 +15,29 @@ export default function LegislationIndex({ drafts = [] }: { drafts: Draft[] }) {
     return (
         <PublicLayout>
             <Head title="Pembentukan PUU" />
-            <div className="flex flex-col gap-6">
-                <h1 className="text-2xl font-semibold tracking-tight">Pembentukan Peraturan Perundang-undangan</h1>
-                <div className="flex flex-col gap-3">
-                    {drafts.map((d) => (
-                        <Link key={d.id} href={`/pembentukan-puu/${d.slug || d.id}`} className="block">
-                            <Card size="sm">
-                                <CardHeader>
-                                    <CardTitle>{d.title}</CardTitle>
-                                    {d.year ? <CardDescription>Tahun {d.year}</CardDescription> : null}
-                                </CardHeader>
-                            </Card>
-                        </Link>
-                    ))}
-                </div>
-            </div>
+            <PublicPageHeader
+                title="Pembentukan Peraturan Perundang-undangan"
+                description="Rancangan peraturan yang sedang disusun."
+            />
+            <PublicPageBody>
+                {drafts.length > 0 ? (
+                    <RecordList>
+                        {drafts.map((d) => (
+                            <RecordRow
+                                key={d.id}
+                                href={`/pembentukan-puu/${d.slug || d.id}`}
+                                title={d.title}
+                                meta={d.year ? `Tahun ${d.year}` : null}
+                            />
+                        ))}
+                    </RecordList>
+                ) : (
+                    <PublicEmpty
+                        title="Belum ada rancangan"
+                        description="Rancangan peraturan yang diterbitkan akan tampil di sini."
+                    />
+                )}
+            </PublicPageBody>
         </PublicLayout>
     );
 }

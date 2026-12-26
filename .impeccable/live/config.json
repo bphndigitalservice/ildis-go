@@ -1,6 +1,6 @@
 {
-  "files": ["resources/views/app.html"],
-  "insertBefore": "</body>",
-  "commentSyntax": "html",
-  "cspChecked": true
+    "files": ["resources/views/app.html"],
+    "insertBefore": "</body>",
+    "commentSyntax": "html",
+    "cspChecked": true
 }

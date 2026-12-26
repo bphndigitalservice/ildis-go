@@ -1,7 +1,8 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 
 import PublicLayout from '@/components/PublicLayout';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { PublicEmpty, PublicPageBody, PublicPageHeader, RecordList, RecordRow } from '@/components/PublicPage';
+import { formatDate } from '@/lib/datetime';
 
 interface NewsItem {
     id: number;
@@ -14,21 +15,23 @@ export default function NewsIndex({ news = [] }: { news: NewsItem[] }) {
     return (
         <PublicLayout>
             <Head title="Berita" />
-            <div className="flex flex-col gap-6">
-                <h1 className="text-2xl font-semibold tracking-tight">Berita JDIH</h1>
-                <div className="flex flex-col gap-3">
-                    {news.map((n) => (
-                        <Link key={n.id} href={`/berita/${n.slug || n.id}`} className="block">
-                            <Card size="sm">
-                                <CardHeader>
-                                    <CardTitle>{n.title}</CardTitle>
-                                    <CardDescription>{n.published_date.slice(0, 10)}</CardDescription>
-                                </CardHeader>
-                            </Card>
-                        </Link>
-                    ))}
-                </div>
-            </div>
+            <PublicPageHeader title="Berita JDIH" description="Kabar dan kegiatan pengelolaan dokumentasi hukum." />
+            <PublicPageBody>
+                {news.length > 0 ? (
+                    <RecordList>
+                        {news.map((n) => (
+                            <RecordRow
+                                key={n.id}
+                                href={`/berita/${n.slug || n.id}`}
+                                title={n.title}
+                                meta={formatDate(n.published_date)}
+                            />
+                        ))}
+                    </RecordList>
+                ) : (
+                    <PublicEmpty title="Belum ada berita" description="Berita yang diterbitkan akan tampil di sini." />
+                )}
+            </PublicPageBody>
         </PublicLayout>
     );
 }

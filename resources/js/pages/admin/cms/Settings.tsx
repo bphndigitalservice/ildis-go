@@ -119,7 +119,7 @@ export default function SettingsIndex({ settings, feedback }: { settings: Settin
     );
 
     return (
-        <AdminLayout title="Site Metadata">
+        <AdminLayout title="Metadata situs">
             <div className="flex justify-end">
                 <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
                     <PlusIcon data-icon="inline-start" />

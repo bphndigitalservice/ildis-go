@@ -2,9 +2,9 @@ import { Head, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
 import PublicLayout from '@/components/PublicLayout';
+import { PublicPageBody, PublicPageHeader } from '@/components/PublicPage';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
@@ -29,17 +29,17 @@ export default function Feedback() {
     return (
         <PublicLayout>
             <Head title="Masukan Masyarakat" />
-            <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
+            <PublicPageHeader
+                title="Masukan Masyarakat"
+                description="Sampaikan saran, pertanyaan, atau koreksi atas layanan dan dokumen di portal ini."
+            />
+            <PublicPageBody>
+            <div className="flex w-full max-w-xl flex-col gap-6">
                 {status ? (
                     <Alert>
                         <AlertDescription>{status}</AlertDescription>
                     </Alert>
                 ) : null}
-                <Card>
-                    <CardHeader>
-                        <h1 className="text-2xl font-semibold tracking-tight">Masukan Masyarakat</h1>
-                    </CardHeader>
-                    <CardContent>
                         <form onSubmit={handleSubmit}>
                             <FieldGroup>
                                 <Field data-invalid={form.errors.sender_name ? true : undefined}>
@@ -47,7 +47,7 @@ export default function Feedback() {
                                     <Input
                                         id="sender_name"
                                         name="sender_name"
-                                        placeholder="Nama Pengirim"
+                                        autoComplete="name"
                                         value={form.data.sender_name}
                                         onChange={(e) => form.setData('sender_name', e.target.value)}
                                         required
@@ -58,12 +58,13 @@ export default function Feedback() {
                                     ) : null}
                                 </Field>
                                 <Field data-invalid={form.errors.sender_email ? true : undefined}>
-                                    <FieldLabel htmlFor="sender_email">Email</FieldLabel>
+                                    <FieldLabel htmlFor="sender_email">Email (opsional)</FieldLabel>
                                     <Input
                                         id="sender_email"
                                         name="sender_email"
                                         type="email"
-                                        placeholder="Email"
+                                        autoComplete="email"
+                                        placeholder="nama@contoh.id"
                                         value={form.data.sender_email}
                                         onChange={(e) => form.setData('sender_email', e.target.value)}
                                         aria-invalid={form.errors.sender_email ? true : undefined}
@@ -77,7 +78,6 @@ export default function Feedback() {
                                     <Textarea
                                         id="comment"
                                         name="comment"
-                                        placeholder="Masukan atau komentar..."
                                         rows={4}
                                         value={form.data.comment}
                                         onChange={(e) => form.setData('comment', e.target.value)}
@@ -86,15 +86,14 @@ export default function Feedback() {
                                     />
                                     {form.errors.comment ? <FieldError>{form.errors.comment}</FieldError> : null}
                                 </Field>
-                                <Button type="submit" disabled={form.processing}>
+                                <Button type="submit" disabled={form.processing} className="h-11 w-fit px-6">
                                     {form.processing ? <Spinner data-icon="inline-start" /> : null}
                                     Kirim Masukan
                                 </Button>
                             </FieldGroup>
                         </form>
-                    </CardContent>
-                </Card>
             </div>
+            </PublicPageBody>
         </PublicLayout>
     );
 }

@@ -1,7 +1,8 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { type FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 
 import { AdminLayout } from '@/components/AdminLayout';
+import { ConfirmDelete } from '@/components/ConfirmDelete';
 import {
     DocumentFormFields,
     emptyDocumentForm,
@@ -14,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import { documentPath } from '@/lib/document-types';
 
 interface DocumentData {
     id: number;
@@ -29,6 +31,7 @@ interface DocumentData {
     abstract?: string | null;
     is_published: boolean;
     is_featured?: boolean;
+    slug?: string | null;
 }
 
 interface Attachment {
@@ -85,6 +88,8 @@ export default function DocumentFormPage({
     lookups?: DocumentLookups;
 }) {
     const isEdit = Boolean(document);
+    const [pendingAttachment, setPendingAttachment] = useState<Attachment | null>(null);
+    const [deletingAttachment, setDeletingAttachment] = useState(false);
 
     const form = useForm(
         emptyDocumentForm({
@@ -152,12 +157,30 @@ export default function DocumentFormPage({
         idPrefix: 'document',
         fileRequired: !isEdit || attachments.length === 0,
         isEdit,
-        existingFileName: attachments[0]?.title ?? document?.abstract,
+        existingFileName: attachments[0]?.title ?? null,
         onChange: (patch: Partial<typeof form.data>) => form.setData({ ...form.data, ...patch }),
     };
 
     return (
-        <AdminLayout title={isEdit ? `Edit Dokumen #${document?.id}` : 'Tambah Dokumen Baru'}>
+        <AdminLayout
+            title={isEdit ? `Edit: ${document?.title ?? 'Dokumen'}` : 'Tambah Dokumen'}
+            crumbs={[{ href: '/admin/documents', label: 'Dokumen Hukum' }]}
+        >
+            <div className="flex flex-col gap-1">
+                <h1 className="text-sm font-semibold tracking-tight">
+                    {isEdit ? `Edit: ${document?.title ?? 'Dokumen'}` : 'Tambah Dokumen'}
+                </h1>
+                {isEdit && document?.is_published ? (
+                    <a
+                        href={documentPath(document.document_type_code, document.slug, document.id)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+                    >
+                        Lihat di portal
+                    </a>
+                ) : null}
+            </div>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <Button variant="outline" size="sm" render={<Link href="/admin/documents" />} nativeButton={false}>
                     Kembali
@@ -171,6 +194,7 @@ export default function DocumentFormPage({
             <div className={isEdit ? 'grid grid-cols-1 gap-6 lg:grid-cols-3' : 'flex flex-col gap-6'}>
                 <form
                     id="document-form"
+                    noValidate
                     onSubmit={submitDocument}
                     className={isEdit ? 'flex flex-col gap-6 lg:col-span-2' : 'flex flex-col gap-6'}
                 >
@@ -198,7 +222,9 @@ export default function DocumentFormPage({
                         <FramePanel>
                             <FrameHeader>
                                 <FrameTitle>Publikasi</FrameTitle>
-                                <FrameDescription>Atur tampilan dokumen di beranda dan katalog.</FrameDescription>
+                                <FrameDescription>
+                                    Draft tidak tampil di portal. Publikasikan hanya jika berkas boleh diunduh publik.
+                                </FrameDescription>
                             </FrameHeader>
                             <DocumentFormFields {...fieldProps} part="publish" />
                         </FramePanel>
@@ -213,7 +239,7 @@ export default function DocumentFormPage({
                                 <FrameDescription>Tambah berkas tanpa menghapus file wajib.</FrameDescription>
                             </FrameHeader>
                             <div className="flex flex-col gap-4">
-                                <form onSubmit={submitAttachment}>
+                                <form noValidate onSubmit={submitAttachment}>
                                     <FieldGroup>
                                         <Field>
                                             <FieldLabel htmlFor="attachment_title">Judul lampiran</FieldLabel>
@@ -252,11 +278,7 @@ export default function DocumentFormPage({
                                                     type="button"
                                                     variant="destructive"
                                                     size="sm"
-                                                    onClick={() =>
-                                                        router.delete(
-                                                            `/admin/documents/${document.id}/attachments/${att.id}`,
-                                                        )
-                                                    }
+                                                    onClick={() => setPendingAttachment(att)}
                                                 >
                                                     Hapus
                                                 </Button>
@@ -264,13 +286,39 @@ export default function DocumentFormPage({
                                         ))}
                                     </ul>
                                 ) : (
-                                    <p className="text-sm text-muted-foreground">File dokumen hukum wajib diunggah.</p>
+                                    <p className="text-sm text-muted-foreground">
+                                        Belum ada lampiran. File dokumen hukum wajib diunggah.
+                                    </p>
                                 )}
                             </div>
                         </FramePanel>
                     </Frame>
                 ) : null}
             </div>
+
+            <ConfirmDelete
+                open={pendingAttachment !== null}
+                title="Hapus lampiran?"
+                description={
+                    pendingAttachment
+                        ? `Yakin akan menghapus ${pendingAttachment.title}. Berkas ini tidak lagi tersedia untuk diunduh.`
+                        : ''
+                }
+                pending={deletingAttachment}
+                onOpenChange={(open) => {
+                    if (!open && !deletingAttachment) setPendingAttachment(null);
+                }}
+                onConfirm={() => {
+                    if (!document || !pendingAttachment) return;
+                    setDeletingAttachment(true);
+                    router.delete(`/admin/documents/${document.id}/attachments/${pendingAttachment.id}`, {
+                        onFinish: () => {
+                            setDeletingAttachment(false);
+                            setPendingAttachment(null);
+                        },
+                    });
+                }}
+            />
         </AdminLayout>
     );
 }

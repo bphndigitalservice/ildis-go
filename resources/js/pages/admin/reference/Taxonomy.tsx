@@ -87,7 +87,7 @@ export default function Taxonomy({
     const loading = useInertiaLoading();
 
     return (
-        <AdminLayout title="Taxonomi">
+        <AdminLayout title="Taksonomi">
             <div className="flex flex-col gap-6">
                 <TaxonomyGrid
                     title="Bahasa"

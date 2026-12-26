@@ -1,0 +1,121 @@
+/* Public portal tokens, measured from payloadcms.com (light and dark).
+   Set on the root while a public page is mounted, so menus and sheets that
+   portal to <body> match and the admin shell keeps its own theme. */
+
+:root:has(.public-site) {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.145 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.371 0 0);
+    --accent: oklch(0.96 0 0);
+    --accent-foreground: oklch(0.145 0 0);
+    --border: oklch(0.88 0 0);
+    --input: oklch(0.88 0 0);
+    --ring: oklch(0.145 0 0);
+    --radius: 0.25rem;
+    font-family: 'Geist Variable', 'Inter Variable', sans-serif;
+}
+
+:root.dark:has(.public-site) {
+    --background: oklch(0 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.145 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.145 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.985 0 0);
+    --primary-foreground: oklch(0.145 0 0);
+    --secondary: oklch(0.2 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.18 0 0);
+    --muted-foreground: oklch(0.82 0 0);
+    --accent: oklch(0.22 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --border: oklch(1 0 0 / 16%);
+    --input: oklch(1 0 0 / 18%);
+    --ring: oklch(0.82 0 0);
+}
+
+:root:has(.public-site) .font-heading {
+    font-family: inherit;
+}
+
+.public-site :where(a, button, [role='button']) {
+    cursor: pointer;
+}
+
+.public-site :where(h1, h2) {
+    text-wrap: balance;
+}
+
+/* The shared controls are sized for the dense admin shell. */
+.public-site :is([data-slot='button'], [data-slot='field-label'], [data-slot='field-legend'], [data-slot='table']) {
+    font-size: 0.875rem;
+}
+
+.public-site :is([data-slot='input'], [data-slot='textarea']) {
+    min-height: 2.75rem;
+    padding-inline: 0.875rem;
+    font-size: 1rem;
+}
+
+.public-site [data-slot='textarea'] {
+    min-height: 9rem;
+    padding-block: 0.75rem;
+}
+
+/* Film grain over a soft glow, kept faint and faded toward the text.
+   Painted below the content of the isolated band. */
+.grain {
+    --grain-origin: 100% 0%;
+    --grain-ink: 0.17;
+    --grain-glow: 4%;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+}
+
+.grain-rise {
+    --grain-origin: 100% 100%;
+}
+
+.dark .grain {
+    --grain-ink: 0.24;
+    --grain-glow: 9%;
+}
+
+.grain::before,
+.grain::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+}
+
+.grain::before {
+    background: radial-gradient(
+        ellipse 75% 130% at var(--grain-origin),
+        color-mix(in oklch, var(--foreground) var(--grain-glow), transparent),
+        transparent
+    );
+}
+
+.grain::after {
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.6 0 0 0 -1.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")
+        0 0 / 160px;
+    opacity: var(--grain-ink);
+    mask-image: radial-gradient(ellipse 70% 130% at var(--grain-origin), #000, transparent);
+}
+
+.dark .grain::after {
+    filter: invert(1);
+}

@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 
 import { AdminLayout } from '@/components/AdminLayout';
-import { Badge } from '@/components/ui/badge';
+import { Badge } from '@/components/reui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface Summary {
@@ -32,7 +32,7 @@ export default function Dashboard({ summary, recent_logs = [] }: { summary: Summ
     ];
 
     return (
-        <AdminLayout title="Dashboard">
+        <AdminLayout title="Dasbor">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {cards.map((card) => (
                     <Link key={card.label} href={card.href} className="block">
@@ -61,7 +61,7 @@ export default function Dashboard({ summary, recent_logs = [] }: { summary: Summ
                                     className="flex items-center justify-between gap-4 border-b py-2.5 last:border-b-0"
                                 >
                                     <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                        <Badge variant="secondary">{log.action ?? 'event'}</Badge>
+                                        <Badge variant="outline">{log.action ?? 'event'}</Badge>
                                         <span className="text-sm">{log.description ?? '-'}</span>
                                     </div>
                                     <span className="shrink-0 text-xs text-muted-foreground">

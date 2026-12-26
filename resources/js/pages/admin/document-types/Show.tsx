@@ -4,6 +4,7 @@ import { AdminLayout } from '@/components/AdminLayout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { formatDateTime } from '@/lib/datetime';
 
 interface DocumentTypeData {
     id: number;
@@ -43,8 +44,8 @@ export default function DocumentTypeShow({
         { label: 'Integrasi', value: document_type.is_integrated ? 'Ya' : 'Tidak' },
         { label: 'Dibuat oleh', value: document_type.created_by ? String(document_type.created_by) : '-' },
         { label: 'Diubah oleh', value: document_type.updated_by ? String(document_type.updated_by) : '-' },
-        { label: 'Dibuat pada', value: document_type.created_at ?? '-' },
-        { label: 'Diubah pada', value: document_type.updated_at ?? '-' },
+        { label: 'Dibuat pada', value: formatDateTime(document_type.created_at) },
+        { label: 'Diubah pada', value: formatDateTime(document_type.updated_at) },
     ];
 
     return (

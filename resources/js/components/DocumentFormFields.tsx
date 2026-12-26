@@ -1,6 +1,26 @@
+import { useState } from 'react';
+
 import { DocumentFileDrop } from '@/components/DocumentFileDrop';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import {
+    Combobox,
+    ComboboxContent,
+    ComboboxEmpty,
+    ComboboxInput,
+    ComboboxItem,
+    ComboboxList,
+} from '@/components/ui/combobox';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -74,7 +94,7 @@ export function emptyDocumentForm(overrides: Partial<DocumentFormData> = {}): Do
         document_type_code: 1,
         document_type_id: 0,
         title: '',
-        publication_year: '',
+        publication_year: String(new Date().getFullYear()),
         publication_place: '',
         regulation_number: '',
         enacted_date: '',
@@ -143,6 +163,15 @@ const cassationItems = [
     { label: 'Peninjauan Kembali', value: 'Peninjauan Kembali' },
 ];
 
+const pinnedJenis = [
+    'UNDANG-UNDANG',
+    'PERATURAN PEMERINTAH',
+    'PERATURAN PRESIDEN',
+    'PERATURAN DAERAH PROVINSI',
+    'PERATURAN DAERAH KABUPATEN',
+    'PERATURAN DAERAH KOTA',
+];
+
 function childrenOf(types: DocumentTypeOption[], parentId: number): DocumentTypeOption[] {
     return types.filter((type) => type.parent_id === parentId);
 }
@@ -186,6 +215,19 @@ function OptionSelect({
     invalid?: boolean;
     onChange: (value: string) => void;
 }) {
+    if (items.length > 8) {
+        return (
+            <OptionCombobox
+                id={id}
+                value={value}
+                placeholder={placeholder}
+                items={items}
+                invalid={invalid}
+                onChange={onChange}
+            />
+        );
+    }
+
     return (
         <Select items={items} value={value || null} onValueChange={(next) => onChange(next ?? '')}>
             <SelectTrigger id={id} size="sm" className="w-full" aria-invalid={invalid ? true : undefined}>
@@ -202,6 +244,56 @@ function OptionSelect({
             </SelectContent>
         </Select>
     );
+}
+
+function OptionCombobox({
+    id,
+    value,
+    placeholder,
+    items,
+    invalid,
+    onChange,
+}: {
+    id: string;
+    value: string;
+    placeholder: string;
+    items: { label: string; value: string }[];
+    invalid?: boolean;
+    onChange: (value: string) => void;
+}) {
+    const selected = items.find((item) => item.value === value) ?? null;
+
+    return (
+        <Combobox
+            items={items}
+            value={selected}
+            onValueChange={(item) => onChange(item?.value ?? '')}
+            itemToStringLabel={(item) => item?.label ?? ''}
+            isItemEqualToValue={(item, current) => item?.value === current?.value}
+        >
+            <ComboboxInput
+                id={id}
+                placeholder={placeholder}
+                aria-invalid={invalid ? true : undefined}
+                showClear
+                className="w-full"
+            />
+            <ComboboxContent>
+                <ComboboxEmpty>Tidak ada yang cocok.</ComboboxEmpty>
+                <ComboboxList>
+                    {(item: { label: string; value: string }) => (
+                        <ComboboxItem key={item.value} value={item}>
+                            {item.label}
+                        </ComboboxItem>
+                    )}
+                </ComboboxList>
+            </ComboboxContent>
+        </Combobox>
+    );
+}
+
+function RequiredMark() {
+    return <span className="text-muted-foreground"> (wajib)</span>;
 }
 
 export function DocumentFormFields({
@@ -231,7 +323,16 @@ export function DocumentFormFields({
     const jenisOptions = childrenOf(documentTypes, rootId);
     const { jenisId, bentukId } = selectionFromTypeId(documentTypes, data.document_type_id, data.document_type_code);
     const bentukOptions = jenisId ? childrenOf(documentTypes, jenisId) : [];
-    const jenisItems = jenisOptions.map((type) => ({ label: type.name, value: String(type.id) }));
+    const jenisItems = jenisOptions
+        .map((type) => ({ label: type.name, value: String(type.id) }))
+        .sort((left, right) => {
+            const leftPin = pinnedJenis.indexOf(left.label);
+            const rightPin = pinnedJenis.indexOf(right.label);
+            const leftRank = leftPin === -1 ? pinnedJenis.length : leftPin;
+            const rightRank = rightPin === -1 ? pinnedJenis.length : rightPin;
+            if (leftRank !== rightRank) return leftRank - rightRank;
+            return left.label.localeCompare(right.label, 'id');
+        });
     const bentukItems = bentukOptions.map((type) => ({ label: type.name, value: String(type.id) }));
     const languageItems = namedItems(lookups.languages);
     const legalFieldItems = namedItems(lookups.legal_fields);
@@ -244,6 +345,7 @@ export function DocumentFormFields({
     const showMeta = part === 'all' || part === 'meta';
     const showFiles = part === 'all' || part === 'files';
     const showPublish = part === 'all' || part === 'publish';
+    const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
 
     function selectType(code: number) {
         onChange({ document_type_code: code, document_type_id: 0 });
@@ -284,25 +386,16 @@ export function DocumentFormFields({
                         <Field data-invalid={errors.document_type_id ? true : undefined}>
                             <FieldLabel htmlFor={`${idPrefix}-document_type_id`}>
                                 {subtypeLabels[data.document_type_code] ?? 'Jenis Dokumen'}
+                                <RequiredMark />
                             </FieldLabel>
-                            <Select
+                            <OptionSelect
+                                id={`${idPrefix}-document_type_id`}
+                                value={jenisId ? String(jenisId) : ''}
+                                placeholder="Pilih jenis"
                                 items={jenisItems}
-                                value={jenisId ? String(jenisId) : null}
-                                onValueChange={(value) => selectJenis(Number(value ?? 0))}
-                            >
-                                <SelectTrigger id={`${idPrefix}-document_type_id`} size="sm" className="w-full">
-                                    <SelectValue placeholder="Pilih jenis" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectGroup>
-                                        {jenisItems.map((item) => (
-                                            <SelectItem key={item.value} value={item.value}>
-                                                {item.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectGroup>
-                                </SelectContent>
-                            </Select>
+                                invalid={Boolean(errors.document_type_id)}
+                                onChange={(value) => selectJenis(Number(value || 0))}
+                            />
                             {errors.document_type_id && bentukOptions.length === 0 ? (
                                 <FieldError>{errors.document_type_id}</FieldError>
                             ) : null}
@@ -311,7 +404,10 @@ export function DocumentFormFields({
 
                     {bentukOptions.length > 0 ? (
                         <Field data-invalid={errors.document_type_id ? true : undefined}>
-                            <FieldLabel htmlFor={`${idPrefix}-bentuk`}>Bentuk Peraturan</FieldLabel>
+                            <FieldLabel htmlFor={`${idPrefix}-bentuk`}>
+                                Bentuk Peraturan
+                                <RequiredMark />
+                            </FieldLabel>
                             <Select
                                 items={bentukItems}
                                 value={bentukId ? String(bentukId) : null}
@@ -335,7 +431,10 @@ export function DocumentFormFields({
                     ) : null}
 
                     <Field data-invalid={errors.title ? true : undefined}>
-                        <FieldLabel htmlFor={`${idPrefix}-title`}>{isPutusan ? 'Judul Putusan' : 'Judul'}</FieldLabel>
+                        <FieldLabel htmlFor={`${idPrefix}-title`}>
+                            {isPutusan ? 'Judul Putusan' : 'Judul'}
+                            <RequiredMark />
+                        </FieldLabel>
                         <Textarea
                             id={`${idPrefix}-title`}
                             required
@@ -344,6 +443,7 @@ export function DocumentFormFields({
                             onChange={(e) => onChange({ title: e.target.value })}
                             aria-invalid={errors.title ? true : undefined}
                         />
+                        <FieldDescription>Gunakan judul resmi dokumen.</FieldDescription>
                         {errors.title ? <FieldError>{errors.title}</FieldError> : null}
                     </Field>
 
@@ -351,6 +451,7 @@ export function DocumentFormFields({
                         <Field data-invalid={errors.regulation_number ? true : undefined}>
                             <FieldLabel htmlFor={`${idPrefix}-regulation_number`}>
                                 {isPutusan ? 'Nomor Putusan' : 'Nomor Peraturan'}
+                                <RequiredMark />
                             </FieldLabel>
                             <Input
                                 id={`${idPrefix}-regulation_number`}
@@ -400,6 +501,7 @@ export function DocumentFormFields({
                         <Field data-invalid={errors.publication_year ? true : undefined}>
                             <FieldLabel htmlFor={`${idPrefix}-publication_year`}>
                                 {isMonografi ? 'Tahun Terbit' : 'Tahun'}
+                                <RequiredMark />
                             </FieldLabel>
                             <OptionSelect
                                 id={`${idPrefix}-publication_year`}
@@ -413,7 +515,10 @@ export function DocumentFormFields({
                         </Field>
                         {isMonografi ? (
                             <Field data-invalid={errors.publisher ? true : undefined}>
-                                <FieldLabel htmlFor={`${idPrefix}-publisher`}>Penerbit</FieldLabel>
+                                <FieldLabel htmlFor={`${idPrefix}-publisher`}>
+                                    Penerbit
+                                    <RequiredMark />
+                                </FieldLabel>
                                 <Input
                                     id={`${idPrefix}-publisher`}
                                     type="text"
@@ -431,6 +536,7 @@ export function DocumentFormFields({
                         <Field data-invalid={errors.publication_place ? true : undefined}>
                             <FieldLabel htmlFor={`${idPrefix}-publication_place`}>
                                 {isPeraturan ? 'Tempat Penetapan' : 'Tempat Terbit'}
+                                {isMonografi ? <RequiredMark /> : null}
                             </FieldLabel>
                             <OptionSelect
                                 id={`${idPrefix}-publication_place`}
@@ -458,7 +564,10 @@ export function DocumentFormFields({
 
                     {isPeraturan || isPutusan ? (
                         <Field data-invalid={errors.enacted_date ? true : undefined}>
-                            <FieldLabel htmlFor={`${idPrefix}-enacted_date`}>Tanggal Penetapan</FieldLabel>
+                            <FieldLabel htmlFor={`${idPrefix}-enacted_date`}>
+                                Tanggal Penetapan
+                                <RequiredMark />
+                            </FieldLabel>
                             <Input
                                 id={`${idPrefix}-enacted_date`}
                                 type="date"
@@ -561,7 +670,10 @@ export function DocumentFormFields({
 
                     {isPeraturan || isArtikel || isMonografi ? (
                         <Field data-invalid={errors.source ? true : undefined}>
-                            <FieldLabel htmlFor={`${idPrefix}-source`}>{isMonografi ? 'Anotasi' : 'Sumber'}</FieldLabel>
+                            <FieldLabel htmlFor={`${idPrefix}-source`}>
+                                {isMonografi ? 'Anotasi' : 'Sumber'}
+                                {isArtikel ? <RequiredMark /> : null}
+                            </FieldLabel>
                             <Textarea
                                 id={`${idPrefix}-source`}
                                 rows={4}
@@ -575,7 +687,10 @@ export function DocumentFormFields({
                     ) : null}
 
                     <Field data-invalid={errors.language_id ? true : undefined}>
-                        <FieldLabel htmlFor={`${idPrefix}-language_id`}>Bahasa</FieldLabel>
+                        <FieldLabel htmlFor={`${idPrefix}-language_id`}>
+                            Bahasa
+                            {isArtikel || isPutusan ? <RequiredMark /> : null}
+                        </FieldLabel>
                         <OptionSelect
                             id={`${idPrefix}-language_id`}
                             value={data.language_id ? String(data.language_id) : ''}
@@ -602,7 +717,10 @@ export function DocumentFormFields({
 
                     {isMonografi ? (
                         <Field data-invalid={errors.acquisition_source ? true : undefined}>
-                            <FieldLabel htmlFor={`${idPrefix}-acquisition_source`}>Sumber Perolehan</FieldLabel>
+                            <FieldLabel htmlFor={`${idPrefix}-acquisition_source`}>
+                                Sumber Perolehan
+                                <RequiredMark />
+                            </FieldLabel>
                             <OptionSelect
                                 id={`${idPrefix}-acquisition_source`}
                                 value={data.acquisition_source}
@@ -664,7 +782,7 @@ export function DocumentFormFields({
                     ) : null}
 
                     <Field>
-                        <FieldLabel htmlFor={`${idPrefix}-teu`}>TEU Badan / Pengarang</FieldLabel>
+                        <FieldLabel htmlFor={`${idPrefix}-teu`}>TEU (Tajuk Entri Utama) Badan / Pengarang</FieldLabel>
                         <Input
                             id={`${idPrefix}-teu`}
                             type="text"
@@ -690,7 +808,10 @@ export function DocumentFormFields({
                     ) : null}
 
                     <Field data-invalid={errors.file ? true : undefined}>
-                        <FieldLabel htmlFor={`${idPrefix}-file`}>File Dokumen Hukum</FieldLabel>
+                        <FieldLabel htmlFor={`${idPrefix}-file`}>
+                            File Dokumen Hukum
+                            {fileRequired ? <RequiredMark /> : null}
+                        </FieldLabel>
                         <DocumentFileDrop
                             id={`${idPrefix}-file`}
                             accept="application/pdf,.pdf"
@@ -698,7 +819,8 @@ export function DocumentFormFields({
                             required={fileRequired}
                             invalid={Boolean(errors.file)}
                             existingFileName={existingFileName}
-                            hint="PDF wajib. Letakkan berkas di sini atau pilih berkas."
+                            hint="PDF wajib. Letakkan berkas di sini atau pilih berkas. Maks. 16 MB."
+                            pickLabel="Pilih file dokumen"
                             onFile={(file) => onChange({ file })}
                         />
                         {errors.file ? <FieldError>{errors.file}</FieldError> : null}
@@ -712,7 +834,8 @@ export function DocumentFormFields({
                                 accept="application/pdf,.pdf"
                                 maxSize={16 * 1024 * 1024}
                                 invalid={Boolean(errors.abstract_file)}
-                                hint="PDF abstrak. Letakkan berkas di sini atau pilih berkas."
+                                hint="PDF abstrak. Letakkan berkas di sini atau pilih berkas. Maks. 16 MB."
+                                pickLabel="Pilih file abstrak"
                                 onFile={(file) => onChange({ abstract_file: file })}
                             />
                             {errors.abstract_file ? <FieldError>{errors.abstract_file}</FieldError> : null}
@@ -742,22 +865,58 @@ export function DocumentFormFields({
                         <Checkbox
                             id={`${idPrefix}-is_featured`}
                             checked={data.is_featured}
+                            disabled={!data.is_published}
                             onCheckedChange={(checked) => onChange({ is_featured: checked === true })}
                         />
                         <FieldLabel htmlFor={`${idPrefix}-is_featured`} className="font-normal">
                             Promosikan ke beranda
                         </FieldLabel>
                     </Field>
+                    <FieldDescription>Beranda hanya menampilkan dokumen yang sudah dipublikasikan.</FieldDescription>
                     <Field orientation="horizontal">
                         <Checkbox
                             id={`${idPrefix}-is_published`}
                             checked={data.is_published}
-                            onCheckedChange={(checked) => onChange({ is_published: checked === true })}
+                            onCheckedChange={(checked) => {
+                                if (checked === true && !data.is_published) {
+                                    setPublishConfirmOpen(true);
+                                    return;
+                                }
+                                onChange({
+                                    is_published: checked === true,
+                                    is_featured: checked === true ? data.is_featured : false,
+                                });
+                            }}
                         />
                         <FieldLabel htmlFor={`${idPrefix}-is_published`} className="font-normal">
                             Publikasikan dokumen
                         </FieldLabel>
                     </Field>
+                    <FieldDescription>
+                        Draft tidak tampil di portal. Jika dipublikasikan, halaman katalog dan berkas dapat diunduh
+                        publik.
+                    </FieldDescription>
+                    <AlertDialog open={publishConfirmOpen} onOpenChange={setPublishConfirmOpen}>
+                        <AlertDialogContent>
+                            <AlertDialogHeader>
+                                <AlertDialogTitle>Publikasikan dokumen?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    Dokumen dan berkas akan tampil di portal publik dan dapat diunduh pengunjung.
+                                </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                                <AlertDialogCancel>Batal</AlertDialogCancel>
+                                <AlertDialogAction
+                                    onClick={() => {
+                                        onChange({ is_published: true });
+                                        setPublishConfirmOpen(false);
+                                    }}
+                                >
+                                    Publikasikan
+                                </AlertDialogAction>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                    </AlertDialog>
                 </>
             ) : null}
         </FieldGroup>

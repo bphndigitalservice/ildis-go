@@ -1,14 +1,14 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { SearchIcon } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { ArrowRightIcon, SearchIcon } from 'lucide-react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 
 import PublicLayout from '@/components/PublicLayout';
-import { Badge } from '@/components/ui/badge';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { PublicContainer, PublicEmpty, PublicPageBody, RecordList, RecordRow } from '@/components/PublicPage';
+import { Button } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { DOCUMENT_TYPES, documentPath } from '@/lib/document-types';
+import { formatDate } from '@/lib/datetime';
+import { DOCUMENT_TYPES, documentPath, documentTypeLabel } from '@/lib/document-types';
 import { plainText } from '@/lib/plain-text';
 import type { SharedProps } from '@/types/inertia';
 
@@ -52,104 +52,133 @@ export default function Home({ counts = [], latestDocs = [], latestNews = [] }: 
     return (
         <PublicLayout>
             <Head title="Beranda" />
-            <div className="flex flex-col gap-10">
-                <section className="flex flex-col items-center gap-6 rounded-xl bg-muted px-6 py-10 text-center">
-                    <div className="flex max-w-3xl flex-col gap-2">
-                        <h1 className="font-heading text-3xl font-semibold tracking-tight">
-                            Jaringan Dokumentasi dan Informasi Hukum
-                        </h1>
-                        {institution ? <p className="text-muted-foreground">{institution}</p> : null}
-                    </div>
+            <div className="grain border-b border-border bg-muted/60">
+                <PublicContainer className="grid gap-10 py-12 md:py-20 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16">
+                    <section className="flex flex-col justify-center gap-8">
+                        <div className="flex flex-col gap-4">
+                            <h1 className="text-4xl leading-[1.05] font-medium tracking-tighter md:text-5xl lg:text-6xl">
+                                Jaringan Dokumentasi dan Informasi Hukum
+                            </h1>
+                            <p className="max-w-xl text-base leading-relaxed text-muted-foreground md:text-lg">
+                                Cari peraturan, monografi, artikel, dan putusan
+                                {institution ? ` yang dikelola ${institution}` : ''}.
+                            </p>
+                        </div>
+                        <form onSubmit={handleSearch} role="search">
+                            <FieldGroup>
+                                <Field orientation="horizontal">
+                                    <FieldLabel htmlFor="home-search" className="sr-only">
+                                        Cari dokumen
+                                    </FieldLabel>
+                                    <Input
+                                        id="home-search"
+                                        type="search"
+                                        value={q}
+                                        onChange={(e) => setQ(e.target.value)}
+                                        placeholder="Judul, nomor, atau subjek"
+                                        className="h-12 min-w-0 flex-1 bg-background"
+                                    />
+                                    <Button type="submit" className="h-12 px-5 has-data-[icon=inline-start]:pl-4">
+                                        <SearchIcon data-icon="inline-start" />
+                                        Cari
+                                    </Button>
+                                </Field>
+                            </FieldGroup>
+                        </form>
+                    </section>
 
-                    <form onSubmit={handleSearch} className="w-full max-w-2xl">
-                        <FieldGroup>
-                            <Field orientation="horizontal">
-                                <FieldLabel htmlFor="home-search" className="sr-only">
-                                    Cari dokumen
-                                </FieldLabel>
-                                <Input
-                                    id="home-search"
-                                    type="search"
-                                    value={q}
-                                    onChange={(e) => setQ(e.target.value)}
-                                    placeholder="Cari judul, nomor peraturan, atau subjek..."
-                                    className="min-w-0 flex-1"
-                                />
-                                <Button type="submit">
-                                    <SearchIcon data-icon="inline-start" />
-                                    Cari
-                                </Button>
-                            </Field>
-                        </FieldGroup>
-                    </form>
+                    <nav aria-label="Koleksi dokumen" className="self-center border border-border bg-background">
+                        <h2 className="border-b border-border px-5 py-3 text-sm text-muted-foreground">Koleksi</h2>
+                        <ul className="flex flex-col divide-y divide-border">
+                            {DOCUMENT_TYPES.map((type) => (
+                                <li key={type.code}>
+                                    <Link
+                                        href={type.path}
+                                        className="flex min-h-16 items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-muted"
+                                    >
+                                        <span className="text-sm font-medium">{type.fullLabel}</span>
+                                        <span className="text-xl font-medium tracking-tight tabular-nums">
+                                            {(countMap.get(type.code) ?? 0).toLocaleString('id-ID')}
+                                        </span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    </nav>
+                </PublicContainer>
+            </div>
 
-                    <div className="flex flex-wrap justify-center gap-2">
-                        {DOCUMENT_TYPES.map((type) => (
-                            <Badge key={type.code} variant="secondary" render={<Link href={type.path} />}>
-                                {type.label} {countMap.get(type.code) ?? 0}
-                            </Badge>
-                        ))}
-                    </div>
-                </section>
-
-                <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    {DOCUMENT_TYPES.map((type) => (
-                        <Link key={type.code} href={type.path} className="block">
-                            <Card>
-                                <CardHeader>
-                                    <CardTitle>{countMap.get(type.code) ?? 0}</CardTitle>
-                                    <CardDescription>{type.label}</CardDescription>
-                                </CardHeader>
-                            </Card>
-                        </Link>
-                    ))}
-                </section>
-
-                <div className="grid gap-8 md:grid-cols-2">
-                    <section className="flex flex-col gap-4">
-                        <h2 className="text-lg font-semibold">Dokumen Terbaru</h2>
-                        <div className="flex flex-col gap-3">
+            <PublicPageBody className="grid gap-12 lg:grid-cols-2 lg:gap-16">
+                <LatestSection title="Dokumen Terbaru" href="/dokumen" linkLabel="Semua dokumen">
+                    {latestDocs.length > 0 ? (
+                        <RecordList>
                             {latestDocs.map((d) => (
-                                <Link
+                                <RecordRow
                                     key={d.id}
                                     href={documentPath(d.document_type_code, d.slug, d.id)}
-                                    className="block"
-                                >
-                                    <Card size="sm">
-                                        <CardHeader>
-                                            <CardTitle>{d.title}</CardTitle>
-                                            {d.publication_year ? (
-                                                <CardDescription>Tahun {d.publication_year}</CardDescription>
-                                            ) : null}
-                                        </CardHeader>
-                                    </Card>
-                                </Link>
+                                    title={d.title}
+                                    meta={[documentTypeLabel(d.document_type_code), d.publication_year]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                />
                             ))}
-                        </div>
-                    </section>
+                        </RecordList>
+                    ) : (
+                        <PublicEmpty
+                            title="Belum ada dokumen"
+                            description="Dokumen hukum yang diterbitkan akan tampil di sini."
+                        />
+                    )}
+                </LatestSection>
 
-                    <section className="flex flex-col gap-4">
-                        <div className="flex items-center justify-between gap-3">
-                            <h2 className="text-lg font-semibold">Berita Terbaru</h2>
-                            <Link href="/berita" className={buttonVariants({ variant: 'link' })}>
-                                Semua berita
-                            </Link>
-                        </div>
-                        <div className="flex flex-col gap-3">
+                <LatestSection title="Berita Terbaru" href="/berita" linkLabel="Semua berita">
+                    {latestNews.length > 0 ? (
+                        <RecordList>
                             {latestNews.map((n) => (
-                                <Link key={n.id} href={`/berita/${n.slug || n.id}`} className="block">
-                                    <Card size="sm">
-                                        <CardHeader>
-                                            <CardTitle>{n.title}</CardTitle>
-                                            <CardDescription>{n.published_date.slice(0, 10)}</CardDescription>
-                                        </CardHeader>
-                                    </Card>
-                                </Link>
+                                <RecordRow
+                                    key={n.id}
+                                    href={`/berita/${n.slug || n.id}`}
+                                    title={n.title}
+                                    meta={formatDate(n.published_date)}
+                                />
                             ))}
-                        </div>
-                    </section>
-                </div>
-            </div>
+                        </RecordList>
+                    ) : (
+                        <PublicEmpty
+                            title="Belum ada berita"
+                            description="Berita yang diterbitkan akan tampil di sini."
+                        />
+                    )}
+                </LatestSection>
+            </PublicPageBody>
         </PublicLayout>
+    );
+}
+
+function LatestSection({
+    title,
+    href,
+    linkLabel,
+    children,
+}: {
+    title: string;
+    href: string;
+    linkLabel: string;
+    children: ReactNode;
+}) {
+    return (
+        <section className="flex min-w-0 flex-col gap-4">
+            <div className="flex items-center justify-between gap-4">
+                <h2 className="text-xl font-medium tracking-tight">{title}</h2>
+                <Link
+                    href={href}
+                    className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                >
+                    {linkLabel}
+                    <ArrowRightIcon className="size-4" aria-hidden="true" />
+                </Link>
+            </div>
+            {children}
+        </section>
     );
 }
