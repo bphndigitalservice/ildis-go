@@ -46,3 +46,10 @@ Load the relevant skill under `.agents/skills/` when working on these areas:
 - `testing-laravel-go-apps` — Writing feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
 - `inertia-frontend` — Building Inertia v3 + React + TypeScript pages, forms, shared props, and Vite Plus assets.
 - `upgrading-laravel-go` — Upgrading `go.laravel.com` to the latest release and applying applicable changes from the bundled `docs/upgrade.md`.
+
+## UI
+
+- All pages must be free of Frame and any ReUI component except data-grid. Data-grid imports from `@/components/reui/data-grid` and `RecordsGrid` are allowed.
+- Do not import ReUI Frame, Badge, Alert, or other ReUI components. Do not install `@reui/*` items other than data-grid, do not call ReUI MCP tools, and do not follow `.agents/skills/reui`.
+- Build UI with installed shadcn/ui components in `@/components/ui`. Match existing non-ReUI pages such as `resources/js/pages/admin/document-types/Form.tsx`.
+- When editing a file that still imports ReUI besides data-grid, replace those imports with shadcn/ui equivalents.

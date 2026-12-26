@@ -26,19 +26,41 @@ func (f *LegalFieldForm) Rules() validation.Rules {
 }
 
 func Index(r *web.Request) *web.Response {
-	ctx := r.Context()
-	docTypes, _ := model.Query[models.DocumentType]().OrderBy("id").Limit(100).Get(ctx)
-	legalFields, _ := model.Query[models.LegalField]().OrderBy("name").Limit(100).Get(ctx)
-	languages, _ := model.Query[models.Language]().OrderBy("name").Limit(100).Get(ctx)
-	publishers, _ := model.Query[models.Publisher]().OrderBy("name").Limit(100).Get(ctx)
-	initiators, _ := model.Query[models.Initiator]().OrderBy("name").Limit(100).Get(ctx)
+	return web.Redirect("/admin/reference/legal-fields")
+}
 
-	return inertia.Render("admin/reference/Index", inertia.Props{
-		"document_types": docTypes,
-		"legal_fields":   legalFields,
-		"languages":      languages,
-		"publishers":     publishers,
-		"initiators":     initiators,
+func Languages(r *web.Request) *web.Response {
+	return nameList[models.Language](r, "languages")
+}
+
+func Publishers(r *web.Request) *web.Response {
+	return nameList[models.Publisher](r, "publishers")
+}
+
+func Initiators(r *web.Request) *web.Response {
+	return nameList[models.Initiator](r, "initiators")
+}
+
+func nameList[T any](r *web.Request, resource string) *web.Response {
+	items, err := model.Query[T]().OrderBy("name").Get(r.Context())
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("admin/reference/Names", inertia.Props{
+		"resource": resource,
+		"items":    items,
+	})
+}
+
+func LegalFields(r *web.Request) *web.Response {
+	legalFields, err := model.Query[models.LegalField]().OrderBy("name").Get(r.Context())
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("admin/reference/LegalFields", inertia.Props{
+		"legal_fields": legalFields,
 	})
 }
 
@@ -56,7 +78,7 @@ func StoreLegalField(r *web.Request) *web.Response {
 	if err := model.Create(r.Context(), &item); err != nil {
 		return web.Fail(err)
 	}
-	return web.Redirect("/admin/reference")
+	return web.Redirect("/admin/reference/legal-fields")
 }
 
 func DestroyLegalField(r *web.Request) *web.Response {
@@ -71,5 +93,5 @@ func DestroyLegalField(r *web.Request) *web.Response {
 	if err := model.Delete(r.Context(), &item); err != nil {
 		return web.Fail(err)
 	}
-	return web.Redirect("/admin/reference")
+	return web.Redirect("/admin/reference/legal-fields")
 }

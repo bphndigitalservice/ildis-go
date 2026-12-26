@@ -1,25 +1,37 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { type FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 
 import { AdminLayout } from '@/components/AdminLayout';
+import { ConfirmDelete } from '@/components/ConfirmDelete';
+import {
+    DocumentFormFields,
+    emptyDocumentForm,
+    emptyLookups,
+    type DocumentLookups,
+    type DocumentTypeOption,
+} from '@/components/DocumentFormFields';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
-import { Textarea } from '@/components/ui/textarea';
-import { DOCUMENT_TYPES } from '@/lib/document-types';
+import { documentPath } from '@/lib/document-types';
 
 interface DocumentData {
     id: number;
     document_type_code: number;
+    document_type_id?: number | null;
     title: string;
     publication_year?: string | null;
+    publication_place?: string | null;
+    language_id?: number | null;
+    legal_field_id?: number | null;
+    source?: string | null;
     teu?: string | null;
     abstract?: string | null;
     is_published: boolean;
+    is_featured?: boolean;
+    slug?: string | null;
 }
 
 interface Attachment {
@@ -28,55 +40,103 @@ interface Attachment {
     file_path?: string | null;
 }
 
-interface VerificationNote {
-    id: number;
-    note: string;
-    created_at?: string | null;
+function dateValue(value?: string | null): string {
+    return value ? value.slice(0, 10) : '';
 }
-
-const documentTypeItems = DOCUMENT_TYPES.map((type) => ({
-    label: type.fullLabel,
-    value: String(type.code),
-}));
 
 export default function DocumentFormPage({
     document,
     regulation,
+    publication,
+    court_decision,
+    publisher_name = '',
+    classification_name = '',
+    legal_status_name = '',
     attachments = [],
-    verification_notes = [],
+    document_types = [],
+    lookups = emptyLookups,
 }: {
     document?: DocumentData | null;
-    regulation?: { regulation_number?: string | null } | null;
+    regulation?: {
+        regulation_number?: string | null;
+        enacted_date?: string | null;
+        promulgated_date?: string | null;
+        signatory?: string | null;
+        initiative?: string | null;
+        government_affair_id?: number | null;
+        last_status?: string | null;
+    } | null;
+    publication?: {
+        call_number?: string | null;
+        isbn?: string | null;
+        physical_description?: string | null;
+        acquisition_source?: string | null;
+    } | null;
+    court_decision?: {
+        court_institution?: string | null;
+        applicant?: string | null;
+        respondent?: string | null;
+        case_type?: string | null;
+        sub_classification?: string | null;
+        verdict_status?: string | null;
+    } | null;
+    publisher_name?: string;
+    classification_name?: string;
+    legal_status_name?: string;
     attachments?: Attachment[];
-    verification_notes?: VerificationNote[];
+    document_types?: DocumentTypeOption[];
+    lookups?: DocumentLookups;
 }) {
     const isEdit = Boolean(document);
+    const [pendingAttachment, setPendingAttachment] = useState<Attachment | null>(null);
+    const [deletingAttachment, setDeletingAttachment] = useState(false);
 
-    const form = useForm({
-        document_type_code: document?.document_type_code ?? 1,
-        title: document?.title ?? '',
-        publication_year: document?.publication_year ?? '',
-        regulation_number: regulation?.regulation_number ?? '',
-        teu: document?.teu ?? '',
-        abstract: document?.abstract ?? '',
-        is_published: document?.is_published ?? false,
-    });
+    const form = useForm(
+        emptyDocumentForm({
+            document_type_code: document?.document_type_code ?? 1,
+            document_type_id: document?.document_type_id ?? 0,
+            title: document?.title ?? '',
+            publication_year: document?.publication_year ?? '',
+            publication_place: document?.publication_place ?? '',
+            regulation_number: regulation?.regulation_number ?? '',
+            enacted_date: dateValue(regulation?.enacted_date),
+            promulgated_date: dateValue(regulation?.promulgated_date),
+            signatory: regulation?.signatory ?? '',
+            initiative: regulation?.initiative ?? '',
+            source: document?.source ?? '',
+            language_id: document?.language_id ?? 0,
+            legal_field_id: document?.legal_field_id ?? 0,
+            government_affair_id: regulation?.government_affair_id ?? 0,
+            teu: document?.teu ?? '',
+            publisher: publisher_name,
+            call_number: publication?.call_number ?? '',
+            physical_description: publication?.physical_description ?? '',
+            classification: classification_name,
+            isbn: publication?.isbn ?? '',
+            acquisition_source: publication?.acquisition_source ?? '',
+            applicant: court_decision?.applicant ?? '',
+            respondent: court_decision?.respondent ?? '',
+            court_institution: court_decision?.court_institution ?? '',
+            case_classification: court_decision?.case_type ?? '',
+            sub_classification: court_decision?.sub_classification ?? '',
+            verdict_status: court_decision?.verdict_status ?? '',
+            legal_status: legal_status_name || regulation?.last_status || '',
+            is_published: document?.is_published ?? false,
+            is_featured: document?.is_featured ?? false,
+        }),
+    );
 
     const uploadForm = useForm<{ title: string; file: File | null }>({
         title: '',
         file: null,
     });
 
-    const publishForm = useForm({
-        note: '',
-    });
-
     function submitDocument(e: FormEvent) {
         e.preventDefault();
         if (isEdit && document) {
-            form.put(`/admin/documents/${document.id}`);
+            form.put(`/admin/documents/${document.id}`, { forceFormData: true });
         } else {
-            form.post('/admin/documents');
+            form.post('/admin/documents', { forceFormData: true });
         }
     }
 
@@ -89,173 +149,97 @@ export default function DocumentFormPage({
         });
     }
 
-    function submitPublish(e: FormEvent) {
-        e.preventDefault();
-        if (!document) return;
-        publishForm.post(`/admin/documents/${document.id}/publish`, {
-            onSuccess: () => publishForm.reset(),
-        });
-    }
+    const fieldProps = {
+        data: form.data,
+        errors: form.errors,
+        documentTypes: document_types,
+        lookups,
+        idPrefix: 'document',
+        fileRequired: !isEdit || attachments.length === 0,
+        existingFileName: attachments[0]?.title ?? null,
+        onChange: (patch: Partial<typeof form.data>) => form.setData({ ...form.data, ...patch }),
+    };
 
     return (
-        <AdminLayout title={isEdit ? `Edit Dokumen #${document?.id}` : 'Tambah Dokumen Baru'}>
-            <div>
-                <Button variant="link" render={<Link href="/admin/documents" />} nativeButton={false}>
-                    Kembali ke Daftar Dokumen
-                </Button>
-            </div>
+        <AdminLayout
+            title={isEdit ? `Edit: ${document?.title ?? 'Dokumen'}` : 'Tambah Dokumen'}
+            crumbs={[{ href: '/admin/documents', label: 'Dokumen Hukum' }]}
+            actions={
+                <>
+                    <Button variant="outline" render={<Link href="/admin/documents" />} nativeButton={false}>
+                        Kembali
+                    </Button>
+                    {isEdit && document?.is_published ? (
+                        <Button
+                            variant="outline"
+                            render={
+                                <a
+                                    href={documentPath(document.document_type_code, document.slug, document.id)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                />
+                            }
+                            nativeButton={false}
+                        >
+                            Lihat di portal
+                        </Button>
+                    ) : null}
+                    <Button type="submit" form="document-form" disabled={form.processing}>
+                        {form.processing ? <Spinner data-icon="inline-start" /> : null}
+                        {isEdit ? 'Simpan Perubahan' : 'Simpan Dokumen'}
+                    </Button>
+                </>
+            }
+        >
+            <div className={isEdit ? 'grid grid-cols-1 gap-6 lg:grid-cols-3' : 'flex flex-col gap-6'}>
+                <form
+                    id="document-form"
+                    noValidate
+                    onSubmit={submitDocument}
+                    className={isEdit ? 'flex flex-col gap-6 lg:col-span-2' : 'flex flex-col gap-6'}
+                >
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Data Utama</CardTitle>
+                            <CardDescription>Tipe, identitas, dan metadata dokumen.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <DocumentFormFields {...fieldProps} part="meta" />
+                        </CardContent>
+                    </Card>
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                <Card className="lg:col-span-2">
-                    <CardHeader>
-                        <CardTitle>{isEdit ? 'Ubah Dokumen' : 'Dokumen Baru'}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={submitDocument}>
-                            <FieldGroup>
-                                <Field>
-                                    <FieldLabel htmlFor="document_type_code">Tipe Dokumen</FieldLabel>
-                                    <Select
-                                        items={documentTypeItems}
-                                        value={String(form.data.document_type_code)}
-                                        onValueChange={(value) =>
-                                            form.setData('document_type_code', Number(value ?? 1))
-                                        }
-                                    >
-                                        <SelectTrigger id="document_type_code" className="w-full">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectGroup>
-                                                {documentTypeItems.map((item) => (
-                                                    <SelectItem key={item.value} value={item.value}>
-                                                        {item.label}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectGroup>
-                                        </SelectContent>
-                                    </Select>
-                                </Field>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Data Dokumen</CardTitle>
+                            <CardDescription>File PDF dokumen hukum wajib diunggah.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <DocumentFormFields {...fieldProps} part="files" />
+                        </CardContent>
+                    </Card>
 
-                                <Field>
-                                    <FieldLabel htmlFor="title">Judul</FieldLabel>
-                                    <Input
-                                        id="title"
-                                        type="text"
-                                        value={form.data.title}
-                                        onChange={(e) => form.setData('title', e.target.value)}
-                                        required
-                                    />
-                                </Field>
-
-                                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                                    <Field>
-                                        <FieldLabel htmlFor="publication_year">Tahun</FieldLabel>
-                                        <Input
-                                            id="publication_year"
-                                            type="text"
-                                            value={form.data.publication_year}
-                                            onChange={(e) => form.setData('publication_year', e.target.value)}
-                                        />
-                                    </Field>
-                                    <Field>
-                                        <FieldLabel htmlFor="regulation_number">Nomor Peraturan</FieldLabel>
-                                        <Input
-                                            id="regulation_number"
-                                            type="text"
-                                            value={form.data.regulation_number}
-                                            onChange={(e) => form.setData('regulation_number', e.target.value)}
-                                        />
-                                    </Field>
-                                </div>
-
-                                <Field>
-                                    <FieldLabel htmlFor="teu">TEU Badan / Pengarang</FieldLabel>
-                                    <Input
-                                        id="teu"
-                                        type="text"
-                                        value={form.data.teu}
-                                        onChange={(e) => form.setData('teu', e.target.value)}
-                                    />
-                                </Field>
-
-                                <Field>
-                                    <FieldLabel htmlFor="abstract">Abstrak</FieldLabel>
-                                    <Textarea
-                                        id="abstract"
-                                        rows={4}
-                                        value={form.data.abstract}
-                                        onChange={(e) => form.setData('abstract', e.target.value)}
-                                    />
-                                </Field>
-
-                                <Field orientation="horizontal">
-                                    <Checkbox
-                                        id="is_published"
-                                        checked={form.data.is_published}
-                                        onCheckedChange={(checked) => form.setData('is_published', checked === true)}
-                                    />
-                                    <FieldLabel htmlFor="is_published" className="font-normal">
-                                        Publikasikan dokumen
-                                    </FieldLabel>
-                                </Field>
-
-                                <Button type="submit" disabled={form.processing}>
-                                    {form.processing ? <Spinner data-icon="inline-start" /> : null}
-                                    {isEdit ? 'Simpan Perubahan' : 'Simpan Dokumen'}
-                                </Button>
-                            </FieldGroup>
-                        </form>
-                    </CardContent>
-                </Card>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Publikasi</CardTitle>
+                            <CardDescription>
+                                Draft tidak tampil di portal. Publikasikan hanya jika berkas boleh diunduh publik.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <DocumentFormFields {...fieldProps} part="publish" />
+                        </CardContent>
+                    </Card>
+                </form>
 
                 {isEdit && document ? (
-                    <div className="flex flex-col gap-6">
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Verifikasi & Publikasi</CardTitle>
-                            </CardHeader>
-                            <CardContent className="flex flex-col gap-4">
-                                <form onSubmit={submitPublish}>
-                                    <FieldGroup>
-                                        <Field>
-                                            <FieldLabel htmlFor="publish_note">Catatan verifikasi</FieldLabel>
-                                            <Textarea
-                                                id="publish_note"
-                                                rows={3}
-                                                required
-                                                placeholder="Catatan verifikasi..."
-                                                value={publishForm.data.note}
-                                                onChange={(e) => publishForm.setData('note', e.target.value)}
-                                            />
-                                        </Field>
-                                        <Button type="submit" className="w-full" disabled={publishForm.processing}>
-                                            {publishForm.processing ? <Spinner data-icon="inline-start" /> : null}
-                                            Verifikasi & Publikasikan
-                                        </Button>
-                                    </FieldGroup>
-                                </form>
-                                {verification_notes.length > 0 ? (
-                                    <ul className="flex flex-col gap-2">
-                                        {verification_notes.map((n) => (
-                                            <li
-                                                key={n.id}
-                                                className="rounded-lg bg-muted p-2 text-xs text-muted-foreground"
-                                            >
-                                                {n.note}
-                                            </li>
-                                        ))}
-                                    </ul>
-                                ) : null}
-                            </CardContent>
-                        </Card>
-
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Lampiran Dokumen</CardTitle>
-                            </CardHeader>
-                            <CardContent className="flex flex-col gap-4">
-                                <form onSubmit={submitAttachment}>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Lampiran</CardTitle>
+                            <CardDescription>Tambah berkas tanpa menghapus file wajib.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="flex flex-col gap-4">
+                                <form noValidate onSubmit={submitAttachment}>
                                     <FieldGroup>
                                         <Field>
                                             <FieldLabel htmlFor="attachment_title">Judul lampiran</FieldLabel>
@@ -272,12 +256,13 @@ export default function DocumentFormPage({
                                             <Input
                                                 id="attachment_file"
                                                 type="file"
+                                                accept="application/pdf,.pdf"
                                                 onChange={(e) =>
                                                     uploadForm.setData('file', e.target.files?.[0] ?? null)
                                                 }
                                             />
                                         </Field>
-                                        <Button type="submit" className="w-full" disabled={uploadForm.processing}>
+                                        <Button type="submit" size="sm" disabled={uploadForm.processing}>
                                             {uploadForm.processing ? <Spinner data-icon="inline-start" /> : null}
                                             Unggah Lampiran
                                         </Button>
@@ -293,23 +278,47 @@ export default function DocumentFormPage({
                                                     type="button"
                                                     variant="destructive"
                                                     size="sm"
-                                                    onClick={() =>
-                                                        router.delete(
-                                                            `/admin/documents/${document.id}/attachments/${att.id}`,
-                                                        )
-                                                    }
+                                                    onClick={() => setPendingAttachment(att)}
                                                 >
                                                     Hapus
                                                 </Button>
                                             </li>
                                         ))}
                                     </ul>
-                                ) : null}
-                            </CardContent>
-                        </Card>
-                    </div>
+                                ) : (
+                                    <p className="text-sm text-muted-foreground">
+                                        Belum ada lampiran. File dokumen hukum wajib diunggah.
+                                    </p>
+                                )}
+                            </div>
+                        </CardContent>
+                    </Card>
                 ) : null}
             </div>
+
+            <ConfirmDelete
+                open={pendingAttachment !== null}
+                title="Hapus lampiran?"
+                description={
+                    pendingAttachment
+                        ? `Yakin akan menghapus ${pendingAttachment.title}. Berkas ini tidak lagi tersedia untuk diunduh.`
+                        : ''
+                }
+                pending={deletingAttachment}
+                onOpenChange={(open) => {
+                    if (!open && !deletingAttachment) setPendingAttachment(null);
+                }}
+                onConfirm={() => {
+                    if (!document || !pendingAttachment) return;
+                    setDeletingAttachment(true);
+                    router.delete(`/admin/documents/${document.id}/attachments/${pendingAttachment.id}`, {
+                        onFinish: () => {
+                            setDeletingAttachment(false);
+                            setPendingAttachment(null);
+                        },
+                    });
+                }}
+            />
         </AdminLayout>
     );
 }

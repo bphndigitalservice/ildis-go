@@ -1,12 +1,17 @@
-import { useState } from 'react';
+import { router } from '@inertiajs/react';
+import { type ColumnDef } from '@tanstack/react-table';
+import { useMemo, useState } from 'react';
 
 import { AdminLayout } from '@/components/AdminLayout';
+import { GridEmpty, RecordsGrid, useInertiaLoading } from '@/components/RecordsGrid';
+import { type DataGridFeatures } from '@/components/reui/data-grid/data-grid';
+import { DataGridColumnHeader } from '@/components/reui/data-grid/data-grid-column-header';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 interface VerificationNote {
     id: number;
@@ -31,9 +36,9 @@ interface VisitorStat {
 }
 
 export default function ReportsIndex({
-    verification_notes = [],
-    activity_logs = [],
-    visitor_stats = [],
+    verification_notes,
+    activity_logs,
+    visitor_stats,
 }: {
     verification_notes: VerificationNote[];
     activity_logs: ActivityLog[];
@@ -41,6 +46,42 @@ export default function ReportsIndex({
 }) {
     const [feedMessage, setFeedMessage] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
+    const gridLoading = useInertiaLoading();
+
+    const columns = useMemo<ColumnDef<DataGridFeatures, VisitorStat>[]>(
+        () => [
+            {
+                accessorKey: 'stat_type',
+                header: ({ column }) => <DataGridColumnHeader title="Periode" column={column} />,
+                meta: { skeleton: <Skeleton className="h-4 w-20" /> },
+            },
+            {
+                accessorKey: 'stat_date',
+                header: ({ column }) => <DataGridColumnHeader title="Tanggal" column={column} />,
+                cell: ({ row }) => <span className="text-muted-foreground">{row.original.stat_date}</span>,
+                meta: { skeleton: <Skeleton className="h-4 w-24" />, autoSize: true },
+            },
+            {
+                accessorKey: 'total_visits',
+                header: ({ column }) => <DataGridColumnHeader title="Total" column={column} />,
+                meta: {
+                    headerClassName: 'text-end [&>div]:justify-end',
+                    cellClassName: 'text-end tabular-nums',
+                    skeleton: <Skeleton className="h-4 w-12" />,
+                },
+            },
+            {
+                accessorKey: 'unique_visits',
+                header: ({ column }) => <DataGridColumnHeader title="Unik" column={column} />,
+                meta: {
+                    headerClassName: 'text-end [&>div]:justify-end',
+                    cellClassName: 'text-end tabular-nums',
+                    skeleton: <Skeleton className="h-4 w-12" />,
+                },
+            },
+        ],
+        [],
+    );
 
     async function triggerFeed() {
         setLoading(true);
@@ -60,20 +101,22 @@ export default function ReportsIndex({
     }
 
     return (
-        <AdminLayout title="Laporan, Audit & Feed JDIHN">
+        <AdminLayout
+            title="Laporan, Audit & Feed JDIHN"
+            description="Pantau verifikasi, kunjungan, dan aktivitas admin, serta perbarui feed JDIHN."
+        >
             <Card>
-                <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
-                    <div className="flex flex-col gap-1">
-                        <CardTitle>Integrasi Feed JDIHN</CardTitle>
-                        <CardDescription>
-                            Regenerasi file <code>/feed/document.json</code> secara manual dari dokumen yang sudah
-                            terpublikasi.
-                        </CardDescription>
-                    </div>
-                    <Button type="button" onClick={triggerFeed} disabled={loading}>
-                        {loading ? <Spinner data-icon="inline-start" /> : null}
-                        {loading ? 'Memproses...' : 'Generate Feed JDIHN'}
-                    </Button>
+                <CardHeader>
+                    <CardTitle>Integrasi Feed JDIHN</CardTitle>
+                    <CardDescription>
+                        Regenerasi file /feed/document.json dari dokumen yang sudah terpublikasi.
+                    </CardDescription>
+                    <CardAction>
+                        <Button type="button" size="sm" onClick={triggerFeed} disabled={loading}>
+                            {loading ? <Spinner data-icon="inline-start" /> : null}
+                            {loading ? 'Memproses...' : 'Generate Feed'}
+                        </Button>
+                    </CardAction>
                 </CardHeader>
                 {feedMessage ? (
                     <CardContent>
@@ -100,7 +143,22 @@ export default function ReportsIndex({
                                 </li>
                             ))}
                             {verification_notes.length === 0 ? (
-                                <li className="py-4 text-muted-foreground">Belum ada catatan verifikasi.</li>
+                                <li>
+                                    <GridEmpty
+                                        title="Belum ada catatan verifikasi"
+                                        description="Catatan verifikasi dokumen akan tampil di sini."
+                                        action={
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => router.reload()}
+                                            >
+                                                Coba lagi
+                                            </Button>
+                                        }
+                                    />
+                                </li>
                             ) : null}
                         </ul>
                     </CardContent>
@@ -110,47 +168,62 @@ export default function ReportsIndex({
                     <CardHeader>
                         <CardTitle>Statistik Pengunjung</CardTitle>
                     </CardHeader>
-                    <CardContent>
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Periode</TableHead>
-                                    <TableHead>Tanggal</TableHead>
-                                    <TableHead className="text-right">Total</TableHead>
-                                    <TableHead className="text-right">Unik</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {visitor_stats.map((s) => (
-                                    <TableRow key={s.id}>
-                                        <TableCell>{s.stat_type}</TableCell>
-                                        <TableCell className="text-muted-foreground">{s.stat_date}</TableCell>
-                                        <TableCell className="text-right">{s.total_visits}</TableCell>
-                                        <TableCell className="text-right">{s.unique_visits}</TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+                    <CardContent className="min-w-0">
+                        <RecordsGrid
+                            data={visitor_stats}
+                            columns={columns}
+                            getRowId={(row) => String(row.id)}
+                            recordCount={visitor_stats.length}
+                            isLoading={gridLoading}
+                            emptyMessage={
+                                <GridEmpty
+                                    title="Belum ada statistik"
+                                    description="Kunjungan tercatat akan tampil di sini."
+                                    action={
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => router.reload()}
+                                        >
+                                            Coba lagi
+                                        </Button>
+                                    }
+                                />
+                            }
+                        />
                     </CardContent>
                 </Card>
             </div>
 
             <Card>
                 <CardHeader>
-                    <CardTitle>Log Aktivitas ({activity_logs.length})</CardTitle>
+                    <CardTitle>Log Aktivitas</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <ul className="flex flex-col text-sm">
-                        {activity_logs.map((l) => (
-                            <li key={l.id} className="flex justify-between gap-4 border-b py-2 last:border-b-0">
-                                <span className="flex min-w-0 flex-wrap items-center gap-2">
-                                    <Badge variant="secondary">{l.action}</Badge>
-                                    {l.description}
-                                </span>
-                                <span className="shrink-0 text-xs text-muted-foreground">{l.created_at ?? ''}</span>
-                            </li>
-                        ))}
-                    </ul>
+                    {activity_logs.length === 0 ? (
+                        <GridEmpty
+                            title="Belum ada log aktivitas"
+                            description="Aktivitas admin akan tampil di sini."
+                            action={
+                                <Button type="button" size="sm" variant="outline" onClick={() => router.reload()}>
+                                    Coba lagi
+                                </Button>
+                            }
+                        />
+                    ) : (
+                        <ul className="flex flex-col text-sm">
+                            {activity_logs.map((l) => (
+                                <li key={l.id} className="flex justify-between gap-4 border-b py-2 last:border-b-0">
+                                    <span className="flex min-w-0 flex-wrap items-center gap-2">
+                                        <Badge variant="outline">{l.action}</Badge>
+                                        {l.description}
+                                    </span>
+                                    <span className="shrink-0 text-xs text-muted-foreground">{l.created_at ?? ''}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </CardContent>
             </Card>
         </AdminLayout>

@@ -11,6 +11,7 @@ import (
 	admincms "app/handlers/admin/cms"
 	admindash "app/handlers/admin/dashboard"
 	admindocs "app/handlers/admin/documents"
+	admindtypes "app/handlers/admin/documenttypes"
 	adminleg "app/handlers/admin/legislation"
 	adminref "app/handlers/admin/reference"
 	adminreports "app/handlers/admin/reports"
@@ -22,6 +23,7 @@ import (
 	pubhome "app/handlers/public/home"
 	publeg "app/handlers/public/legislation"
 	pubnews "app/handlers/public/news"
+	pubnewscovers "app/handlers/public/newscovers"
 	pubpages "app/handlers/public/pages"
 	"app/models"
 )
@@ -32,6 +34,12 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/common/dokumen/{filename}", files.ShowDokumen).Name("files.dokumen")
 	route.Get("/feed/document.json", files.ShowFeed).Name("files.feed")
 	route.Get("/sitemap.xml", pubpages.Sitemap).Name("sitemap")
+
+	route.Redirect("/tipe-dokumen", "/admin/document-types")
+	route.Redirect("/tipe-dokumen/index", "/admin/document-types")
+	route.Get("/tipe-dokumen/create", admindtypes.LegacyCreate)
+	route.Get("/tipe-dokumen/view", admindtypes.LegacyShow)
+	route.Get("/tipe-dokumen/update", admindtypes.LegacyEdit)
 
 	// Legal document catalog & slug detail routes
 	route.Get("/dokumen", pubdocs.Index).Name("documents.index")
@@ -52,9 +60,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 	// News
 	route.Get("/berita", pubnews.Index).Name("news.index")
 	route.Get("/berita/{slug}", pubnews.Show).Name("news.show")
+	route.Get("/berita/{slug}/sampul", pubnewscovers.Show).Name("news.cover")
 
 	// Profile, Statistics, Community
-	route.Get("/profil", pubpages.Profile).Name("profile")
+	route.Get("/tentang-kami", pubpages.Profile).Name("profile")
+	route.Redirect("/profil", "/tentang-kami")
 	route.Get("/statistik", pubpages.Statistics).Name("statistics")
 	route.Get("/masukan-masyarakat", pubcommunity.FeedbackCreate).Name("feedback.create")
 	route.Post("/masukan-masyarakat", pubcommunity.FeedbackStore).Name("feedback.store")
@@ -81,7 +91,6 @@ func Web(route *routing.Router, cfg *config.Config) {
 			docs.Delete("/{id}", admindocs.Destroy).Name("admin.documents.destroy")
 			docs.Post("/{id}/attachments", admindocs.StoreAttachment).Name("admin.documents.attachments.store")
 			docs.Delete("/{id}/attachments/{attachmentId}", admindocs.DestroyAttachment).Name("admin.documents.attachments.destroy")
-			docs.Post("/{id}/publish", admindocs.Publish).Name("admin.documents.publish")
 		})
 
 		admin.Prefix("/legislation").Middleware(appauth.RequirePermission("legislation.manage")).Group(func(leg *routing.Router) {
@@ -90,16 +99,33 @@ func Web(route *routing.Router, cfg *config.Config) {
 			leg.Delete("/{id}", adminleg.Destroy).Name("admin.legislation.destroy")
 		})
 
+		admin.Prefix("/document-types").Middleware(appauth.RequirePermission("documents.manage")).Group(func(types *routing.Router) {
+			types.Get("", admindtypes.Index).Name("admin.document_types.index")
+			types.Get("/create", admindtypes.Create).Name("admin.document_types.create")
+			types.Post("", admindtypes.Store).Name("admin.document_types.store")
+			types.Get("/{id}", admindtypes.Show).Name("admin.document_types.show")
+			types.Get("/{id}/edit", admindtypes.Edit).Name("admin.document_types.edit")
+			types.Put("/{id}", admindtypes.Update).Name("admin.document_types.update")
+			types.Delete("/{id}", admindtypes.Destroy).Name("admin.document_types.destroy")
+		})
+
 		admin.Prefix("/reference").Middleware(appauth.RequirePermission("reference.manage")).Group(func(ref *routing.Router) {
 			ref.Get("", adminref.Index).Name("admin.reference.index")
+			ref.Get("/languages", adminref.Languages).Name("admin.reference.languages.index")
+			ref.Get("/publishers", adminref.Publishers).Name("admin.reference.publishers.index")
+			ref.Get("/initiators", adminref.Initiators).Name("admin.reference.initiators.index")
+			ref.Get("/legal-fields", adminref.LegalFields).Name("admin.reference.legal_fields.index")
 			ref.Post("/legal-fields", adminref.StoreLegalField).Name("admin.reference.legal_fields.store")
 			ref.Delete("/legal-fields/{id}", adminref.DestroyLegalField).Name("admin.reference.legal_fields.destroy")
 		})
 
 		admin.Prefix("/cms").Middleware(appauth.RequirePermission("cms.manage")).Group(func(c *routing.Router) {
 			c.Get("", admincms.Index).Name("admin.cms.index")
+			c.Get("/news", admincms.NewsIndex).Name("admin.cms.news.index")
 			c.Post("/news", admincms.StoreNews).Name("admin.cms.news.store")
+			c.Get("/settings", admincms.SettingsIndex).Name("admin.cms.settings.index")
 			c.Post("/settings", admincms.UpdateSetting).Name("admin.cms.settings.update")
+			c.Get("/feedback", admincms.FeedbackIndex).Name("admin.cms.feedback.index")
 			c.Post("/feedback/{id}/approve", admincms.ApproveFeedback).Name("admin.cms.feedback.approve")
 		})
 

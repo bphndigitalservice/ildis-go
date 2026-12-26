@@ -99,6 +99,8 @@ func TestCopyStagedUpsertIdempotencySequenceResetAndDryRun(t *testing.T) {
 	dropped := map[string]bool{
 		"stock_opname": true, "eksemplar": true, "circulation": true,
 		"member": true, "user_member": true, "pcounter_users": true, "auth_rule": true,
+		"auth_item": true, "auth_item_child": true, "auth_assignment": true,
+		"menu": true, "role": true, "previleges": true, "role_previleges": true,
 		"buku_tamu": true, "guestbook_entries": true,
 	}
 	for _, s := range specs {

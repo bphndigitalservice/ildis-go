@@ -97,7 +97,8 @@ func TestPublicSiteCatalogPUUNewsSitemapAndCommunity(t *testing.T) {
 	client.Get("/berita/kegiatan-jdih-2026").AssertOK().AssertInertia("public/NewsShow")
 
 	// Profile & Statistics
-	client.Get("/profil").AssertOK().AssertInertia("public/Profile")
+	client.Get("/tentang-kami").AssertOK().AssertInertia("public/Profile")
+	client.Get("/profil").AssertRedirect("/tentang-kami")
 	client.Get("/statistik").AssertOK().AssertInertia("public/Statistics")
 
 	// Sitemap XML lists published docs only
@@ -217,4 +218,370 @@ func TestPublicPagesShareSiteAndVisitorFooterProps(t *testing.T) {
 		AssertProp("site.instansi", "JDIH Uji").
 		AssertProp("site.logo", "/common/dokumen/logo_jdihn.png").
 		AssertProp("visitor.today", 7)
+}
+
+func TestPublicCatalogPaginatesBeyondTwentyDocuments(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	year := "2026"
+	for i := 1; i <= 25; i++ {
+		s := "uu-halaman-" + strconv.Itoa(i)
+		doc := models.Document{
+			DocumentTypeCode: models.DocumentTypeRegulation,
+			Title:            "UU Halaman " + strconv.Itoa(i),
+			Slug:             &s,
+			PublicationYear:  &year,
+			IsPublished:      true,
+		}
+		if err := model.Create(ctx, &doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	client.Get("/dokumen").AssertOK().AssertInertia("public/DocumentsIndex").
+		AssertProp("result.total", 25).
+		AssertProp("result.page", 1).
+		AssertProp("result.per_page", 20).
+		AssertPropCount("result.items", 20)
+
+	client.Get("/dokumen?page=2").AssertOK().AssertInertia("public/DocumentsIndex").
+		AssertProp("result.total", 25).
+		AssertProp("result.page", 2).
+		AssertProp("result.per_page", 20).
+		AssertPropCount("result.items", 5)
+}
+
+func TestPublicDocumentShowIncludesFullTypeSpecificMetadata(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	rootReg := models.DocumentType{Code: "1", Name: "Peraturan Perundang-undangan", Abbreviation: "PUU"}
+	if err := model.Create(ctx, &rootReg); err != nil {
+		t.Fatal(err)
+	}
+	jenisReg := models.DocumentType{Code: "1.1", ParentID: &rootReg.ID, Name: "PERATURAN PEMERINTAH", Abbreviation: "PP"}
+	if err := model.Create(ctx, &jenisReg); err != nil {
+		t.Fatal(err)
+	}
+	bentukReg := models.DocumentType{Code: "1.1.1", ParentID: &jenisReg.ID, Name: "Peraturan Pemerintah Pengganti UU", Abbreviation: "PERPPU"}
+	if err := model.Create(ctx, &bentukReg); err != nil {
+		t.Fatal(err)
+	}
+
+	rootMono := models.DocumentType{Code: "2", Name: "Monografi Hukum", Abbreviation: "MONO"}
+	if err := model.Create(ctx, &rootMono); err != nil {
+		t.Fatal(err)
+	}
+	jenisMono := models.DocumentType{Code: "2.1", ParentID: &rootMono.ID, Name: "Buku Hukum", Abbreviation: "BUKU"}
+	if err := model.Create(ctx, &jenisMono); err != nil {
+		t.Fatal(err)
+	}
+
+	lang := models.Language{Name: "Indonesia"}
+	if err := model.Create(ctx, &lang); err != nil {
+		t.Fatal(err)
+	}
+	field := models.LegalField{Name: "Hukum Administrasi Negara"}
+	if err := model.Create(ctx, &field); err != nil {
+		t.Fatal(err)
+	}
+	status := models.LegalStatus{Name: "Berlaku"}
+	if err := model.Create(ctx, &status); err != nil {
+		t.Fatal(err)
+	}
+	affair := models.GovernmentAffair{Name: "Pemerintahan Umum"}
+	if err := model.Create(ctx, &affair); err != nil {
+		t.Fatal(err)
+	}
+	region := models.Region{Name: "Jakarta"}
+	if err := model.Create(ctx, &region); err != nil {
+		t.Fatal(err)
+	}
+	publisher := models.Publisher{Name: "BPHN Press"}
+	if err := model.Create(ctx, &publisher); err != nil {
+		t.Fatal(err)
+	}
+	classification := models.Classification{Name: "340"}
+	if err := model.Create(ctx, &classification); err != nil {
+		t.Fatal(err)
+	}
+	author := models.Author{Name: "Dr. Budi Santoso"}
+	if err := model.Create(ctx, &author); err != nil {
+		t.Fatal(err)
+	}
+	authorType := models.AuthorType{Name: "Orang"}
+	if err := model.Create(ctx, &authorType); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Regulation (Peraturan)
+	regSlug := "12-2026-okokok"
+	regYear := "2026"
+	regPlace := "Jakarta"
+	regTEU := "Indonesia, Pemerintah Pusat"
+	regSource := "LN 2026 No. 12"
+	regDoc := models.Document{
+		DocumentTypeCode: models.DocumentTypeRegulation,
+		DocumentTypeID:   &bentukReg.ID,
+		Title:            "Peraturan Contoh 12 Tahun 2026",
+		Slug:             &regSlug,
+		TEU:              &regTEU,
+		PublicationYear:  &regYear,
+		PublicationPlace: &regPlace,
+		LanguageID:       &lang.ID,
+		LegalFieldID:     &field.ID,
+		LegalStatusID:    &status.ID,
+		Source:           &regSource,
+		IsPublished:      true,
+	}
+	if err := model.Create(ctx, &regDoc); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("document_regulations").Insert(ctx, db.Values{
+		"document_id":          regDoc.ID,
+		"regulation_number":    "12",
+		"enacted_date":         time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC),
+		"promulgated_date":     time.Date(2026, 5, 12, 0, 0, 0, 0, time.UTC),
+		"initiative":           "Kementerian Hukum",
+		"signatory":            "Presiden RI",
+		"government_affair_id": affair.ID,
+		"region_id":            region.ID,
+		"last_status":          "Berlaku",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reviewStatus := "Ditolak"
+	reviewSummary := "Putusan MK No. 5/PUU-XXIV/2026"
+	review := models.JudicialReview{
+		DocumentID:      regDoc.ID,
+		ReviewStatus:    &reviewStatus,
+		DecisionSummary: &reviewSummary,
+	}
+	if err := model.Create(ctx, &review); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Get("/peraturan/12-2026-okokok").AssertOK().AssertInertia("public/DocumentShow").
+		AssertProp("details.document_type", "PERATURAN PEMERINTAH").
+		AssertProp("details.document_form", "Peraturan Pemerintah Pengganti UU").
+		AssertProp("details.document_type_abbreviation", "PERPPU").
+		AssertProp("details.language", "Indonesia").
+		AssertProp("details.legal_field", "Hukum Administrasi Negara").
+		AssertProp("details.legal_status", "Berlaku").
+		AssertProp("details.government_affair", "Pemerintahan Umum").
+		AssertProp("details.region", "Jakarta").
+		AssertProp("regulation.regulation_number", "12").
+		AssertProp("regulation.signatory", "Presiden RI").
+		AssertProp("regulation.initiative", "Kementerian Hukum").
+		AssertPropCount("judicial_reviews", 1)
+
+	// 2. Monograph (Monografi)
+	monoSlug := "buku-hukum-2026"
+	monoDoc := models.Document{
+		DocumentTypeCode: models.DocumentTypeMonograph,
+		DocumentTypeID:   &jenisMono.ID,
+		Title:            "Pengantar Ilmu Hukum",
+		Slug:             &monoSlug,
+		PublicationYear:  &regYear,
+		PublicationPlace: &regPlace,
+		PublisherID:      &publisher.ID,
+		LanguageID:       &lang.ID,
+		LegalFieldID:     &field.ID,
+		IsPublished:      true,
+	}
+	if err := model.Create(ctx, &monoDoc); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("document_publications").Insert(ctx, db.Values{
+		"document_id":          monoDoc.ID,
+		"call_number":          "340 BUD p",
+		"isbn":                 "978-602-0000-01-1",
+		"physical_description": "xiv, 320 hlm.; 23 cm",
+		"classification_id":    classification.ID,
+		"acquisition_source":   "Hibah",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	docAuthor := models.DocumentAuthor{
+		DocumentID:   monoDoc.ID,
+		AuthorID:     &author.ID,
+		AuthorTypeID: &authorType.ID,
+	}
+	if err := model.Create(ctx, &docAuthor); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Get("/monografi/buku-hukum-2026").AssertOK().AssertInertia("public/DocumentShow").
+		AssertProp("details.document_type", "Buku Hukum").
+		AssertProp("details.publisher", "BPHN Press").
+		AssertProp("details.classification", "340").
+		AssertProp("publication.call_number", "340 BUD p").
+		AssertProp("publication.isbn", "978-602-0000-01-1").
+		AssertProp("publication.acquisition_source", "Hibah").
+		AssertPropCount("authors", 1).
+		AssertProp("authors.0.name", "Dr. Budi Santoso").
+		AssertProp("authors.0.type", "Orang")
+
+	// 3. Court decision (Putusan)
+	decSlug := "putusan-99-2026"
+	decDoc := models.Document{
+		DocumentTypeCode: models.DocumentTypeCourtDecision,
+		Title:            "Putusan Nomor 99/PUU/2026",
+		Slug:             &decSlug,
+		PublicationYear:  &regYear,
+		LanguageID:       &lang.ID,
+		LegalFieldID:     &field.ID,
+		IsPublished:      true,
+	}
+	if err := model.Create(ctx, &decDoc); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("document_regulations").Insert(ctx, db.Values{
+		"document_id":       decDoc.ID,
+		"regulation_number": "99/PUU/2026",
+		"enacted_date":      time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("document_court_decisions").Insert(ctx, db.Values{
+		"document_id":        decDoc.ID,
+		"court_institution":  "Mahkamah Konstitusi",
+		"applicant":          "Pemohon Uji",
+		"respondent":         "Termohon Uji",
+		"case_type":          "Pengujian Undang-Undang",
+		"sub_classification": "Pertama",
+		"verdict_status":     "Dikabulkan Sebagian",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Get("/putusan/putusan-99-2026").AssertOK().AssertInertia("public/DocumentShow").
+		AssertProp("regulation.regulation_number", "99/PUU/2026").
+		AssertProp("decision.court_institution", "Mahkamah Konstitusi").
+		AssertProp("decision.applicant", "Pemohon Uji").
+		AssertProp("decision.respondent", "Termohon Uji").
+		AssertProp("decision.verdict_status", "Dikabulkan Sebagian")
+}
+
+func TestRegulationRichFilters(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	root := models.DocumentType{
+		Code:         "1",
+		Name:         "Peraturan Perundang-undangan",
+		Abbreviation: "PUU",
+	}
+	if err := model.Create(ctx, &root); err != nil {
+		t.Fatal(err)
+	}
+	uuType := models.DocumentType{
+		ParentID:     &root.ID,
+		Code:         "UU",
+		Name:         "Undang-Undang",
+		Abbreviation: "UU",
+	}
+	if err := model.Create(ctx, &uuType); err != nil {
+		t.Fatal(err)
+	}
+	ppType := models.DocumentType{
+		ParentID:     &root.ID,
+		Code:         "PP",
+		Name:         "Peraturan Pemerintah",
+		Abbreviation: "PP",
+	}
+	if err := model.Create(ctx, &ppType); err != nil {
+		t.Fatal(err)
+	}
+
+	field := models.LegalField{Name: "Hukum Agraria"}
+	if err := model.Create(ctx, &field); err != nil {
+		t.Fatal(err)
+	}
+	status := models.LegalStatus{Name: "Berlaku"}
+	if err := model.Create(ctx, &status); err != nil {
+		t.Fatal(err)
+	}
+	author := models.Author{Name: "Kementerian Hukum"}
+	if err := model.Create(ctx, &author); err != nil {
+		t.Fatal(err)
+	}
+
+	slug1 := "uu-10-2025-agraria"
+	year1 := "2025"
+	teu1 := "Indonesia. Presiden"
+	doc1 := models.Document{
+		DocumentTypeCode: models.DocumentTypeRegulation,
+		DocumentTypeID:   &uuType.ID,
+		Title:            "Undang-Undang Agraria Nasional",
+		Slug:             &slug1,
+		TEU:              &teu1,
+		PublicationYear:  &year1,
+		LegalFieldID:     &field.ID,
+		LegalStatusID:    &status.ID,
+		IsPublished:      true,
+	}
+	if err := model.Create(ctx, &doc1); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("document_regulations").Insert(ctx, db.Values{
+		"document_id":       doc1.ID,
+		"regulation_number": "10 Tahun 2025",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("document_subjects").Insert(ctx, db.Values{
+		"document_id":  doc1.ID,
+		"subject":      "Pertanahan",
+		"subject_type": "Subjek",
+		"subject_kind": "Umum",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Table("document_authors").Insert(ctx, db.Values{
+		"document_id": doc1.ID,
+		"author_id":   author.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	slug2 := "pp-5-2024-lainnya"
+	year2 := "2024"
+	doc2 := models.Document{
+		DocumentTypeCode: models.DocumentTypeRegulation,
+		DocumentTypeID:   &ppType.ID,
+		Title:            "Peraturan Pemerintah Lainnya",
+		Slug:             &slug2,
+		PublicationYear:  &year2,
+		IsPublished:      true,
+	}
+	if err := model.Create(ctx, &doc2); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Get("/peraturan").AssertOK().AssertInertia("public/DocumentsIndex").
+		AssertProp("typeCode", float64(models.DocumentTypeRegulation)).
+		AssertPropCount("filterOptions.document_types", 2).
+		AssertPropCount("filterOptions.legal_fields", 1).
+		AssertPropCount("filterOptions.legal_statuses", 1).
+		AssertProp("result.total", float64(2))
+
+	query := url.Values{
+		"type_id":         {strconv.FormatInt(uuType.ID, 10)},
+		"legal_field_id":  {strconv.FormatInt(field.ID, 10)},
+		"legal_status_id": {strconv.FormatInt(status.ID, 10)},
+		"subject":         {"Pertanahan"},
+		"author":          {"Kementerian"},
+		"number":          {"10 Tahun"},
+		"year":            {"2025"},
+	}
+	client.Get("/peraturan?"+query.Encode()).AssertOK().AssertInertia("public/DocumentsIndex").
+		AssertProp("result.total", float64(1)).
+		AssertProp("result.items.0.title", "Undang-Undang Agraria Nasional")
+
+	// Also matches TEU via author filter
+	client.Get("/peraturan?author=Presiden").AssertOK().AssertInertia("public/DocumentsIndex").
+		AssertProp("result.total", float64(1)).
+		AssertProp("result.items.0.title", "Undang-Undang Agraria Nasional")
 }

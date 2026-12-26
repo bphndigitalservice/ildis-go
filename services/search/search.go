@@ -13,9 +13,11 @@ type Filter struct {
 	DocumentTypeCode int16
 	DocumentTypeID   int64
 	Year             string
+	Number           string
 	LegalFieldID     int64
 	LegalStatusID    int64
 	Subject          string
+	Author           string
 	PublishedOnly    bool
 	Page             int
 	PerPage          int
@@ -102,12 +104,16 @@ func QueryDocuments(ctx context.Context, filter Filter) (Result, error) {
 		args = append(args, filter.DocumentTypeCode)
 	}
 	if filter.DocumentTypeID > 0 {
-		where = append(where, "d.document_type_id = ?")
-		args = append(args, filter.DocumentTypeID)
+		where = append(where, "(d.document_type_id = ? OR dt.parent_id = ?)")
+		args = append(args, filter.DocumentTypeID, filter.DocumentTypeID)
 	}
 	if year := strings.TrimSpace(filter.Year); year != "" {
 		where = append(where, "d.publication_year = ?")
 		args = append(args, year)
+	}
+	if number := strings.TrimSpace(filter.Number); number != "" {
+		where = append(where, "dr.regulation_number ILIKE ?")
+		args = append(args, "%"+number+"%")
 	}
 	if filter.LegalFieldID > 0 {
 		where = append(where, "d.legal_field_id = ?")
@@ -120,6 +126,19 @@ func QueryDocuments(ctx context.Context, filter Filter) (Result, error) {
 	if subj := strings.TrimSpace(filter.Subject); subj != "" {
 		where = append(where, "EXISTS (SELECT 1 FROM document_subjects ds WHERE ds.document_id = d.id AND ds.subject ILIKE ?)")
 		args = append(args, "%"+subj+"%")
+	}
+	if author := strings.TrimSpace(filter.Author); author != "" {
+		like := "%" + author + "%"
+		where = append(where, `(
+			d.teu ILIKE ?
+			OR EXISTS (
+				SELECT 1
+				FROM document_authors da
+				JOIN authors a ON a.id = da.author_id
+				WHERE da.document_id = d.id AND a.name ILIKE ?
+			)
+		)`)
+		args = append(args, like, like)
 	}
 
 	q := strings.TrimSpace(filter.Query)

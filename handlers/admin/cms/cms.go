@@ -8,48 +8,43 @@ import (
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
+	"go.laravel.com/storage"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/models"
 	"app/services/slug"
+	appstorage "app/services/storage"
 )
 
 type NewsForm struct {
-	Title       string `json:"title"`
-	Body        string `json:"body"`
-	IsPublished bool   `json:"is_published"`
+	Title       string      `json:"title"`
+	Body        string      `json:"body"`
+	Image       *web.Upload `json:"image"`
+	IsPublished bool        `json:"is_published"`
 }
 
 func (f *NewsForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Title, rule.Required, rule.Max(500)),
 		rule.Field(&f.Body, rule.Required),
-	)
-}
-
-type SettingForm struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
-}
-
-func (f *SettingForm) Rules() validation.Rules {
-	return validation.For(f,
-		rule.Field(&f.Key, rule.Required, rule.Max(255)),
+		rule.Field(&f.Image, rule.Image, rule.Max(10240)),
 	)
 }
 
 func Index(r *web.Request) *web.Response {
-	ctx := r.Context()
-	newsList, _ := model.Query[models.News]().OrderByDesc("id").Limit(30).Get(ctx)
-	settings, _ := model.Query[models.SiteSetting]().OrderBy("key").Limit(100).Get(ctx)
-	feedback, _ := model.Query[models.PublicFeedback]().OrderByDesc("id").Limit(30).Get(ctx)
+	return web.Redirect("/admin/cms/news")
+}
 
-	return inertia.Render("admin/cms/Index", inertia.Props{
-		"news":     newsList,
-		"settings": settings,
-		"feedback": feedback,
+func NewsIndex(r *web.Request) *web.Response {
+	newsList, err := model.Query[models.News]().OrderByDesc("id").Get(r.Context())
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("admin/cms/News", inertia.Props{
+		"news": newsList,
 	})
 }
 
@@ -68,6 +63,13 @@ func StoreNews(r *web.Request) *web.Response {
 		CreatedAt:     &now,
 		UpdatedAt:     &now,
 	}
+	if in.Image != nil {
+		path, err := in.Image.Store(ctx, storage.From(r), appstorage.NewsCoverDir)
+		if err != nil {
+			return web.Fail(err)
+		}
+		article.ImagePath = &path
+	}
 	if err := model.Create(ctx, &article); err != nil {
 		return web.Fail(err)
 	}
@@ -76,36 +78,18 @@ func StoreNews(r *web.Request) *web.Response {
 		article.Slug = &uniqueSlug
 		_ = model.Save(ctx, &article)
 	}
-	return web.Redirect("/admin/cms")
+	return web.Redirect("/admin/cms/news")
 }
 
-func UpdateSetting(r *web.Request) *web.Response {
-	in, err := r.Validate[SettingForm]()
+func FeedbackIndex(r *web.Request) *web.Response {
+	feedback, err := model.Query[models.PublicFeedback]().OrderByDesc("id").Get(r.Context())
 	if err != nil {
 		return web.Fail(err)
 	}
-	ctx := r.Context()
-	now := time.Now()
-	val := strings.TrimSpace(in.Value)
-	existing, err := model.Query[models.SiteSetting]().WhereEq("key", in.Key).First(ctx)
-	if err == nil {
-		existing.Value = &val
-		existing.UpdatedAt = &now
-		if err := model.Save(ctx, &existing); err != nil {
-			return web.Fail(err)
-		}
-	} else {
-		item := models.SiteSetting{
-			Key:       strings.TrimSpace(in.Key),
-			Value:     &val,
-			CreatedAt: &now,
-			UpdatedAt: &now,
-		}
-		if err := model.Create(ctx, &item); err != nil {
-			return web.Fail(err)
-		}
-	}
-	return web.Redirect("/admin/cms")
+
+	return inertia.Render("admin/cms/Feedback", inertia.Props{
+		"feedback": feedback,
+	})
 }
 
 func ApproveFeedback(r *web.Request) *web.Response {
@@ -123,5 +107,6 @@ func ApproveFeedback(r *web.Request) *web.Response {
 	if err := model.Save(r.Context(), &item); err != nil {
 		return web.Fail(err)
 	}
-	return web.Redirect("/admin/cms")
+	inertia.Flash(r, "toast", "Masukan disetujui.")
+	return web.Redirect("/admin/cms/feedback")
 }

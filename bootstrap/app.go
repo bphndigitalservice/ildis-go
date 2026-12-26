@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"github.com/spatie/laravel-permission-go"
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -44,6 +45,11 @@ func Options() laravel.Options {
 			laravel.Users[models.User](models.Users{}),
 		},
 		Views: resources.Views,
+		Packages: []laravel.Package{
+			permission.New(func(c *permission.Config) {
+				c.Before = models.AllowSuperAdmin
+			}),
+		},
 
 		Drivers:    []db.Driver{postgres.Driver},
 		Migrations: migrations.All,

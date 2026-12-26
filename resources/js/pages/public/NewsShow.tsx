@@ -1,30 +1,39 @@
 import { Head } from '@inertiajs/react';
+import { useState } from 'react';
 
+import { type NewsCoverItem, newsPath } from '@/components/NewsCover';
 import PublicLayout from '@/components/PublicLayout';
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
-import { plainText } from '@/lib/plain-text';
+import { PublicPageBody, PublicPageHeader, RichText } from '@/components/PublicPage';
+import { formatDate } from '@/lib/datetime';
 
-interface NewsItem {
-    id: number;
-    title: string;
+interface NewsItem extends NewsCoverItem {
     published_date: string;
     body: string;
 }
 
 export default function NewsShow({ item }: { item: NewsItem }) {
+    const [coverFailed, setCoverFailed] = useState(false);
+
     return (
         <PublicLayout>
             <Head title={item.title} />
-            <article className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-                <Card>
-                    <CardHeader>
-                        <h1 className="text-2xl font-semibold tracking-tight">{item.title}</h1>
-                        <CardDescription>{item.published_date.slice(0, 10)}</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-sm whitespace-pre-line text-muted-foreground">{plainText(item.body)}</div>
-                    </CardContent>
-                </Card>
+            <article>
+                <PublicPageHeader
+                    title={item.title}
+                    description={formatDate(item.published_date)}
+                    back={{ href: '/berita', label: 'Berita' }}
+                />
+                <PublicPageBody className="flex flex-col gap-10">
+                    {item.image_path && !coverFailed ? (
+                        <img
+                            src={`${newsPath(item)}/sampul`}
+                            alt=""
+                            className="max-h-[32rem] w-full max-w-4xl border border-border object-cover"
+                            onError={() => setCoverFailed(true)}
+                        />
+                    ) : null}
+                    <RichText html={item.body} />
+                </PublicPageBody>
             </article>
         </PublicLayout>
     );

@@ -1,7 +1,7 @@
 import { Head } from '@inertiajs/react';
 
 import PublicLayout from '@/components/PublicLayout';
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
+import { PublicPageBody, PublicPageHeader } from '@/components/PublicPage';
 
 interface Draft {
     id: number;
@@ -14,18 +14,19 @@ export default function LegislationShow({ draft }: { draft: Draft }) {
     return (
         <PublicLayout>
             <Head title={draft.title} />
-            <article className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-                <Card>
-                    <CardHeader>
-                        <h1 className="text-2xl font-semibold tracking-tight">{draft.title}</h1>
-                        {draft.year ? <CardDescription>Tahun {draft.year}</CardDescription> : null}
-                    </CardHeader>
+            <article>
+                <PublicPageHeader
+                    title={draft.title}
+                    description={draft.year ? `Tahun ${draft.year}` : undefined}
+                    back={{ href: '/pembentukan-puu', label: 'Pembentukan PUU' }}
+                />
+                <PublicPageBody>
                     {draft.summary ? (
-                        <CardContent>
-                            <p className="text-sm whitespace-pre-line text-muted-foreground">{draft.summary}</p>
-                        </CardContent>
-                    ) : null}
-                </Card>
+                        <p className="max-w-[70ch] text-base leading-relaxed whitespace-pre-line">{draft.summary}</p>
+                    ) : (
+                        <p className="text-base text-muted-foreground">Ringkasan belum tersedia.</p>
+                    )}
+                </PublicPageBody>
             </article>
         </PublicLayout>
     );

@@ -19,6 +19,9 @@ import (
 	"app/models"
 )
 
+// NewsCoverDir also holds the covers imported from the legacy backend uploads.
+const NewsCoverDir = "uploads/backend"
+
 var ErrInvalidKey = errors.New("storage: invalid file key")
 
 func DocumentBaseName(filename string) string {
@@ -172,39 +175,45 @@ func CanAccessDocumentFile(ctx context.Context, filename string, user *models.Us
 			return false, true, nil
 		}
 
-		ok, err := models.HasAnyPermission(ctx, user.ID, "documents.view", "documents.manage")
+		ok, err := models.HasAnyPermission(ctx, user, "documents.view", "documents.manage")
 		return ok, true, err
 	}
 
-	publicLogo, err := isPublicSiteLogo(ctx, base)
+	publicAsset, err := isPublicSiteAsset(ctx, base)
 	if err != nil {
 		return false, false, err
 	}
-	if publicLogo {
+	if publicAsset {
 		return true, true, nil
 	}
 
 	if user != nil {
-		ok, err := models.HasAnyPermission(ctx, user.ID, "documents.view", "documents.manage")
+		ok, err := models.HasAnyPermission(ctx, user, "documents.view", "documents.manage")
 		return ok, false, err
 	}
 	return false, false, nil
 }
 
-func isPublicSiteLogo(ctx context.Context, filename string) (bool, error) {
-	setting, err := model.Query[models.SiteSetting]().
-		WhereEq("key", "logo-header").
-		First(ctx)
+var PublicSiteAssetKeys = []string{
+	"logo-header",
+	"strukturjdih",
+	"strukturbaghukum",
+	"sop",
+}
+
+func isPublicSiteAsset(ctx context.Context, filename string) (bool, error) {
+	settings, err := model.Query[models.SiteSetting]().
+		WhereIn("key", PublicSiteAssetKeys).
+		Get(ctx)
 	if err != nil {
-		if db.IsNotFound(err) {
-			return false, nil
+		return false, fmt.Errorf("storage: lookup site assets: %w", err)
+	}
+
+	for _, setting := range settings {
+		if setting.Value != nil && DocumentBaseName(*setting.Value) == filename {
+			return true, nil
 		}
-		return false, fmt.Errorf("storage: lookup site logo: %w", err)
 	}
 
-	if setting.Value == nil {
-		return false, nil
-	}
-
-	return DocumentBaseName(*setting.Value) == filename, nil
+	return false, nil
 }

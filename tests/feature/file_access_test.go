@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"testing"
 
-	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
@@ -85,20 +84,7 @@ func TestDokumenFileAccessAndDiskAbstraction(t *testing.T) {
 
 	// Staff with documents.view can access unpublished file
 	staff := client.Create(factories.User)
-	role := models.Role{Name: "reviewer"}
-	if err := model.Create(ctx, &role); err != nil {
-		t.Fatal(err)
-	}
-	perm := models.Permission{Name: "documents.view"}
-	if err := model.Create(ctx, &perm); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("role_permissions").Insert(ctx, db.Values{"role_id": role.ID, "permission_id": perm.ID}); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("user_roles").Insert(ctx, db.Values{"user_id": staff.ID, "role_id": role.ID}); err != nil {
-		t.Fatal(err)
-	}
+	tests.AssignRole(t, client, &staff, "reviewer", "documents.view")
 
 	client.ActingAs(&staff).Get("/common/dokumen/draft.pdf").AssertOK()
 
@@ -169,4 +155,29 @@ func TestUnpublishedAttachmentMatchingLogoFilenameStaysPrivate(t *testing.T) {
 	if res.Status != http.StatusForbidden && res.Status != http.StatusNotFound {
 		t.Fatalf("expected 403 or 404 for unpublished attachment named like the site logo, got %d", res.Status)
 	}
+}
+
+func TestPublicProfileImagesAreDownloadableAndReportedWhenPresent(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("local"))
+	ctx := client.Context()
+
+	if err := appstorage.Put(ctx, "local", "dokumen/sto_pusjdihn.png", bytes.NewReader([]byte("PNGSTO")), "image/png"); err != nil {
+		t.Fatal(err)
+	}
+
+	present := "sto_pusjdihn.png"
+	missing := "sop.png"
+	for _, item := range []models.SiteSetting{
+		{Key: "strukturjdih", Value: &present},
+		{Key: "sop", Value: &missing},
+	} {
+		if err := model.Create(ctx, &item); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	client.Get("/common/dokumen/sto_pusjdihn.png").AssertOK()
+	client.Get("/tentang-kami").AssertOK().AssertInertia("public/Profile").
+		AssertPropCount("availableFiles", 1).
+		AssertProp("availableFiles.0", "sto_pusjdihn.png")
 }

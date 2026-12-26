@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
-	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"golang.org/x/crypto/bcrypt"
 
@@ -114,28 +113,9 @@ func TestRequirePermissionBlocksUnauthorizedUser(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	role := models.Role{Name: "editor"}
-	if err := model.Create(client.Context(), &role); err != nil {
-		t.Fatal(err)
-	}
-	perm := models.Permission{Name: "documents.manage"}
-	if err := model.Create(client.Context(), &perm); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("role_permissions").Insert(client.Context(), db.Values{
-		"role_id":       role.ID,
-		"permission_id": perm.ID,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("user_roles").Insert(client.Context(), db.Values{
-		"user_id": editor.ID,
-		"role_id": role.ID,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	tests.AssignRole(t, client, &editor, "editor", "documents.manage")
 
-	hasPerm, err := models.HasPermission(client.Context(), editor.ID, "documents.manage")
+	hasPerm, err := models.HasPermission(client.Context(), &editor, "documents.manage")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +123,7 @@ func TestRequirePermissionBlocksUnauthorizedUser(t *testing.T) {
 		t.Fatal("expected editor to have documents.manage permission")
 	}
 
-	hasPerm, err = models.HasPermission(client.Context(), unauthorized.ID, "documents.manage")
+	hasPerm, err = models.HasPermission(client.Context(), &unauthorized, "documents.manage")
 	if err != nil {
 		t.Fatal(err)
 	}

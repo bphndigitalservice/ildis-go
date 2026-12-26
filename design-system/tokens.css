@@ -1,0 +1,25 @@
+:root {
+  --color-primary: rgb(255, 255, 255);
+  --color-secondary: rgba(0, 0, 0, 0);
+  --font-heading: untitledSans;
+  --font-body: untitledSans;
+  --space-1: 1px;
+  --space-2: 2px;
+  --space-3: 3px;
+  --space-4: 5px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 25px;
+  --space-8: 30px;
+  --space-9: 36px;
+  --space-10: 40px;
+  --space-11: 46px;
+  --space-12: 50px;
+  --space-13: 60px;
+  --space-14: 70px;
+  --space-15: 80px;
+  --space-16: 90px;
+  --space-17: 150px;
+  --space-18: 160px;
+  --space-19: 170.828px;
+}

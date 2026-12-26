@@ -62,12 +62,8 @@ func (u *User) IsActive(now time.Time) bool {
 	return true
 }
 
-func (u *User) HasPermission(ctx context.Context, permission string) (bool, error) {
-	if u == nil {
-		return false, nil
-	}
-
-	return HasPermission(ctx, u.ID, permission)
+func (u *User) HasPermission(ctx context.Context, name string) (bool, error) {
+	return HasPermission(ctx, u, name)
 }
 
 func CurrentUser(ctx context.Context) *User {

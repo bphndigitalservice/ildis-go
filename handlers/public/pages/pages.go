@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/models"
+	appstorage "app/services/storage"
 )
 
 func Profile(r *web.Request) *web.Response {
@@ -20,8 +21,32 @@ func Profile(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	assetKeys := make(map[string]struct{}, len(appstorage.PublicSiteAssetKeys))
+	for _, k := range appstorage.PublicSiteAssetKeys {
+		assetKeys[k] = struct{}{}
+	}
+
+	availableFiles := make([]string, 0)
+	for _, s := range settings {
+		if _, ok := assetKeys[s.Key]; !ok || s.Value == nil {
+			continue
+		}
+		name := appstorage.DocumentBaseName(*s.Value)
+		if name == "" {
+			continue
+		}
+		key, err := appstorage.SafeKey("dokumen", name)
+		if err != nil {
+			continue
+		}
+		if exists, _, err := appstorage.Exists(r, "", key); err == nil && exists {
+			availableFiles = append(availableFiles, name)
+		}
+	}
+
 	return inertia.Render("public/Profile", inertia.Props{
-		"settings": settings,
+		"settings":       settings,
+		"availableFiles": availableFiles,
 	})
 }
 
