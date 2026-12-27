@@ -61,7 +61,7 @@ export function PublishedDocumentCombobox({
                 }
                 const payload = (await res.json()) as { items?: RelationTargetOption[] } | RelationTargetOption[];
                 const nextItems = Array.isArray(payload) ? payload : (payload.items ?? []);
-                setItems(nextItems);
+                setItems(nextItems.filter((item) => item.id !== documentId));
             } catch (err) {
                 if ((err as Error).name !== 'AbortError') {
                     setItems([]);

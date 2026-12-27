@@ -88,8 +88,29 @@ func TestAdminDocumentRelationsSearchOnlyPublished(t *testing.T) {
 		t.Fatalf("failed to decode empty query JSON: %v", err)
 	}
 	for _, item := range emptyPayload.Items {
+		if item.ID == src.ID {
+			t.Fatalf("expected source document %d to be excluded from target search", src.ID)
+		}
 		if item.ID == draftMatch.ID || !item.IsPublished {
 			t.Fatalf("expected draft %d to be excluded, got %+v", draftMatch.ID, item)
+		}
+	}
+
+	// Searching for the source document's own title should not return itself.
+	resSelf := client.ActingAs(&user).
+		Get(fmt.Sprintf("/admin/documents/%d/relation-targets?q=%s", src.ID, url.QueryEscape("Peraturan Sumber"))).
+		AssertOK()
+	var selfPayload struct {
+		Items []struct {
+			ID int64 `json:"id"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(resSelf.Body), &selfPayload); err != nil {
+		t.Fatalf("failed to decode self query JSON: %v", err)
+	}
+	for _, item := range selfPayload.Items {
+		if item.ID == src.ID {
+			t.Fatalf("expected source document %d to be excluded when searching its own title", src.ID)
 		}
 	}
 }

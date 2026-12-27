@@ -119,7 +119,8 @@ func SearchRelationTargets(r *web.Request) *web.Response {
 }
 
 func HandleSearchRelationTargets(r *web.Request, guard TypeGuard) *web.Response {
-	if _, abort := findGuardedDocument(r, guard); abort != nil {
+	doc, abort := findGuardedDocument(r, guard)
+	if abort != nil {
 		return abort
 	}
 	ctx := r.Context()
@@ -134,19 +135,21 @@ func HandleSearchRelationTargets(r *web.Request, guard TypeGuard) *web.Response 
 			SELECT id, title, is_published
 			FROM documents
 			WHERE is_published = true
+				AND id <> ?
 			ORDER BY id DESC
 			LIMIT 20
-		`)
+		`, doc.ID)
 	} else {
 		pattern := "%" + likeEscaper.Replace(q) + "%"
 		items, err = db.Select[relationTargetItem](ctx, `
 			SELECT id, title, is_published
 			FROM documents
 			WHERE is_published = true
+				AND id <> ?
 				AND (title ILIKE ? ESCAPE '\' OR CAST(id AS TEXT) ILIKE ? ESCAPE '\')
 			ORDER BY id DESC
 			LIMIT 20
-		`, pattern, pattern)
+		`, doc.ID, pattern, pattern)
 	}
 	if err != nil {
 		return web.Fail(err)
