@@ -10,10 +10,14 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/webtest"
 
 	"app/bootstrap"
+	"app/database/factories"
 	"app/models"
+	"app/services/newscover"
 	"app/tests"
 )
 
@@ -96,7 +100,9 @@ func TestPublicSiteCatalogPUUNewsSitemapAndCommunity(t *testing.T) {
 	newsIndex.AssertPropCount("news", 1)
 	newsIndex.AssertPropMissing("q")
 	newsIndex.AssertPropMissing("filters")
-	client.Get("/berita/kegiatan-jdih-2026").AssertOK().AssertInertia("public/NewsShow")
+	newsIndex.AssertProp("news.0.cover.has_cover", false)
+	client.Get("/berita/kegiatan-jdih-2026").AssertOK().AssertInertia("public/NewsShow").
+		AssertProp("item.cover.has_cover", false)
 
 	// Profile & Statistics
 	client.Get("/tentang-kami").AssertOK().AssertInertia("public/Profile")
@@ -144,6 +150,41 @@ func TestPublicSiteCatalogPUUNewsSitemapAndCommunity(t *testing.T) {
 		"comment":                {"Layanan cepat dan jelas."},
 	}).AssertRedirect("/survey-kepuasan")
 	client.AssertDatabaseHas("satisfaction_surveys", db.Values{"satisfaction_option_id": opt.ID})
+}
+
+func TestPublicSiteNewsIndexIncludesCoverThumbURL(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("local"))
+	admin := client.Create(factories.User)
+	tests.AssignRole(t, client, &admin, "superadmin")
+
+	client.ActingAs(&admin).Upload("/admin/cms/news", url.Values{
+		"title":          {"Berita Bersampul"},
+		"body":           {"Isi berita"},
+		"published_date": {"2026-12-20"},
+		"is_published":   {"1"},
+	}, webtest.FakeImage("image", "sampul.png", 320, 180))
+
+	item, err := model.Query[models.News]().WhereEq("slug", "berita-bersampul").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cover, err := newscover.ForPublic(client.Context(), item)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	newsIndex := client.Get("/berita").AssertOK().AssertInertia("public/NewsIndex")
+	newsIndex.AssertPropCount("news", 1)
+	newsIndex.AssertProp("news.0.cover.has_cover", true)
+	newsIndex.AssertProp("news.0.cover.thumb_url", cover.ThumbURL)
+	newsIndex.AssertProp("news.0.cover.url", cover.URL)
+
+	client.Get("/berita/berita-bersampul").AssertOK().AssertInertia("public/NewsShow").
+		AssertProp("item.cover.has_cover", true).
+		AssertProp("item.cover.url", cover.URL).
+		AssertProp("item.cover.thumb_url", cover.ThumbURL)
+
+	client.Get(cover.ThumbURL).AssertOK()
 }
 
 func TestPublicCatalogAcceptsKeywordAndYearQuery(t *testing.T) {

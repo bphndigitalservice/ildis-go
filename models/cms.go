@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/spatie/laravel-medialibrary-go"
 	"go.laravel.com/model"
 )
 
@@ -36,9 +37,13 @@ type News struct {
 	UpdatedBy     *int64     `json:"updated_by"`
 	CreatedAt     *time.Time `json:"created_at"`
 	UpdatedAt     *time.Time `json:"updated_at"`
+
+	Media []medialibrary.Media `json:"-" model:"morph_many,name=owner"`
 }
 
 func (News) TableName() string { return "news" }
+
+func (News) MorphName() string { return "news" }
 
 // FindPublishedNews looks up a published article by slug, falling back to its ID.
 func FindPublishedNews(ctx context.Context, slugOrID string) (News, error) {

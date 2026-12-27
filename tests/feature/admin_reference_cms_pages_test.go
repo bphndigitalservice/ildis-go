@@ -111,11 +111,18 @@ func TestAdminNewsAndSettingsRedirectToTheirPages(t *testing.T) {
 	adminUser := client.Create(factories.User)
 	tests.AssignRole(t, client, &adminUser, "superadmin")
 
-	client.ActingAs(&adminUser).Post("/admin/cms/news", url.Values{
-		"title":        {"Kegiatan JDIH"},
-		"body":         {"Ringkasan kegiatan."},
-		"is_published": {"1"},
-	}).AssertRedirect("/admin/cms/news")
+	created := client.ActingAs(&adminUser).Post("/admin/cms/news", url.Values{
+		"title":          {"Kegiatan JDIH"},
+		"body":           {"Ringkasan kegiatan."},
+		"published_date": {"2026-12-20"},
+		"is_published":   {"1"},
+	})
+
+	item, err := model.Query[models.News]().WhereEq("title", "Kegiatan JDIH").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	created.AssertRedirect(fmt.Sprintf("/admin/cms/news/%d", item.ID))
 
 	client.ActingAs(&adminUser).Post("/admin/cms/settings", url.Values{
 		"instansi": {"JDIH Kota"},

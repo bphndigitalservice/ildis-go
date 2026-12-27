@@ -1,12 +1,20 @@
 import { useState } from 'react';
 
+import { LazyImage } from '@/components/LazyImage';
 import { cn } from '@/lib/utils';
+
+export interface NewsCoverPayload {
+    has_cover: boolean;
+    url?: string;
+    thumb_url?: string;
+    blurhash?: string | null;
+}
 
 export interface NewsCoverItem {
     id: number;
     title: string;
     slug?: string | null;
-    image_path?: string | null;
+    cover?: NewsCoverPayload | null;
 }
 
 export function newsPath(item: Pick<NewsCoverItem, 'id' | 'slug'>) {
@@ -16,14 +24,15 @@ export function newsPath(item: Pick<NewsCoverItem, 'id' | 'slug'>) {
 /** The uploaded cover, or the title over the site's beams when there is none. */
 export function NewsCover({ item, className }: { item: NewsCoverItem; className?: string }) {
     const [failed, setFailed] = useState(false);
+    const src = item.cover?.thumb_url || item.cover?.url;
 
     return (
         <div className={cn('overflow-hidden', className)} aria-hidden="true">
-            {item.image_path && !failed ? (
-                <img
-                    src={`${newsPath(item)}/sampul`}
+            {item.cover?.has_cover && src && !failed ? (
+                <LazyImage
+                    src={src}
                     alt=""
-                    loading="lazy"
+                    blurhash={item.cover.blurhash}
                     className="size-full object-cover"
                     onError={() => setFailed(true)}
                 />

@@ -3,81 +3,16 @@ package cms
 import (
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
-	"go.laravel.com/storage"
-	"go.laravel.com/validation"
-	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/models"
-	"app/services/slug"
-	appstorage "app/services/storage"
 )
 
-type NewsForm struct {
-	Title       string      `json:"title"`
-	Body        string      `json:"body"`
-	Image       *web.Upload `json:"image"`
-	IsPublished bool        `json:"is_published"`
-}
-
-func (f *NewsForm) Rules() validation.Rules {
-	return validation.For(f,
-		rule.Field(&f.Title, rule.Required, rule.Max(500)),
-		rule.Field(&f.Body, rule.Required),
-		rule.Field(&f.Image, rule.Image, rule.Max(10240)),
-	)
-}
-
 func Index(r *web.Request) *web.Response {
-	return web.Redirect("/admin/cms/news")
-}
-
-func NewsIndex(r *web.Request) *web.Response {
-	newsList, err := model.Query[models.News]().OrderByDesc("id").Get(r.Context())
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	return inertia.Render("admin/cms/News", inertia.Props{
-		"news": newsList,
-	})
-}
-
-func StoreNews(r *web.Request) *web.Response {
-	in, err := r.Validate[NewsForm]()
-	if err != nil {
-		return web.Fail(err)
-	}
-	ctx := r.Context()
-	now := time.Now()
-	article := models.News{
-		Title:         strings.TrimSpace(in.Title),
-		Body:          strings.TrimSpace(in.Body),
-		PublishedDate: now,
-		IsPublished:   in.IsPublished,
-		CreatedAt:     &now,
-		UpdatedAt:     &now,
-	}
-	if in.Image != nil {
-		path, err := in.Image.Store(ctx, storage.From(r), appstorage.NewsCoverDir)
-		if err != nil {
-			return web.Fail(err)
-		}
-		article.ImagePath = &path
-	}
-	if err := model.Create(ctx, &article); err != nil {
-		return web.Fail(err)
-	}
-	uniqueSlug, err := slug.EnsureUnique(ctx, "news", slug.Normalize(article.Title, slug.DefaultMaxLen), article.ID)
-	if err == nil {
-		article.Slug = &uniqueSlug
-		_ = model.Save(ctx, &article)
-	}
 	return web.Redirect("/admin/cms/news")
 }
 

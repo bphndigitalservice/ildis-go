@@ -2,13 +2,24 @@ package news
 
 import (
 	"net/http"
+	"time"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/models"
+	"app/services/newscover"
 )
+
+type newsItem struct {
+	ID            int64             `json:"id"`
+	Title         string            `json:"title"`
+	Slug          *string           `json:"slug"`
+	Body          string            `json:"body"`
+	PublishedDate time.Time         `json:"published_date"`
+	Cover         newscover.Payload `json:"cover"`
+}
 
 func Index(r *web.Request) *web.Response {
 	items, err := model.Query[models.News]().
@@ -20,8 +31,18 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	covers, err := newscover.ForPublicList(r, items)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	rows := make([]newsItem, 0, len(items))
+	for i, item := range items {
+		rows = append(rows, buildPublicNewsItem(item, covers[i]))
+	}
+
 	return inertia.Render("public/NewsIndex", inertia.Props{
-		"news": items,
+		"news": rows,
 	})
 }
 
@@ -31,7 +52,32 @@ func Show(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 
+	row, err := publicNewsItem(r, item)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("public/NewsShow", inertia.Props{
-		"item": item,
+		"item": row,
 	})
+}
+
+func publicNewsItem(r *web.Request, item models.News) (newsItem, error) {
+	cover, err := newscover.ForPublic(r, item)
+	if err != nil {
+		return newsItem{}, err
+	}
+
+	return buildPublicNewsItem(item, cover), nil
+}
+
+func buildPublicNewsItem(item models.News, cover newscover.Payload) newsItem {
+	return newsItem{
+		ID:            item.ID,
+		Title:         item.Title,
+		Slug:          item.Slug,
+		Body:          item.Body,
+		PublishedDate: item.PublishedDate,
+		Cover:         cover,
+	}
 }

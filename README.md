@@ -36,7 +36,7 @@ Aplikasi ini berfungsi sebagai portal **JDIH (Jaringan Dokumentasi dan Informasi
   - Putusan Pengadilan (`/putusan`)
   - Pencarian terpadu (`/dokumen`) dengan *full-text search* PostgreSQL, filter, dan halaman detail berbasis *slug* kanonik (`/peraturan/{slug}`, dll.).
 - **Pembentukan PUU (`/pembentukan-puu`)**: Daftar dan halaman detail rancangan peraturan perundang-undangan.
-- **Berita (`/berita`)**: Daftar berita, halaman detail, dan gambar sampul (`/berita/{slug}/sampul`).
+- **Berita (`/berita`)**: Daftar berita, halaman detail, dan gambar sampul (`/berita/{slug}/cover`, `/berita/{slug}/cover/thumb`).
 - **Profil, Statistik & Partisipasi Masyarakat**: Tentang Kami (`/tentang-kami`), statistik dokumen & pengunjung (`/statistik`), masukan masyarakat (`/masukan-masyarakat`), dan survei kepuasan (`/survey-kepuasan`).
 - **SEO & Kompatibilitas Lama**:
   - Sitemap XML dinamis (`/sitemap.xml`).
@@ -57,7 +57,7 @@ Aplikasi ini berfungsi sebagai portal **JDIH (Jaringan Dokumentasi dan Informasi
 - **Tipe Dokumen (`/admin/document-types`)**: CRUD lengkap beserta *redirect* dari rute lama `/tipe-dokumen/*`.
 - **Pembentukan PUU (`/admin/legislation`)**: Melihat daftar, menambah, dan menghapus rancangan peraturan, serta melihat daftar usulan rancangan.
 - **Data Referensi (`/admin/reference/*`)**: Menambah dan menghapus Bidang Hukum; melihat daftar Bahasa, Penerbit, dan Pemrakarsa.
-- **CMS (`/admin/cms/*`)**: Melihat & membuat Berita (dengan unggah sampul), mengubah Pengaturan Situs (nama instansi, jenis anggota, situs web, kontak), dan menyetujui Masukan Masyarakat.
+- **CMS (`/admin/cms/*`)**: CRUD Berita (daftar, lihat, tambah, ubah, hapus, dengan unggah sampul), mengubah Pengaturan Situs (nama instansi, jenis anggota, situs web, kontak), dan menyetujui Masukan Masyarakat.
 - **Pengguna (`/admin/users`)**: Melihat daftar pengguna/peran/izin, menambah akun staf beserta perannya, serta mengaktifkan/menonaktifkan akun.
 - **Laporan (`/admin/reports`)**: Melihat catatan verifikasi, log aktivitas, statistik pengunjung, dan memicu pembuatan ulang *feed* `document.json` JDIHN.
 
@@ -72,7 +72,6 @@ Aplikasi ini berfungsi sebagai portal **JDIH (Jaringan Dokumentasi dan Informasi
 
 ### CRUD Admin yang Belum Lengkap
 - **Data Referensi (`/admin/reference/*`)**: Bahasa, Penerbit, dan Pemrakarsa saat ini masih **hanya baca (*read-only*)** di antarmuka admin (belum ada tambah, ubah, atau hapus). Bidang Hukum baru mendukung tambah dan hapus (belum ada ubah).
-- **Berita (`/admin/cms/news`)**: Baru mendukung lihat daftar dan buat berita baru; **ubah dan hapus** berita belum tersedia.
 - **Pembentukan PUU (`/admin/legislation`)**: Baru mendukung lihat daftar, tambah, dan hapus rancangan; **ubah rancangan** serta pengelolaan tahapan/usulan belum tersedia.
 - **Moderasi Masukan (`/admin/cms/feedback`)**: Baru mendukung aksi **setujui**; aksi tolak, hapus, atau balas masukan belum tersedia.
 - **Pengguna & Peran (`/admin/users`)**: Baru mendukung tambah pengguna dan aktif/nonaktifkan status; **ubah profil pengguna, reset kata sandi, hapus pengguna, serta kelola peran/izin dari UI** belum tersedia.
@@ -104,6 +103,8 @@ npm install
 go run . migrate
 npm run dev
 ```
+
+`laravel migrate` (atau `go run . migrate`) harus membuat tabel `media` yang dipakai Media Library untuk sampul berita.
 
 Buka `http://localhost:8000` di browser. Pada database kosong, aplikasi akan mengarahkan ke wizard `/setup` untuk mengatur profil instansi dan akun superadmin awal (atau langsung migrasi dari database ILDIS Yii 2).
 

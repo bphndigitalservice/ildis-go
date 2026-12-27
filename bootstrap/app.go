@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/spatie/laravel-medialibrary-go"
 	"github.com/spatie/laravel-permission-go"
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -56,7 +57,28 @@ func Options() laravel.Options {
 			permission.New(func(c *permission.Config) {
 				c.Before = models.AllowSuperAdmin
 			}),
+			medialibrary.New(func(cfg *medialibrary.Config) {
+				cfg.Disk = "local"
+				cfg.MaxFileSize = 10 << 20
+				cfg.QueueConversions = false
+				cfg.Profiles["news"] = medialibrary.StaticProfile{
+					MediaCollections: []medialibrary.Collection{{
+						Name:             "cover",
+						Disk:             "local",
+						OnlyKeepLatest:   1,
+						AcceptsMIMETypes: []string{"image/jpeg", "image/png", "image/webp"},
+					}},
+					MediaConversions: []medialibrary.Conversion{{
+						Name:        "thumb",
+						Width:       800,
+						Height:      450,
+						Fit:         "crop",
+						Collections: []string{"cover"},
+					}},
+				}
+			}),
 		},
+		Morphs: []any{models.News{}},
 
 		Drivers:    []db.Driver{postgres.Driver},
 		Migrations: migrations.All,

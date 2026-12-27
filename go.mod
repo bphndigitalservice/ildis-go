@@ -5,11 +5,14 @@ go 1.27
 ignore ./node_modules
 
 require (
+	github.com/buckket/go-blurhash v1.1.0
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/jackc/pgx/v5 v5.12.0
+	github.com/spatie/laravel-medialibrary-go v0.1.5
 	github.com/spatie/laravel-permission-go v0.1.6
 	go.laravel.com v0.5.0
 	golang.org/x/crypto v0.59.0
+	golang.org/x/image v0.48.0
 	golang.org/x/sync v0.25.0
 )
 
@@ -30,6 +33,9 @@ require (
 	github.com/joho/godotenv v1.5.1 // indirect
 	github.com/redis/go-redis/v9 v9.23.0 // indirect
 	github.com/rs/cors v1.11.1 // indirect
+	github.com/spatie/image-go v0.1.1 // indirect
+	github.com/spatie/image-optimizer-go v0.1.0 // indirect
+	github.com/spatie/temporary-directory-go v0.1.0 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.47.0 // indirect
