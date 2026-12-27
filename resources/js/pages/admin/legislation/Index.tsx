@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 
 import { AdminLayout } from '@/components/AdminLayout';
 import { ConfirmDelete } from '@/components/ConfirmDelete';
+import { useInertiaLoading } from '@/components/RecordsGrid';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -75,21 +76,6 @@ const perPageItems = [
     { label: '50', value: '50' },
     { label: '100', value: '100' },
 ];
-
-function useInertiaLoading() {
-    const [loading, setLoading] = useState(false);
-
-    useEffect(() => {
-        const stopStart = router.on('start', () => setLoading(true));
-        const stopFinish = router.on('finish', () => setLoading(false));
-        return () => {
-            stopStart();
-            stopFinish();
-        };
-    }, []);
-
-    return loading;
-}
 
 function idToString(value?: number) {
     return value && value > 0 ? String(value) : '';

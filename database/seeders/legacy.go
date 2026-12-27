@@ -12,8 +12,8 @@ import (
 	"go.laravel.com/model"
 
 	"app/actions"
-	"app/database/migrations"
 	"app/models"
+	"app/services/legislation"
 	"app/services/migration"
 	"app/services/search"
 	"app/services/slug"
@@ -98,7 +98,7 @@ func legacy(ctx context.Context) error {
 		}
 	}
 
-	if err := migrations.TagLegislationFormationTypes(ctx); err != nil {
+	if err := legislation.TagFormationTypes(ctx); err != nil {
 		return err
 	}
 	if err := uniquifyDocumentSlugs(ctx); err != nil {

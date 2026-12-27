@@ -24,7 +24,7 @@ const (
 )
 
 // Track records public page visits into visitor_logs and updates visitor_stats
-// rollups before Inertia shares the footer summary with the response.
+// rollups before Inertia renders the response so footer counters stay current.
 type Track struct{}
 
 func (Track) Handle(r *web.Request, next web.Next) *web.Response {
@@ -99,37 +99,34 @@ func RecordVisit(ctx context.Context, now time.Time, fingerprint, cookieID, page
 			return err
 		}
 
-		periods := []struct {
-			statType string
-			statDate time.Time
-			isUnique bool
-		}{
-			{models.VisitorStatDaily, day, isUniqueToday},
-			{models.VisitorStatWeekly, weekStart, lastDate == nil || lastDate.Before(weekStart)},
-			{models.VisitorStatMonthly, monthStart, lastDate == nil || lastDate.Before(monthStart)},
-			{models.VisitorStatYearly, yearStart, lastDate == nil || lastDate.Before(yearStart)},
-			{models.VisitorStatAllTime, allTimeDate, lastDate == nil},
+		boolToInt := func(b bool) int {
+			if b {
+				return 1
+			}
+			return 0
 		}
 
-		for _, p := range periods {
-			uniqueInc := 0
-			if p.isUnique {
-				uniqueInc = 1
-			}
-			if _, err := db.Exec(txCtx, `
-				INSERT INTO visitor_stats (stat_type, stat_date, document_id, total_visits, unique_visits, updated_at)
-				VALUES (?, ?, NULL, 1, ?, NOW())
-				ON CONFLICT (stat_type, stat_date, document_id)
-				DO UPDATE SET
-					total_visits = visitor_stats.total_visits + 1,
-					unique_visits = visitor_stats.unique_visits + EXCLUDED.unique_visits,
-					updated_at = NOW()
-			`, p.statType, p.statDate, uniqueInc); err != nil {
-				return err
-			}
-		}
-
-		return nil
+		_, err = db.Exec(txCtx, `
+			INSERT INTO visitor_stats (stat_type, stat_date, document_id, total_visits, unique_visits, updated_at)
+			VALUES
+				(?, ?, NULL, 1, ?, NOW()),
+				(?, ?, NULL, 1, ?, NOW()),
+				(?, ?, NULL, 1, ?, NOW()),
+				(?, ?, NULL, 1, ?, NOW()),
+				(?, ?, NULL, 1, ?, NOW())
+			ON CONFLICT (stat_type, stat_date, document_id)
+			DO UPDATE SET
+				total_visits = visitor_stats.total_visits + 1,
+				unique_visits = visitor_stats.unique_visits + EXCLUDED.unique_visits,
+				updated_at = NOW()
+		`,
+			models.VisitorStatDaily, day, boolToInt(isUniqueToday),
+			models.VisitorStatWeekly, weekStart, boolToInt(lastDate == nil || lastDate.Before(weekStart)),
+			models.VisitorStatMonthly, monthStart, boolToInt(lastDate == nil || lastDate.Before(monthStart)),
+			models.VisitorStatYearly, yearStart, boolToInt(lastDate == nil || lastDate.Before(yearStart)),
+			models.VisitorStatAllTime, allTimeDate, boolToInt(lastDate == nil),
+		)
+		return err
 	})
 }
 
@@ -137,37 +134,7 @@ func shouldTrack(r *web.Request) bool {
 	if r.Method != http.MethodGet {
 		return false
 	}
-	if r.IsPrefetch() || r.Header.Get("X-Inertia-Partial-Data") != "" {
-		return false
-	}
-
-	path := r.URL.Path
-	switch path {
-	case "/login", "/logout", "/up", "/favicon.ico", "/robots.txt", "/sitemap.xml", "/setup":
-		return false
-	}
-
-	for _, prefix := range []string{
-		"/admin",
-		"/setup/",
-		"/common/",
-		"/feed/",
-		"/build/",
-		"/images/",
-		"/assets/",
-		"/storage/",
-		"/tipe-dokumen",
-	} {
-		if strings.HasPrefix(path, prefix) {
-			return false
-		}
-	}
-
-	if strings.HasPrefix(path, "/berita/") && strings.HasSuffix(path, "/sampul") {
-		return false
-	}
-
-	return true
+	return !r.IsPrefetch() && r.Header.Get("X-Inertia-Partial-Data") == ""
 }
 
 func computeFingerprint(ip, userAgent string) string {

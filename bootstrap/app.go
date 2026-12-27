@@ -1,6 +1,9 @@
 package bootstrap
 
 import (
+	"context"
+	"strings"
+
 	"github.com/spatie/laravel-permission-go"
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -22,6 +25,7 @@ import (
 	"app/resources"
 	"app/routes"
 	"app/services"
+	"app/services/legislation"
 	"app/services/site"
 	"app/services/visitor"
 )
@@ -38,8 +42,6 @@ func Options() laravel.Options {
 			m.Web.Append(auth.Session[models.User]{Username: "username"})
 
 			m.Web.Append(appsetup.RequireSetup{})
-
-			m.Web.Append(visitor.Track{})
 
 			m.Web.Append(inertia.Middleware{
 				Share:     share,
@@ -76,45 +78,28 @@ func share(r *web.Request) (inertia.Props, error) {
 		return nil, err
 	}
 
-	visitorSummary, err := visitor.LoadSiteSummary(r, date.Now(r))
-	if err != nil {
-		return nil, err
-	}
-
-	legislationTypes, err := loadLegislationNavTypes(r)
-	if err != nil {
-		return nil, err
-	}
-
-	return inertia.Props{
-		"name":   config.From(r).App.Name,
-		"status": r.Session().Get("status"),
+	props := inertia.Props{
+		"name":    config.From(r).App.Name,
+		"version": CurrentVersion(),
+		"status":  r.Session().Get("status"),
 		"auth": map[string]any{
 			"user": models.CurrentUser(r),
 		},
-		"site":             siteProps,
-		"visitor":          visitorSummary,
-		"legislationTypes": legislationTypes,
-	}, nil
-}
-
-type legislationNavType struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-	Slug string `json:"slug"`
-}
-
-func loadLegislationNavTypes(r *web.Request) ([]legislationNavType, error) {
-	rows, err := db.Select[legislationNavType](r, `
-		SELECT id, name, slug
-		FROM document_types
-		WHERE document_group_label = ?
-		  AND slug IS NOT NULL
-		  AND slug <> ''
-		ORDER BY name ASC, id ASC
-	`, models.DocumentGroupLegislationFormation)
-	if err != nil {
-		return nil, err
+		"site": siteProps,
 	}
-	return rows, nil
+
+	isAdminOrAuth := strings.HasPrefix(r.URL.Path, "/admin") || r.URL.Path == "/login"
+	if !isAdminOrAuth {
+		props["visitor"] = inertia.Func(func(ctx context.Context) (any, error) {
+			return visitor.LoadSiteSummary(ctx, date.Now(r))
+		})
+	}
+
+	if r.URL.Path != "/login" {
+		props["legislationTypes"] = inertia.Func(func(ctx context.Context) (any, error) {
+			return legislation.LoadNavTypes(ctx)
+		})
+	}
+
+	return props, nil
 }

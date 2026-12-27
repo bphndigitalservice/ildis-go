@@ -1,19 +1,10 @@
-import { Link, router, useForm } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { PlusIcon } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 
 import { AdminLayout } from '@/components/AdminLayout';
 import { ConfirmDelete } from '@/components/ConfirmDelete';
-import { CreateSheet } from '@/components/CreateSheet';
-import {
-    DocumentFormFields,
-    emptyDocumentForm,
-    emptyLookups,
-    emptyRegulationNaming,
-    type DocumentLookups,
-    type DocumentTypeOption,
-    type RegulationNaming,
-} from '@/components/DocumentFormFields';
+import { useInertiaLoading } from '@/components/RecordsGrid';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -64,34 +55,13 @@ const perPageItems = [
     { label: '100', value: '100' },
 ];
 
-function useInertiaLoading() {
-    const [loading, setLoading] = useState(false);
-
-    useEffect(() => {
-        const stopStart = router.on('start', () => setLoading(true));
-        const stopFinish = router.on('finish', () => setLoading(false));
-        return () => {
-            stopStart();
-            stopFinish();
-        };
-    }, []);
-
-    return loading;
-}
-
 export default function DocumentsIndex({
     documents,
-    document_types = [],
-    lookups = emptyLookups,
-    regulation_naming = emptyRegulationNaming,
     filters,
     draft_count = 0,
     published_count = 0,
 }: {
     documents: Paginator<DocumentRow>;
-    document_types?: DocumentTypeOption[];
-    lookups?: DocumentLookups;
-    regulation_naming?: RegulationNaming;
     filters: { q: string; type: string; status?: string; per_page?: number };
     draft_count?: number;
     published_count?: number;
@@ -101,27 +71,10 @@ export default function DocumentsIndex({
     const [status, setStatus] = useState(filters.status ?? '');
     const [pendingDelete, setPendingDelete] = useState<DocumentRow | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const [createOpen, setCreateOpen] = useState(false);
     const loading = useInertiaLoading();
     const rows = documents?.data ?? [];
     const pageSize = documents?.per_page || 20;
     const hasFilters = Boolean(filters.q || filters.type || filters.status);
-    const form = useForm(emptyDocumentForm());
-    const createFieldProps = {
-        data: form.data,
-        errors: form.errors,
-        documentTypes: document_types,
-        lookups,
-        regulationNaming: regulation_naming,
-        autoTitle: true,
-        idPrefix: 'create',
-        fileRequired: true,
-        onChange: (patch: Partial<typeof form.data>) => form.setData({ ...form.data, ...patch }),
-    };
-
-    useEffect(() => {
-        if (Object.keys(form.errors).length > 0) setCreateOpen(true);
-    }, [form.errors]);
 
     function visit(next: { q?: string; type?: string; status?: string; page?: number; per_page?: number }) {
         const query: Record<string, string | number> = {};
@@ -148,17 +101,12 @@ export default function DocumentsIndex({
         router.get('/admin/documents', {}, { preserveState: true });
     }
 
-    function submitCreate(e: FormEvent) {
-        e.preventDefault();
-        form.post('/admin/documents', { forceFormData: true });
-    }
-
     return (
         <AdminLayout
             title="Dokumen Hukum"
             description={`${draft_count} Draft · ${published_count} Publik${hasFilters ? ' · filter aktif' : ''}`}
             actions={
-                <Button type="button" onClick={() => setCreateOpen(true)}>
+                <Button render={<Link href="/admin/documents/create" />} nativeButton={false}>
                     <PlusIcon data-icon="inline-start" />
                     Tambah Dokumen
                 </Button>
@@ -195,11 +143,7 @@ export default function DocumentsIndex({
                     </Field>
                     <Field className="w-40">
                         <FieldLabel htmlFor="admin-doc-status">Status</FieldLabel>
-                        <Select
-                            items={statusItems}
-                            value={status}
-                            onValueChange={(value) => setStatus(value ?? '')}
-                        >
+                        <Select items={statusItems} value={status} onValueChange={(value) => setStatus(value ?? '')}>
                             <SelectTrigger id="admin-doc-status" size="sm" className="w-full">
                                 <SelectValue />
                             </SelectTrigger>
@@ -269,7 +213,11 @@ export default function DocumentsIndex({
                                     </EmptyDescription>
                                 </EmptyHeader>
                                 <EmptyContent>
-                                    <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+                                    <Button
+                                        size="sm"
+                                        render={<Link href="/admin/documents/create" />}
+                                        nativeButton={false}
+                                    >
                                         Tambah Dokumen
                                     </Button>
                                 </EmptyContent>
@@ -408,49 +356,6 @@ export default function DocumentsIndex({
                     </div>
                 </CardFooter>
             </Card>
-
-            <CreateSheet
-                open={createOpen}
-                onOpenChange={setCreateOpen}
-                title="Tambah Dokumen"
-                description="Isi metadata, unggah PDF, lalu simpan sebagai Draft atau publikasikan."
-                formId="document-create"
-                submitLabel="Simpan Dokumen"
-                processing={form.processing}
-                size="lg"
-            >
-                <form id="document-create" noValidate onSubmit={submitCreate} className="flex flex-col gap-4">
-                    <Card size="sm">
-                        <CardHeader>
-                            <CardTitle>Data Utama</CardTitle>
-                            <CardDescription>Tipe, identitas, dan metadata dokumen.</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <DocumentFormFields {...createFieldProps} part="meta" />
-                        </CardContent>
-                    </Card>
-                    <Card size="sm">
-                        <CardHeader>
-                            <CardTitle>Data Dokumen</CardTitle>
-                            <CardDescription>File PDF dokumen hukum wajib diunggah. PDF, maks. 16 MB.</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <DocumentFormFields {...createFieldProps} part="files" />
-                        </CardContent>
-                    </Card>
-                    <Card size="sm">
-                        <CardHeader>
-                            <CardTitle>Publikasi</CardTitle>
-                            <CardDescription>
-                                Draft tidak tampil di portal. Publikasikan hanya jika berkas boleh diunduh publik.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <DocumentFormFields {...createFieldProps} part="publish" />
-                        </CardContent>
-                    </Card>
-                </form>
-            </CreateSheet>
 
             <ConfirmDelete
                 open={pendingDelete !== null}

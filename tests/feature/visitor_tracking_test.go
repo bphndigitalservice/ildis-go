@@ -68,9 +68,10 @@ func TestVisitorTrackingSkipsPrefetchAdminAndAssets(t *testing.T) {
 		Get("/")
 	client.AssertDatabaseCount("visitor_logs", 0)
 
-	// Sitemap and login must not be counted.
+	// Sitemap, login, and 404 routes must not be counted.
 	client.Get("/sitemap.xml").AssertOK()
 	client.Get("/login").AssertOK()
+	client.Get("/halaman-tidak-ada").AssertStatus(http.StatusNotFound)
 	client.AssertDatabaseCount("visitor_logs", 0)
 
 	// Admin route (even if authenticated) must not be counted.

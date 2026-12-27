@@ -207,9 +207,31 @@ export default function PublicLayout({ children }: Props) {
                     </FooterSection>
                 </div>
                 <div className="border-t border-border">
-                    <p className="mx-auto max-w-6xl px-4 py-5 text-sm text-muted-foreground lg:px-6">
-                        © {new Date().getFullYear()} {siteName}
-                    </p>
+                    <div className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-5 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between lg:px-6">
+                        <p>
+                            © {new Date().getFullYear()} {siteName}
+                        </p>
+                        <p className="flex flex-wrap items-center gap-x-1.5">
+                            <span>
+                                Dibangun dengan{' '}
+                                <a
+                                    href="https://ildis.bphn.go.id"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="underline underline-offset-4 transition-colors hover:text-foreground"
+                                >
+                                    ILDIS
+                                </a>{' '}
+                                oleh Kementerian Hukum
+                            </span>
+                            {props.version ? (
+                                <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="tabular-nums">{props.version}</span>
+                                </>
+                            ) : null}
+                        </p>
+                    </div>
                 </div>
             </footer>
             <Toaster />

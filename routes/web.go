@@ -13,6 +13,7 @@ import (
 	admindocs "app/handlers/admin/documents"
 	admindtypes "app/handlers/admin/documenttypes"
 	adminleg "app/handlers/admin/legislation"
+	adminlegdocs "app/handlers/admin/legislation/documents"
 	adminref "app/handlers/admin/reference"
 	adminreports "app/handlers/admin/reports"
 	adminusers "app/handlers/admin/users"
@@ -27,14 +28,18 @@ import (
 	pubpages "app/handlers/public/pages"
 	appsetup "app/handlers/setup"
 	"app/models"
+	"app/services/visitor"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
-	// Public site
-	route.Get("/", pubhome.Show).Name("home")
+	// Untracked public endpoints (files, feeds, sitemap, covers, redirects, POST actions)
 	route.Get("/common/dokumen/{filename}", files.ShowDokumen).Name("files.dokumen")
 	route.Get("/feed/document.json", files.ShowFeed).Name("files.feed")
 	route.Get("/sitemap.xml", pubpages.Sitemap).Name("sitemap")
+	route.Get("/berita/{slug}/sampul", pubnewscovers.Show).Name("news.cover")
+	route.Redirect("/profil", "/tentang-kami")
+	route.Post("/masukan-masyarakat", pubcommunity.FeedbackStore).Name("feedback.store")
+	route.Post("/survey-kepuasan", pubcommunity.SurveyStore).Name("survey.store")
 
 	route.Redirect("/tipe-dokumen", "/admin/document-types")
 	route.Redirect("/tipe-dokumen/index", "/admin/document-types")
@@ -42,35 +47,36 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/tipe-dokumen/view", admindtypes.LegacyShow)
 	route.Get("/tipe-dokumen/update", admindtypes.LegacyEdit)
 
-	// Legal document catalog & slug detail routes
-	route.Get("/dokumen", pubdocs.Index).Name("documents.index")
-	route.Get("/dokumen/{slug}", pubdocs.Show).Name("documents.show")
-	route.Get("/peraturan", pubdocs.IndexByType(models.DocumentTypeRegulation, "Peraturan Perundang-undangan"))
-	route.Get("/peraturan/{slug}", pubdocs.ShowByType(models.DocumentTypeRegulation))
-	route.Get("/monografi", pubdocs.IndexByType(models.DocumentTypeMonograph, "Monografi Hukum"))
-	route.Get("/monografi/{slug}", pubdocs.ShowByType(models.DocumentTypeMonograph))
-	route.Get("/artikel", pubdocs.IndexByType(models.DocumentTypeArticle, "Artikel Hukum"))
-	route.Get("/artikel/{slug}", pubdocs.ShowByType(models.DocumentTypeArticle))
-	route.Get("/putusan", pubdocs.IndexByType(models.DocumentTypeCourtDecision, "Putusan Pengadilan"))
-	route.Get("/putusan/{slug}", pubdocs.ShowByType(models.DocumentTypeCourtDecision))
+	// Tracked public pages
+	route.Middleware(visitor.Track{}).Group(func(pub *routing.Router) {
+		pub.Get("/", pubhome.Show).Name("home")
 
-	// Legislation formation (Pembentukan PUU)
-	route.Get("/pembentukan-puu", publeg.Index).Name("legislation.index")
-	route.Get("/pembentukan-puu/{slug}", publeg.Show).Name("legislation.show")
+		// Legal document catalog & slug detail routes
+		pub.Get("/dokumen", pubdocs.Index).Name("documents.index")
+		pub.Get("/dokumen/{slug}", pubdocs.Show).Name("documents.show")
+		pub.Get("/peraturan", pubdocs.IndexByType(models.DocumentTypeRegulation, "Peraturan Perundang-undangan"))
+		pub.Get("/peraturan/{slug}", pubdocs.ShowByType(models.DocumentTypeRegulation))
+		pub.Get("/monografi", pubdocs.IndexByType(models.DocumentTypeMonograph, "Monografi Hukum"))
+		pub.Get("/monografi/{slug}", pubdocs.ShowByType(models.DocumentTypeMonograph))
+		pub.Get("/artikel", pubdocs.IndexByType(models.DocumentTypeArticle, "Artikel Hukum"))
+		pub.Get("/artikel/{slug}", pubdocs.ShowByType(models.DocumentTypeArticle))
+		pub.Get("/putusan", pubdocs.IndexByType(models.DocumentTypeCourtDecision, "Putusan Pengadilan"))
+		pub.Get("/putusan/{slug}", pubdocs.ShowByType(models.DocumentTypeCourtDecision))
 
-	// News
-	route.Get("/berita", pubnews.Index).Name("news.index")
-	route.Get("/berita/{slug}", pubnews.Show).Name("news.show")
-	route.Get("/berita/{slug}/sampul", pubnewscovers.Show).Name("news.cover")
+		// Legislation formation (Pembentukan PUU)
+		pub.Get("/pembentukan-puu", publeg.Index).Name("legislation.index")
+		pub.Get("/pembentukan-puu/{slug}", publeg.Show).Name("legislation.show")
 
-	// Profile, Statistics, Community
-	route.Get("/tentang-kami", pubpages.Profile).Name("profile")
-	route.Redirect("/profil", "/tentang-kami")
-	route.Get("/statistik", pubpages.Statistics).Name("statistics")
-	route.Get("/masukan-masyarakat", pubcommunity.FeedbackCreate).Name("feedback.create")
-	route.Post("/masukan-masyarakat", pubcommunity.FeedbackStore).Name("feedback.store")
-	route.Get("/survey-kepuasan", pubcommunity.SurveyCreate).Name("survey.create")
-	route.Post("/survey-kepuasan", pubcommunity.SurveyStore).Name("survey.store")
+		// News
+		pub.Get("/berita", pubnews.Index).Name("news.index")
+		pub.Get("/berita/{slug}", pubnews.Show).Name("news.show")
+
+		// Profile, Statistics, Community
+		pub.Get("/tentang-kami", pubpages.Profile).Name("profile")
+		pub.Get("/statistik", pubpages.Statistics).Name("statistics")
+		pub.Get("/masukan-masyarakat", pubcommunity.FeedbackCreate).Name("feedback.create")
+		pub.Get("/survey-kepuasan", pubcommunity.SurveyCreate).Name("survey.create")
+	})
 
 	// First-run setup wizard (locked once users exist)
 	route.Get("/setup", appsetup.Create).Name("setup.create")
@@ -101,14 +107,14 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 		admin.Prefix("/legislation").Middleware(appauth.RequirePermission("legislation.manage")).Group(func(leg *routing.Router) {
 			leg.Get("", adminleg.Index).Name("admin.legislation.index")
-			leg.Get("/create", adminleg.CreateDocument).Name("admin.legislation.documents.create")
-			leg.Post("/documents", adminleg.StoreDocument).Name("admin.legislation.documents.store")
-			leg.Get("/documents/{id}/edit", adminleg.EditDocument).Name("admin.legislation.documents.edit")
-			leg.Put("/documents/{id}", adminleg.UpdateDocument).Name("admin.legislation.documents.update")
-			leg.Post("/documents/{id}/toggle-publish", adminleg.TogglePublish).Name("admin.legislation.documents.toggle")
-			leg.Delete("/documents/{id}", adminleg.DestroyDocument).Name("admin.legislation.documents.destroy")
-			leg.Post("/documents/{id}/attachments", adminleg.StoreDocumentAttachment).Name("admin.legislation.documents.attachments.store")
-			leg.Delete("/documents/{id}/attachments/{attachmentId}", adminleg.DestroyDocumentAttachment).Name("admin.legislation.documents.attachments.destroy")
+			leg.Get("/create", adminlegdocs.Create).Name("admin.legislation.documents.create")
+			leg.Post("/documents", adminlegdocs.Store).Name("admin.legislation.documents.store")
+			leg.Get("/documents/{id}/edit", adminlegdocs.Edit).Name("admin.legislation.documents.edit")
+			leg.Put("/documents/{id}", adminlegdocs.Update).Name("admin.legislation.documents.update")
+			leg.Post("/documents/{id}/toggle-publish", adminlegdocs.TogglePublish).Name("admin.legislation.documents.toggle")
+			leg.Delete("/documents/{id}", adminlegdocs.Destroy).Name("admin.legislation.documents.destroy")
+			leg.Post("/documents/{id}/attachments", adminlegdocs.StoreAttachment).Name("admin.legislation.documents.attachments.store")
+			leg.Delete("/documents/{id}/attachments/{attachmentId}", adminlegdocs.DestroyAttachment).Name("admin.legislation.documents.attachments.destroy")
 			leg.Post("", adminleg.Store).Name("admin.legislation.store")
 			leg.Delete("/{id}", adminleg.Destroy).Name("admin.legislation.destroy")
 		})

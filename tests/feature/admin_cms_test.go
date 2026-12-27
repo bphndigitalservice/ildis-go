@@ -343,4 +343,34 @@ func TestAdminLegislationFormationParity(t *testing.T) {
 		AssertInertia("admin/documents/Form").
 		AssertProp("form_context.back_href", fmt.Sprintf("/admin/legislation?type_id=%d", naType.ID)).
 		AssertProp("form_context.attachments_base_url", "/admin/legislation/documents")
+
+	// Non-legislation documents must not be accessible through /admin/legislation/documents/*
+	client.ActingAs(&adminUser).Get(fmt.Sprintf("/admin/legislation/documents/%d/edit", otherDoc.ID)).
+		AssertStatus(http.StatusNotFound)
+	client.ActingAs(&adminUser).Post(fmt.Sprintf("/admin/legislation/documents/%d/toggle-publish", otherDoc.ID), nil).
+		AssertStatus(http.StatusNotFound)
+	client.ActingAs(&adminUser).Delete(fmt.Sprintf("/admin/legislation/documents/%d", otherDoc.ID)).
+		AssertStatus(http.StatusNotFound)
+	client.AssertDatabaseHas("documents", db.Values{"id": otherDoc.ID, "is_published": true})
+
+	// Creating a non-legislation document via /admin/legislation/documents must be rejected
+	client.ActingAs(&adminUser).Upload("/admin/legislation/documents", url.Values{
+		"document_type_code": {"2"},
+		"document_type_id":   {fmt.Sprintf("%d", otherType.ID)},
+		"title":              {"Buku Non PUU"},
+		"publication_year":   {"2026"},
+		"publication_place":  {"Jakarta"},
+		"publisher":          {"BPHN"},
+		"acquisition_source": {"Hibah"},
+	}, webtest.File{
+		Field:   "file",
+		Name:    "non-puu.pdf",
+		Content: []byte("%PDF-1.1\n1 0 obj<<>>endobj\ntrailer<>\n%%EOF\n"),
+	}).AssertInvalid("document_type_id")
+
+	// External Referer header must not cause an open redirect
+	client.ActingAs(&adminUser).
+		WithHeader("Referer", "https://evil.example/phish").
+		Post(fmt.Sprintf("/admin/legislation/documents/%d/toggle-publish", createdNA.ID), nil).
+		AssertRedirect("/admin/legislation")
 }

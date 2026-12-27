@@ -92,9 +92,9 @@ func TestAdminDocumentsRequireSubtypeAfterType(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.ActingAs(&adminUser).Get("/admin/documents").
+	client.ActingAs(&adminUser).Get("/admin/documents/create").
 		AssertOK().
-		AssertInertia("admin/documents/Index").
+		AssertInertia("admin/documents/Form").
 		AssertPropCount("document_types", 6)
 
 	client.ActingAs(&adminUser).Post("/admin/documents", url.Values{

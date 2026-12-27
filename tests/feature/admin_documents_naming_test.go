@@ -40,7 +40,7 @@ func TestAdminDocumentCreateIncludesInstitutionRegulationNamingWithoutNationalPr
 	res.AssertPropMissing("regulation_naming.title_prefixes.PERATURAN PRESIDEN")
 }
 
-func TestAdminDocumentEditAndIndexIncludeInstitutionRegulationNaming(t *testing.T) {
+func TestAdminDocumentEditIncludesInstitutionRegulationNaming(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 
@@ -72,11 +72,4 @@ func TestAdminDocumentEditAndIndexIncludeInstitutionRegulationNaming(t *testing.
 		AssertProp("regulation_naming.pinned_names.0", "PERATURAN DAERAH KABUPATEN").
 		AssertProp("regulation_naming.title_prefixes.PERATURAN BUPATI", "Peraturan Bupati Bogor")
 	editRes.AssertPropMissing("regulation_naming.title_prefixes.UNDANG-UNDANG")
-
-	indexRes := client.ActingAs(&admin).Get("/admin/documents").
-		AssertOK().
-		AssertInertia("admin/documents/Index").
-		AssertProp("regulation_naming.pinned_names.0", "PERATURAN DAERAH KABUPATEN").
-		AssertProp("regulation_naming.title_prefixes.PERATURAN BUPATI", "Peraturan Bupati Bogor")
-	indexRes.AssertPropMissing("regulation_naming.title_prefixes.UNDANG-UNDANG")
 }

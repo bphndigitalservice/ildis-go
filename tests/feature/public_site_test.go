@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"app/bootstrap"
 	"app/models"
 	"app/tests"
 )
@@ -69,6 +70,7 @@ func TestPublicSiteCatalogPUUNewsSitemapAndCommunity(t *testing.T) {
 
 	// Home page
 	client.Get("/").AssertOK().AssertInertia("public/Home").
+		AssertProp("version", bootstrap.CurrentVersion()).
 		AssertPropCount("counts", 4).
 		AssertPropCount("latestDocs", 4).
 		AssertPropCount("popularDocs", 4).

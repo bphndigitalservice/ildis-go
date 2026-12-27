@@ -1,46 +1,23 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import {
-    ChevronDownIcon,
-    ChevronLeftIcon,
-    ChevronRightIcon,
-    MoreHorizontalIcon,
-    RotateCcwIcon,
-    SearchIcon,
-    SlidersHorizontalIcon,
-    XIcon,
-} from 'lucide-react';
+import { RotateCcwIcon, SearchIcon, SlidersHorizontalIcon } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 
-import PublicLayout from '@/components/PublicLayout';
 import {
-    DocumentStats,
-    PublicEmpty,
-    PublicPageBody,
-    PublicPageHeader,
-    RecordList,
-    RecordRow,
-} from '@/components/PublicPage';
+    ActiveFilterChips,
+    CollapsibleFilterCard,
+    PublicDocumentRow,
+    PublicPagination,
+    type ActiveFilterChip,
+    type PublicDocumentHit,
+} from '@/components/PublicCatalog';
+import PublicLayout from '@/components/PublicLayout';
+import { PublicEmpty, PublicPageBody, PublicPageHeader, RecordList } from '@/components/PublicPage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { documentPath } from '@/lib/document-types';
-import { cn } from '@/lib/utils';
-
-interface DocumentHit {
-    id: number;
-    document_type_code: number;
-    document_type_name?: string | null;
-    title: string;
-    slug?: string | null;
-    publication_year?: string | null;
-    regulation_number?: string | null;
-    legal_status_name?: string | null;
-    view_count?: number;
-    download_count?: number;
-}
 
 interface NamedOption {
     id: number;
@@ -69,34 +46,7 @@ interface Props {
     typeCode?: number;
     filters: DocumentFilters;
     filterOptions?: FilterOptions;
-    result: { items: DocumentHit[]; total: number; page: number; per_page: number };
-}
-
-interface ActiveChip {
-    key: keyof DocumentFilters;
-    label: string;
-    value: string;
-}
-
-function pageItems(current: number, total: number): Array<number | 'ellipsis'> {
-    if (total <= 7) {
-        return Array.from({ length: total }, (_, i) => i + 1);
-    }
-
-    const pages = new Set<number>([1, total]);
-    for (let p = Math.max(2, current - 1); p <= Math.min(total - 1, current + 1); p++) {
-        pages.add(p);
-    }
-
-    const sorted = [...pages].sort((a, b) => a - b);
-    const items: Array<number | 'ellipsis'> = [];
-    for (let i = 0; i < sorted.length; i++) {
-        if (i > 0 && sorted[i] - sorted[i - 1] > 1) {
-            items.push('ellipsis');
-        }
-        items.push(sorted[i]);
-    }
-    return items;
+    result: { items: PublicDocumentHit[]; total: number; page: number; per_page: number };
 }
 
 function idToString(value?: number) {
@@ -163,7 +113,7 @@ export default function DocumentsIndex({ heading, typeCode = 0, filters, filterO
     const legalFields = filterOptions?.legal_fields ?? [];
     const legalStatuses = filterOptions?.legal_statuses ?? [];
 
-    const activeChips: ActiveChip[] = [];
+    const activeChips: ActiveFilterChip<keyof DocumentFilters>[] = [];
     if (filters?.q) activeChips.push({ key: 'q', label: 'Kata kunci', value: filters.q });
     if (filters?.subject) activeChips.push({ key: 'subject', label: 'Subjek', value: filters.subject });
     if (filters?.author) activeChips.push({ key: 'author', label: 'Pengarang', value: filters.author });
@@ -266,124 +216,18 @@ export default function DocumentsIndex({ heading, typeCode = 0, filters, filterO
                     ) : null}
                 </div>
 
-                {isRegulation && activeChips.length > 0 ? (
-                    <div className="flex flex-wrap items-center gap-2" aria-label="Filter aktif">
-                        {activeChips.map((chip) => (
-                            <Badge key={chip.key} variant="secondary" className="gap-1.5 py-1 pr-1.5 pl-2.5 text-xs">
-                                <span className="text-muted-foreground">{chip.label}:</span>
-                                <span className="font-medium text-foreground">{chip.value}</span>
-                                <button
-                                    type="button"
-                                    onClick={() => removeChip(chip.key)}
-                                    aria-label={`Hapus filter ${chip.label}`}
-                                    className="inline-flex size-4 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-background/80 hover:text-foreground"
-                                >
-                                    <XIcon className="size-3" aria-hidden="true" />
-                                </button>
-                            </Badge>
-                        ))}
-                    </div>
-                ) : null}
+                {isRegulation ? <ActiveFilterChips chips={activeChips} onRemove={removeChip} /> : null}
             </div>
 
             {items.length > 0 ? (
                 <>
                     <RecordList>
                         {items.map((item) => (
-                            <RecordRow
-                                key={item.id}
-                                href={documentPath(item.document_type_code, item.slug, item.id)}
-                                title={item.title}
-                                meta={[
-                                    item.document_type_name,
-                                    item.regulation_number ? `No. ${item.regulation_number}` : null,
-                                    item.publication_year ? `Tahun ${item.publication_year}` : null,
-                                ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
-                            >
-                                <span className="flex flex-wrap items-center gap-3 pt-0.5">
-                                    {item.legal_status_name ? (
-                                        <Badge variant="outline">{item.legal_status_name}</Badge>
-                                    ) : null}
-                                    <DocumentStats views={item.view_count} downloads={item.download_count} />
-                                </span>
-                            </RecordRow>
+                            <PublicDocumentRow key={item.id} item={item} />
                         ))}
                     </RecordList>
 
-                    {totalPages > 1 ? (
-                        <nav aria-label="Navigasi halaman" className="flex items-center justify-between gap-3 pt-2">
-                            {currentPage > 1 ? (
-                                <Button
-                                    variant="outline"
-                                    className="h-11 px-4"
-                                    nativeButton={false}
-                                    render={<Link href={pageHref(currentPage - 1)} />}
-                                >
-                                    <ChevronLeftIcon data-icon="inline-start" aria-hidden="true" />
-                                    Sebelumnya
-                                </Button>
-                            ) : (
-                                <Button type="button" variant="outline" className="h-11 px-4" disabled>
-                                    <ChevronLeftIcon data-icon="inline-start" aria-hidden="true" />
-                                    Sebelumnya
-                                </Button>
-                            )}
-
-                            <span className="text-sm text-muted-foreground tabular-nums sm:hidden">
-                                {currentPage} / {totalPages}
-                            </span>
-
-                            <ul className="hidden items-center gap-1 sm:flex">
-                                {pageItems(currentPage, totalPages).map((entry, idx) =>
-                                    entry === 'ellipsis' ? (
-                                        <li key={`ellipsis-${idx}`}>
-                                            <span
-                                                aria-hidden="true"
-                                                className="flex size-11 items-center justify-center text-muted-foreground"
-                                            >
-                                                <MoreHorizontalIcon className="size-4" />
-                                            </span>
-                                        </li>
-                                    ) : (
-                                        <li key={entry}>
-                                            <Button
-                                                variant={entry === currentPage ? 'default' : 'outline'}
-                                                className="h-11 min-w-11 px-3 tabular-nums"
-                                                nativeButton={false}
-                                                render={
-                                                    <Link
-                                                        href={pageHref(entry)}
-                                                        aria-current={entry === currentPage ? 'page' : undefined}
-                                                    />
-                                                }
-                                            >
-                                                {entry.toLocaleString('id-ID')}
-                                            </Button>
-                                        </li>
-                                    ),
-                                )}
-                            </ul>
-
-                            {currentPage < totalPages ? (
-                                <Button
-                                    variant="outline"
-                                    className="h-11 px-4"
-                                    nativeButton={false}
-                                    render={<Link href={pageHref(currentPage + 1)} />}
-                                >
-                                    Berikutnya
-                                    <ChevronRightIcon data-icon="inline-end" aria-hidden="true" />
-                                </Button>
-                            ) : (
-                                <Button type="button" variant="outline" className="h-11 px-4" disabled>
-                                    Berikutnya
-                                    <ChevronRightIcon data-icon="inline-end" aria-hidden="true" />
-                                </Button>
-                            )}
-                        </nav>
-                    ) : null}
+                    <PublicPagination currentPage={currentPage} totalPages={totalPages} pageHref={pageHref} />
                 </>
             ) : filtered ? (
                 <PublicEmpty
@@ -419,233 +263,206 @@ export default function DocumentsIndex({ heading, typeCode = 0, filters, filterO
                 <PublicPageBody className="md:py-10">
                     <div className="grid grid-cols-1 gap-8 lg:grid-cols-[18.5rem_minmax(0,1fr)] lg:items-start">
                         <aside aria-label="Filter pencarian peraturan" className="lg:sticky lg:top-24">
-                            <div className="border border-border bg-card">
-                                <div className="border-b border-border px-4 py-3">
-                                    <button
-                                        type="button"
-                                        onClick={() => setMobileFiltersOpen((open) => !open)}
-                                        aria-expanded={mobileFiltersOpen}
-                                        aria-controls="regulation-filter-panel"
-                                        className="flex w-full items-center justify-between gap-2 text-left lg:hidden"
-                                    >
-                                        <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                                            <SlidersHorizontalIcon
-                                                className="size-4 text-muted-foreground"
-                                                aria-hidden
+                            <CollapsibleFilterCard
+                                id="regulation-filter-panel"
+                                title="Filter Pencarian"
+                                icon={
+                                    <SlidersHorizontalIcon
+                                        className="size-4 text-muted-foreground"
+                                        aria-hidden="true"
+                                    />
+                                }
+                                open={mobileFiltersOpen}
+                                onToggle={() => setMobileFiltersOpen((open) => !open)}
+                                mobileBadge={
+                                    activeFilterCount > 0 ? (
+                                        <Badge variant="secondary" className="tabular-nums">
+                                            {activeFilterCount}
+                                        </Badge>
+                                    ) : null
+                                }
+                                desktopMeta={
+                                    activeFilterCount > 0 ? (
+                                        <Badge variant="secondary" className="tabular-nums">
+                                            {activeFilterCount} aktif
+                                        </Badge>
+                                    ) : null
+                                }
+                                bodyClassName="p-4"
+                            >
+                                <form onSubmit={handleRegulationFilter} role="search" className="flex flex-col gap-5">
+                                    <div className="flex flex-col gap-3">
+                                        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                            Kata kunci
+                                        </p>
+                                        <Field>
+                                            <FieldLabel htmlFor="reg-q">Judul</FieldLabel>
+                                            <Input
+                                                id="reg-q"
+                                                name="q"
+                                                type="search"
+                                                value={q}
+                                                onChange={(e) => setQ(e.target.value)}
+                                                placeholder="Ketik judul atau kata kunci..."
+                                                className="bg-background"
                                             />
-                                            Filter Pencarian
-                                            {activeFilterCount > 0 ? (
-                                                <Badge variant="secondary" className="tabular-nums">
-                                                    {activeFilterCount}
-                                                </Badge>
-                                            ) : null}
-                                        </span>
-                                        <ChevronDownIcon
-                                            className={cn(
-                                                'size-4 text-muted-foreground transition-transform',
-                                                mobileFiltersOpen && 'rotate-180',
-                                            )}
-                                            aria-hidden
-                                        />
-                                    </button>
-                                    <div className="hidden items-center justify-between gap-2 lg:flex">
-                                        <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                                            <SlidersHorizontalIcon
-                                                className="size-4 text-muted-foreground"
-                                                aria-hidden
+                                        </Field>
+                                        <Field>
+                                            <FieldLabel htmlFor="reg-subject">Subjek</FieldLabel>
+                                            <Input
+                                                id="reg-subject"
+                                                name="subject"
+                                                value={subject}
+                                                onChange={(e) => setSubject(e.target.value)}
+                                                placeholder="Contoh: agraria, pidana..."
+                                                className="bg-background"
                                             />
-                                            Filter Pencarian
-                                        </span>
-                                        {activeFilterCount > 0 ? (
-                                            <Badge variant="secondary" className="tabular-nums">
-                                                {activeFilterCount} aktif
-                                            </Badge>
+                                        </Field>
+                                        <Field>
+                                            <FieldLabel htmlFor="reg-author">Pengarang / TEU</FieldLabel>
+                                            <Input
+                                                id="reg-author"
+                                                name="author"
+                                                value={author}
+                                                onChange={(e) => setAuthor(e.target.value)}
+                                                placeholder="Nama pengarang atau TEU..."
+                                                className="bg-background"
+                                            />
+                                        </Field>
+                                    </div>
+
+                                    <Separator />
+
+                                    <div className="flex flex-col gap-3">
+                                        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                            Klasifikasi
+                                        </p>
+                                        <Field>
+                                            <FieldLabel htmlFor="reg-type">Jenis peraturan</FieldLabel>
+                                            <Select
+                                                items={typeSelectItems}
+                                                value={typeId}
+                                                onValueChange={(value) => setTypeId(value ?? '')}
+                                            >
+                                                <SelectTrigger id="reg-type" className="w-full bg-background">
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectGroup>
+                                                        {typeSelectItems.map((item) => (
+                                                            <SelectItem
+                                                                key={item.value || 'all-type'}
+                                                                value={item.value}
+                                                            >
+                                                                {item.label}
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectGroup>
+                                                </SelectContent>
+                                            </Select>
+                                        </Field>
+                                        <Field>
+                                            <FieldLabel htmlFor="reg-field">Bidang hukum</FieldLabel>
+                                            <Select
+                                                items={fieldSelectItems}
+                                                value={legalFieldId}
+                                                onValueChange={(value) => setLegalFieldId(value ?? '')}
+                                            >
+                                                <SelectTrigger id="reg-field" className="w-full bg-background">
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectGroup>
+                                                        {fieldSelectItems.map((item) => (
+                                                            <SelectItem
+                                                                key={item.value || 'all-field'}
+                                                                value={item.value}
+                                                            >
+                                                                {item.label}
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectGroup>
+                                                </SelectContent>
+                                            </Select>
+                                        </Field>
+                                        <Field>
+                                            <FieldLabel htmlFor="reg-status">Status</FieldLabel>
+                                            <Select
+                                                items={statusSelectItems}
+                                                value={legalStatusId}
+                                                onValueChange={(value) => setLegalStatusId(value ?? '')}
+                                            >
+                                                <SelectTrigger id="reg-status" className="w-full bg-background">
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectGroup>
+                                                        {statusSelectItems.map((item) => (
+                                                            <SelectItem
+                                                                key={item.value || 'all-status'}
+                                                                value={item.value}
+                                                            >
+                                                                {item.label}
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectGroup>
+                                                </SelectContent>
+                                            </Select>
+                                        </Field>
+                                    </div>
+
+                                    <Separator />
+
+                                    <div className="flex flex-col gap-3">
+                                        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                            Identitas dokumen
+                                        </p>
+                                        <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2.5">
+                                            <Field>
+                                                <FieldLabel htmlFor="reg-number">Nomor</FieldLabel>
+                                                <Input
+                                                    id="reg-number"
+                                                    name="number"
+                                                    value={number}
+                                                    onChange={(e) => setNumber(e.target.value)}
+                                                    placeholder="Nomor"
+                                                    className="bg-background"
+                                                />
+                                            </Field>
+                                            <Field>
+                                                <FieldLabel htmlFor="reg-year">Tahun</FieldLabel>
+                                                <Input
+                                                    id="reg-year"
+                                                    name="year"
+                                                    inputMode="numeric"
+                                                    value={year}
+                                                    onChange={(e) => setYear(e.target.value)}
+                                                    placeholder="Tahun"
+                                                    className="bg-background"
+                                                />
+                                            </Field>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-col gap-2 pt-1">
+                                        <Button type="submit" className="h-10 w-full">
+                                            <SearchIcon data-icon="inline-start" aria-hidden="true" />
+                                            Terapkan filter
+                                        </Button>
+                                        {filtered ? (
+                                            <Button
+                                                variant="outline"
+                                                className="h-10 w-full"
+                                                nativeButton={false}
+                                                render={<Link href={path} />}
+                                            >
+                                                <RotateCcwIcon data-icon="inline-start" aria-hidden="true" />
+                                                Reset filter
+                                            </Button>
                                         ) : null}
                                     </div>
-                                </div>
-
-                                <div
-                                    id="regulation-filter-panel"
-                                    className={cn('p-4', mobileFiltersOpen ? 'block' : 'hidden lg:block')}
-                                >
-                                    <form
-                                        onSubmit={handleRegulationFilter}
-                                        role="search"
-                                        className="flex flex-col gap-5"
-                                    >
-                                        <div className="flex flex-col gap-3">
-                                            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                                                Kata kunci
-                                            </p>
-                                            <Field>
-                                                <FieldLabel htmlFor="reg-q">Judul</FieldLabel>
-                                                <Input
-                                                    id="reg-q"
-                                                    name="q"
-                                                    type="search"
-                                                    value={q}
-                                                    onChange={(e) => setQ(e.target.value)}
-                                                    placeholder="Ketik judul atau kata kunci..."
-                                                    className="bg-background"
-                                                />
-                                            </Field>
-                                            <Field>
-                                                <FieldLabel htmlFor="reg-subject">Subjek</FieldLabel>
-                                                <Input
-                                                    id="reg-subject"
-                                                    name="subject"
-                                                    value={subject}
-                                                    onChange={(e) => setSubject(e.target.value)}
-                                                    placeholder="Contoh: agraria, pidana..."
-                                                    className="bg-background"
-                                                />
-                                            </Field>
-                                            <Field>
-                                                <FieldLabel htmlFor="reg-author">Pengarang / TEU</FieldLabel>
-                                                <Input
-                                                    id="reg-author"
-                                                    name="author"
-                                                    value={author}
-                                                    onChange={(e) => setAuthor(e.target.value)}
-                                                    placeholder="Nama pengarang atau TEU..."
-                                                    className="bg-background"
-                                                />
-                                            </Field>
-                                        </div>
-
-                                        <Separator />
-
-                                        <div className="flex flex-col gap-3">
-                                            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                                                Klasifikasi
-                                            </p>
-                                            <Field>
-                                                <FieldLabel htmlFor="reg-type">Jenis peraturan</FieldLabel>
-                                                <Select
-                                                    items={typeSelectItems}
-                                                    value={typeId}
-                                                    onValueChange={(value) => setTypeId(value ?? '')}
-                                                >
-                                                    <SelectTrigger id="reg-type" className="w-full bg-background">
-                                                        <SelectValue />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectGroup>
-                                                            {typeSelectItems.map((item) => (
-                                                                <SelectItem
-                                                                    key={item.value || 'all-type'}
-                                                                    value={item.value}
-                                                                >
-                                                                    {item.label}
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectGroup>
-                                                    </SelectContent>
-                                                </Select>
-                                            </Field>
-                                            <Field>
-                                                <FieldLabel htmlFor="reg-field">Bidang hukum</FieldLabel>
-                                                <Select
-                                                    items={fieldSelectItems}
-                                                    value={legalFieldId}
-                                                    onValueChange={(value) => setLegalFieldId(value ?? '')}
-                                                >
-                                                    <SelectTrigger id="reg-field" className="w-full bg-background">
-                                                        <SelectValue />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectGroup>
-                                                            {fieldSelectItems.map((item) => (
-                                                                <SelectItem
-                                                                    key={item.value || 'all-field'}
-                                                                    value={item.value}
-                                                                >
-                                                                    {item.label}
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectGroup>
-                                                    </SelectContent>
-                                                </Select>
-                                            </Field>
-                                            <Field>
-                                                <FieldLabel htmlFor="reg-status">Status</FieldLabel>
-                                                <Select
-                                                    items={statusSelectItems}
-                                                    value={legalStatusId}
-                                                    onValueChange={(value) => setLegalStatusId(value ?? '')}
-                                                >
-                                                    <SelectTrigger id="reg-status" className="w-full bg-background">
-                                                        <SelectValue />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectGroup>
-                                                            {statusSelectItems.map((item) => (
-                                                                <SelectItem
-                                                                    key={item.value || 'all-status'}
-                                                                    value={item.value}
-                                                                >
-                                                                    {item.label}
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectGroup>
-                                                    </SelectContent>
-                                                </Select>
-                                            </Field>
-                                        </div>
-
-                                        <Separator />
-
-                                        <div className="flex flex-col gap-3">
-                                            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                                                Identitas dokumen
-                                            </p>
-                                            <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2.5">
-                                                <Field>
-                                                    <FieldLabel htmlFor="reg-number">Nomor</FieldLabel>
-                                                    <Input
-                                                        id="reg-number"
-                                                        name="number"
-                                                        value={number}
-                                                        onChange={(e) => setNumber(e.target.value)}
-                                                        placeholder="Nomor"
-                                                        className="bg-background"
-                                                    />
-                                                </Field>
-                                                <Field>
-                                                    <FieldLabel htmlFor="reg-year">Tahun</FieldLabel>
-                                                    <Input
-                                                        id="reg-year"
-                                                        name="year"
-                                                        inputMode="numeric"
-                                                        value={year}
-                                                        onChange={(e) => setYear(e.target.value)}
-                                                        placeholder="Tahun"
-                                                        className="bg-background"
-                                                    />
-                                                </Field>
-                                            </div>
-                                        </div>
-
-                                        <div className="flex flex-col gap-2 pt-1">
-                                            <Button type="submit" className="h-10 w-full">
-                                                <SearchIcon data-icon="inline-start" aria-hidden="true" />
-                                                Terapkan filter
-                                            </Button>
-                                            {filtered ? (
-                                                <Button
-                                                    variant="outline"
-                                                    className="h-10 w-full"
-                                                    nativeButton={false}
-                                                    render={<Link href={path} />}
-                                                >
-                                                    <RotateCcwIcon data-icon="inline-start" aria-hidden="true" />
-                                                    Reset filter
-                                                </Button>
-                                            ) : null}
-                                        </div>
-                                    </form>
-                                </div>
-                            </div>
+                                </form>
+                            </CollapsibleFilterCard>
                         </aside>
 
                         <section aria-label="Hasil pencarian peraturan" className="min-w-0">

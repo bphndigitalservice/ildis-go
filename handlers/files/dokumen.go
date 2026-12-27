@@ -19,23 +19,23 @@ func ShowDokumen(r *web.Request) *web.Response {
 	}
 
 	user := models.CurrentUser(r)
-	allowed, found, err := appstorage.CanAccessDocumentFile(r, filename, user)
+	access, err := appstorage.ResolveDocumentFileAccess(r, filename, user)
 	if err != nil {
 		if errors.Is(err, appstorage.ErrInvalidKey) {
 			return web.Abort(http.StatusBadRequest)
 		}
 		return web.Fail(err)
 	}
-	if !allowed {
-		if found {
+	if !access.Allowed {
+		if access.Found {
 			return web.Abort(http.StatusForbidden)
 		}
 		return web.Abort(http.StatusNotFound)
 	}
 
-	if r.Method == http.MethodGet {
+	if r.Method == http.MethodGet && len(access.PublishedDocumentIDs) > 0 {
 		if _, err := storage.From(r).Stat(r, key); err == nil {
-			_ = appstorage.IncrementDocumentDownloadCount(r, filename)
+			_ = appstorage.IncrementDocumentDownloadCountByIDs(r, access.PublishedDocumentIDs)
 		}
 	}
 

@@ -1,31 +1,21 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import {
-    ChevronDownIcon,
-    ChevronLeftIcon,
-    ChevronRightIcon,
-    LayersIcon,
-    MoreHorizontalIcon,
-    RotateCcwIcon,
-    SearchIcon,
-    SlidersHorizontalIcon,
-    XIcon,
-} from 'lucide-react';
+import { LayersIcon, RotateCcwIcon, SearchIcon, SlidersHorizontalIcon } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 
-import PublicLayout from '@/components/PublicLayout';
 import {
-    DocumentStats,
-    PublicEmpty,
-    PublicPageBody,
-    PublicPageHeader,
-    RecordList,
-    RecordRow,
-} from '@/components/PublicPage';
+    ActiveFilterChips,
+    CollapsibleFilterCard,
+    PublicDocumentRow,
+    PublicPagination,
+    type ActiveFilterChip,
+    type PublicDocumentHit,
+} from '@/components/PublicCatalog';
+import PublicLayout from '@/components/PublicLayout';
+import { PublicEmpty, PublicPageBody, PublicPageHeader, RecordList, RecordRow } from '@/components/PublicPage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { documentPath } from '@/lib/document-types';
 import { formatDocumentTypeName } from '@/lib/public-nav';
 import { cn } from '@/lib/utils';
 
@@ -34,19 +24,6 @@ interface ClusteredType {
     name: string;
     slug: string;
     count: number;
-}
-
-interface DocumentHit {
-    id: number;
-    document_type_code: number;
-    document_type_name?: string | null;
-    title: string;
-    slug?: string | null;
-    publication_year?: string | null;
-    regulation_number?: string | null;
-    legal_status_name?: string | null;
-    view_count?: number;
-    download_count?: number;
 }
 
 interface Draft {
@@ -69,35 +46,8 @@ interface Props {
     totalClusterCount?: number;
     activeType?: ClusteredType | null;
     filters?: Filters;
-    result?: { items: DocumentHit[]; total: number; page: number; per_page: number };
+    result?: { items: PublicDocumentHit[]; total: number; page: number; per_page: number };
     drafts?: Draft[];
-}
-
-interface ActiveChip {
-    key: 'type' | 'q' | 'year';
-    label: string;
-    value: string;
-}
-
-function pageItems(current: number, total: number): Array<number | 'ellipsis'> {
-    if (total <= 7) {
-        return Array.from({ length: total }, (_, i) => i + 1);
-    }
-
-    const pages = new Set<number>([1, total]);
-    for (let p = Math.max(2, current - 1); p <= Math.min(total - 1, current + 1); p++) {
-        pages.add(p);
-    }
-
-    const sorted = [...pages].sort((a, b) => a - b);
-    const items: Array<number | 'ellipsis'> = [];
-    for (let i = 0; i < sorted.length; i++) {
-        if (i > 0 && sorted[i] - sorted[i - 1] > 1) {
-            items.push('ellipsis');
-        }
-        items.push(sorted[i]);
-    }
-    return items;
 }
 
 function buildHref(path: string, params: { type?: string; q?: string; year?: string; page?: number }) {
@@ -129,7 +79,7 @@ export default function LegislationIndex({
         setYear(filters.year ?? '');
     }, [filters.q, filters.year]);
 
-    const activeChips: ActiveChip[] = [];
+    const activeChips: ActiveFilterChip<'type' | 'q' | 'year'>[] = [];
     if (activeType) {
         activeChips.push({ key: 'type', label: 'Jenis', value: formatDocumentTypeName(activeType.name) });
     }
@@ -158,7 +108,7 @@ export default function LegislationIndex({
         router.get(path, params);
     }
 
-    function removeChip(key: ActiveChip['key']) {
+    function removeChip(key: 'type' | 'q' | 'year') {
         const params: Record<string, string> = {};
         if (key !== 'type' && activeType?.slug) params.type = activeType.slug;
         if (key !== 'q' && filters.q) params.q = filters.q;
@@ -183,50 +133,28 @@ export default function LegislationIndex({
                         className="flex flex-col gap-6 lg:sticky lg:top-24"
                     >
                         {clusteredTypes.length > 0 ? (
-                            <nav aria-label="Jenis dokumen pembentukan PUU" className="border border-border bg-card">
-                                <div className="border-b border-border px-4 py-3">
-                                    <button
-                                        type="button"
-                                        onClick={() => setMobileTypesOpen((open) => !open)}
-                                        aria-expanded={mobileTypesOpen}
-                                        aria-controls="puu-type-filter-list"
-                                        className="flex w-full items-center justify-between gap-2 text-left lg:hidden"
-                                    >
-                                        <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                                            <LayersIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-                                            Jenis Dokumen
-                                            {activeType ? (
-                                                <Badge variant="secondary" className="max-w-36 truncate">
-                                                    {formatDocumentTypeName(activeType.name)}
-                                                </Badge>
-                                            ) : null}
-                                        </span>
-                                        <ChevronDownIcon
-                                            className={cn(
-                                                'size-4 text-muted-foreground transition-transform',
-                                                mobileTypesOpen && 'rotate-180',
-                                            )}
-                                            aria-hidden="true"
-                                        />
-                                    </button>
-                                    <div className="hidden items-center justify-between gap-2 lg:flex">
-                                        <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                                            <LayersIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-                                            Jenis Dokumen
-                                        </span>
-                                        <span className="text-xs text-muted-foreground tabular-nums">
-                                            {clusteredTypes.length} jenis
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <ul
-                                    id="puu-type-filter-list"
-                                    className={cn(
-                                        'flex flex-col divide-y divide-border bg-background',
-                                        mobileTypesOpen ? 'flex' : 'hidden lg:flex',
-                                    )}
-                                >
+                            <CollapsibleFilterCard
+                                id="puu-type-filter-list"
+                                as="nav"
+                                ariaLabel="Jenis dokumen pembentukan PUU"
+                                title="Jenis Dokumen"
+                                icon={<LayersIcon className="size-4 text-muted-foreground" aria-hidden="true" />}
+                                open={mobileTypesOpen}
+                                onToggle={() => setMobileTypesOpen((open) => !open)}
+                                mobileBadge={
+                                    activeType ? (
+                                        <Badge variant="secondary" className="max-w-36 truncate">
+                                            {formatDocumentTypeName(activeType.name)}
+                                        </Badge>
+                                    ) : null
+                                }
+                                desktopMeta={
+                                    <span className="text-xs text-muted-foreground tabular-nums">
+                                        {clusteredTypes.length} jenis
+                                    </span>
+                                }
+                            >
+                                <ul className="flex flex-col divide-y divide-border bg-background">
                                     <li>
                                         <Link
                                             href={buildHref(path, { q: filters.q, year: filters.year })}
@@ -273,93 +201,61 @@ export default function LegislationIndex({
                                         );
                                     })}
                                 </ul>
-                            </nav>
+                            </CollapsibleFilterCard>
                         ) : null}
 
-                        <div className="border border-border bg-card">
-                            <div className="border-b border-border px-4 py-3">
-                                <button
-                                    type="button"
-                                    onClick={() => setMobileSearchOpen((open) => !open)}
-                                    aria-expanded={mobileSearchOpen}
-                                    aria-controls="puu-search-panel"
-                                    className="flex w-full items-center justify-between gap-2 text-left lg:hidden"
-                                >
-                                    <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                                        <SlidersHorizontalIcon
-                                            className="size-4 text-muted-foreground"
-                                            aria-hidden="true"
-                                        />
-                                        Filter Pencarian
-                                    </span>
-                                    <ChevronDownIcon
-                                        className={cn(
-                                            'size-4 text-muted-foreground transition-transform',
-                                            mobileSearchOpen && 'rotate-180',
-                                        )}
-                                        aria-hidden="true"
+                        <CollapsibleFilterCard
+                            id="puu-search-panel"
+                            title="Filter Pencarian"
+                            icon={<SlidersHorizontalIcon className="size-4 text-muted-foreground" aria-hidden="true" />}
+                            open={mobileSearchOpen}
+                            onToggle={() => setMobileSearchOpen((open) => !open)}
+                            bodyClassName="p-4"
+                        >
+                            <form onSubmit={handleSearchSubmit} role="search" className="flex flex-col gap-4">
+                                <Field>
+                                    <FieldLabel htmlFor="puu-q">Kata kunci</FieldLabel>
+                                    <Input
+                                        id="puu-q"
+                                        name="q"
+                                        type="search"
+                                        value={q}
+                                        onChange={(e) => setQ(e.target.value)}
+                                        placeholder="Judul atau subjek..."
+                                        className="bg-background"
                                     />
-                                </button>
-                                <div className="hidden items-center justify-between gap-2 lg:flex">
-                                    <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                                        <SlidersHorizontalIcon
-                                            className="size-4 text-muted-foreground"
-                                            aria-hidden="true"
-                                        />
-                                        Filter Pencarian
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div
-                                id="puu-search-panel"
-                                className={cn('p-4', mobileSearchOpen ? 'block' : 'hidden lg:block')}
-                            >
-                                <form onSubmit={handleSearchSubmit} role="search" className="flex flex-col gap-4">
-                                    <Field>
-                                        <FieldLabel htmlFor="puu-q">Kata kunci</FieldLabel>
-                                        <Input
-                                            id="puu-q"
-                                            name="q"
-                                            type="search"
-                                            value={q}
-                                            onChange={(e) => setQ(e.target.value)}
-                                            placeholder="Judul atau subjek..."
-                                            className="bg-background"
-                                        />
-                                    </Field>
-                                    <Field>
-                                        <FieldLabel htmlFor="puu-year">Tahun</FieldLabel>
-                                        <Input
-                                            id="puu-year"
-                                            name="year"
-                                            inputMode="numeric"
-                                            value={year}
-                                            onChange={(e) => setYear(e.target.value)}
-                                            placeholder="Semua tahun"
-                                            className="bg-background"
-                                        />
-                                    </Field>
-                                    <div className="flex flex-col gap-2 pt-1">
-                                        <Button type="submit" className="h-10 w-full">
-                                            <SearchIcon data-icon="inline-start" aria-hidden="true" />
-                                            Terapkan filter
+                                </Field>
+                                <Field>
+                                    <FieldLabel htmlFor="puu-year">Tahun</FieldLabel>
+                                    <Input
+                                        id="puu-year"
+                                        name="year"
+                                        inputMode="numeric"
+                                        value={year}
+                                        onChange={(e) => setYear(e.target.value)}
+                                        placeholder="Semua tahun"
+                                        className="bg-background"
+                                    />
+                                </Field>
+                                <div className="flex flex-col gap-2 pt-1">
+                                    <Button type="submit" className="h-10 w-full">
+                                        <SearchIcon data-icon="inline-start" aria-hidden="true" />
+                                        Terapkan filter
+                                    </Button>
+                                    {filtered ? (
+                                        <Button
+                                            variant="outline"
+                                            className="h-10 w-full"
+                                            nativeButton={false}
+                                            render={<Link href={path} />}
+                                        >
+                                            <RotateCcwIcon data-icon="inline-start" aria-hidden="true" />
+                                            Reset filter
                                         </Button>
-                                        {filtered ? (
-                                            <Button
-                                                variant="outline"
-                                                className="h-10 w-full"
-                                                nativeButton={false}
-                                                render={<Link href={path} />}
-                                            >
-                                                <RotateCcwIcon data-icon="inline-start" aria-hidden="true" />
-                                                Reset filter
-                                            </Button>
-                                        ) : null}
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
+                                    ) : null}
+                                </div>
+                            </form>
+                        </CollapsibleFilterCard>
                     </aside>
 
                     <section aria-label="Daftar dokumen pembentukan PUU" className="flex min-w-0 flex-col gap-8">
@@ -389,161 +285,33 @@ export default function LegislationIndex({
                                     ) : null}
                                 </div>
 
-                                {activeChips.length > 0 ? (
-                                    <div className="flex flex-wrap items-center gap-2" aria-label="Filter aktif">
-                                        {activeChips.map((chip) => (
-                                            <Badge
-                                                key={chip.key}
-                                                variant="secondary"
-                                                className="gap-1.5 py-1 pr-1.5 pl-2.5 text-xs"
-                                            >
-                                                <span className="text-muted-foreground">{chip.label}:</span>
-                                                <span className="font-medium text-foreground">{chip.value}</span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => removeChip(chip.key)}
-                                                    aria-label={`Hapus filter ${chip.label}`}
-                                                    className="inline-flex size-4 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-background/80 hover:text-foreground"
-                                                >
-                                                    <XIcon className="size-3" aria-hidden="true" />
-                                                </button>
-                                            </Badge>
-                                        ))}
-                                    </div>
-                                ) : null}
+                                <ActiveFilterChips chips={activeChips} onRemove={removeChip} />
                             </div>
 
                             {items.length > 0 ? (
                                 <>
                                     <RecordList>
                                         {items.map((item) => (
-                                            <RecordRow
+                                            <PublicDocumentRow
                                                 key={item.id}
-                                                href={documentPath(item.document_type_code, item.slug, item.id)}
-                                                title={item.title}
-                                                meta={[
-                                                    item.document_type_name
-                                                        ? formatDocumentTypeName(item.document_type_name)
-                                                        : null,
-                                                    item.regulation_number ? `No. ${item.regulation_number}` : null,
-                                                    item.publication_year ? `Tahun ${item.publication_year}` : null,
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(' · ')}
-                                            >
-                                                <span className="flex flex-wrap items-center gap-3 pt-0.5">
-                                                    {item.legal_status_name ? (
-                                                        <Badge variant="outline">{item.legal_status_name}</Badge>
-                                                    ) : null}
-                                                    <DocumentStats
-                                                        views={item.view_count}
-                                                        downloads={item.download_count}
-                                                    />
-                                                </span>
-                                            </RecordRow>
+                                                item={item}
+                                                formatTypeName={formatDocumentTypeName}
+                                            />
                                         ))}
                                     </RecordList>
 
-                                    {totalPages > 1 ? (
-                                        <nav
-                                            aria-label="Navigasi halaman"
-                                            className="flex items-center justify-between gap-3 pt-2"
-                                        >
-                                            {currentPage > 1 ? (
-                                                <Button
-                                                    variant="outline"
-                                                    className="h-11 px-4"
-                                                    nativeButton={false}
-                                                    render={
-                                                        <Link
-                                                            href={buildHref(path, {
-                                                                type: activeType?.slug,
-                                                                q: filters.q,
-                                                                year: filters.year,
-                                                                page: currentPage - 1,
-                                                            })}
-                                                        />
-                                                    }
-                                                >
-                                                    <ChevronLeftIcon data-icon="inline-start" aria-hidden="true" />
-                                                    Sebelumnya
-                                                </Button>
-                                            ) : (
-                                                <Button type="button" variant="outline" className="h-11 px-4" disabled>
-                                                    <ChevronLeftIcon data-icon="inline-start" aria-hidden="true" />
-                                                    Sebelumnya
-                                                </Button>
-                                            )}
-
-                                            <span className="text-sm text-muted-foreground tabular-nums sm:hidden">
-                                                {currentPage} / {totalPages}
-                                            </span>
-
-                                            <ul className="hidden items-center gap-1 sm:flex">
-                                                {pageItems(currentPage, totalPages).map((entry, idx) =>
-                                                    entry === 'ellipsis' ? (
-                                                        <li key={`ellipsis-${idx}`}>
-                                                            <span
-                                                                aria-hidden="true"
-                                                                className="flex size-11 items-center justify-center text-muted-foreground"
-                                                            >
-                                                                <MoreHorizontalIcon className="size-4" />
-                                                            </span>
-                                                        </li>
-                                                    ) : (
-                                                        <li key={entry}>
-                                                            <Button
-                                                                variant={entry === currentPage ? 'default' : 'outline'}
-                                                                className="h-11 min-w-11 px-3 tabular-nums"
-                                                                nativeButton={false}
-                                                                render={
-                                                                    <Link
-                                                                        href={buildHref(path, {
-                                                                            type: activeType?.slug,
-                                                                            q: filters.q,
-                                                                            year: filters.year,
-                                                                            page: entry,
-                                                                        })}
-                                                                        aria-current={
-                                                                            entry === currentPage ? 'page' : undefined
-                                                                        }
-                                                                    />
-                                                                }
-                                                            >
-                                                                {entry.toLocaleString('id-ID')}
-                                                            </Button>
-                                                        </li>
-                                                    ),
-                                                )}
-                                            </ul>
-
-                                            {currentPage < totalPages ? (
-                                                <Button
-                                                    variant="outline"
-                                                    className="h-11 px-4"
-                                                    nativeButton={false}
-                                                    render={
-                                                        <Link
-                                                            href={buildHref(path, {
-                                                                type: activeType?.slug,
-                                                                q: filters.q,
-                                                                year: filters.year,
-                                                                page: currentPage + 1,
-                                                            })}
-                                                        />
-                                                    }
-                                                >
-                                                    Berikutnya
-                                                    <ChevronRightIcon data-icon="inline-end" aria-hidden="true" />
-                                                </Button>
-                                            ) : (
-                                                <Button type="button" variant="outline" className="h-11 px-4" disabled>
-                                                    Berikutnya
-                                                    <ChevronRightIcon data-icon="inline-end" aria-hidden="true" />
-                                                </Button>
-                                            )}
-                                        </nav>
-                                    ) : null}
+                                    <PublicPagination
+                                        currentPage={currentPage}
+                                        totalPages={totalPages}
+                                        pageHref={(page) =>
+                                            buildHref(path, {
+                                                type: activeType?.slug,
+                                                q: filters.q,
+                                                year: filters.year,
+                                                page,
+                                            })
+                                        }
+                                    />
                                 </>
                             ) : drafts.length === 0 ? (
                                 filtered ? (

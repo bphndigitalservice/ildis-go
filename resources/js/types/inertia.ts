@@ -29,6 +29,7 @@ export interface LegislationNavType {
 
 export interface SharedProps {
     name?: string;
+    version?: string;
     status?: string | null;
     auth?: {
         user?: AuthUser | null;

@@ -136,18 +136,26 @@ func Delete(ctx context.Context, diskName, key string) error {
 }
 
 type fileDocStatus struct {
-	IsPublished bool
+	ID          int64 `db:"id"`
+	IsPublished bool  `db:"is_published"`
+	IsHidden    bool  `db:"is_hidden"`
 }
 
-func CanAccessDocumentFile(ctx context.Context, filename string, user *models.User) (allowed bool, found bool, err error) {
+type DocumentFileAccess struct {
+	Allowed              bool
+	Found                bool
+	PublishedDocumentIDs []int64
+}
+
+func ResolveDocumentFileAccess(ctx context.Context, filename string, user *models.User) (DocumentFileAccess, error) {
 	key, err := SafeKey("dokumen", filename)
 	if err != nil {
-		return false, false, err
+		return DocumentFileAccess{}, err
 	}
 	base := path.Base(key)
 
 	rows, err := db.Select[fileDocStatus](ctx, `
-		SELECT d.is_published
+		SELECT d.id, d.is_published, d.is_hidden
 		FROM documents d
 		WHERE EXISTS (
 			SELECT 1 FROM document_attachments da
@@ -159,68 +167,69 @@ func CanAccessDocumentFile(ctx context.Context, filename string, user *models.Us
 			WHERE ab.document_id = d.id
 			  AND ab.file_path IN (?, ?)
 		)
-	`, key, base, key, base, key, base)
+		OR d.abstract IN (?, ?)
+	`, key, base, key, base, key, base, key, base)
 	if err != nil {
-		return false, false, fmt.Errorf("storage: lookup document file access: %w", err)
+		return DocumentFileAccess{}, fmt.Errorf("storage: lookup document file access: %w", err)
 	}
 
+	var publishedIDs []int64
+	hasPublished := false
 	for _, row := range rows {
 		if row.IsPublished {
-			return true, true, nil
+			hasPublished = true
+			if !row.IsHidden {
+				publishedIDs = append(publishedIDs, row.ID)
+			}
 		}
+	}
+	if hasPublished {
+		return DocumentFileAccess{
+			Allowed:              true,
+			Found:                true,
+			PublishedDocumentIDs: publishedIDs,
+		}, nil
 	}
 
 	if len(rows) > 0 {
 		if user == nil {
-			return false, true, nil
+			return DocumentFileAccess{Allowed: false, Found: true}, nil
 		}
 
 		ok, err := models.HasAnyPermission(ctx, user, "documents.view", "documents.manage")
-		return ok, true, err
+		return DocumentFileAccess{Allowed: ok, Found: true}, err
 	}
 
 	publicAsset, err := isPublicSiteAsset(ctx, base)
 	if err != nil {
-		return false, false, err
+		return DocumentFileAccess{}, err
 	}
 	if publicAsset {
-		return true, true, nil
+		return DocumentFileAccess{Allowed: true, Found: true}, nil
 	}
 
 	if user != nil {
 		ok, err := models.HasAnyPermission(ctx, user, "documents.view", "documents.manage")
-		return ok, false, err
+		return DocumentFileAccess{Allowed: ok, Found: false}, err
 	}
-	return false, false, nil
+	return DocumentFileAccess{}, nil
 }
 
-func IncrementDocumentDownloadCount(ctx context.Context, filename string) error {
-	key, err := SafeKey("dokumen", filename)
-	if err != nil {
-		return err
+func IncrementDocumentDownloadCountByIDs(ctx context.Context, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
 	}
-	base := path.Base(key)
-
-	_, err = db.Exec(ctx, `
-		UPDATE documents d
+	placeholders := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	if _, err := db.Exec(ctx, `
+		UPDATE documents
 		SET download_count = download_count + 1
-		WHERE d.is_published = true
-		  AND d.is_hidden = false
-		  AND (
-			EXISTS (
-				SELECT 1 FROM document_attachments da
-				WHERE da.document_id = d.id
-				  AND (da.file_path IN (?, ?) OR da.fulltext_path IN (?, ?))
-			)
-			OR EXISTS (
-				SELECT 1 FROM document_abstracts ab
-				WHERE ab.document_id = d.id
-				  AND ab.file_path IN (?, ?)
-			)
-			OR d.abstract IN (?, ?)
-		  )
-	`, key, base, key, base, key, base, key, base)
-	if err != nil {
+		WHERE id IN (`+strings.Join(placeholders, ", ")+`)
+	`, args...); err != nil {
 		return fmt.Errorf("storage: increment document download count: %w", err)
 	}
 	return nil
