@@ -42,6 +42,16 @@ interface Attachment {
     file_path?: string | null;
 }
 
+interface FormContext {
+    back_href?: string;
+    back_label?: string;
+    submit_url?: string;
+    attachments_base_url?: string;
+    create_title?: string;
+    default_type_code?: number;
+    default_document_type_id?: number;
+}
+
 function dateValue(value?: string | null): string {
     return value ? value.slice(0, 10) : '';
 }
@@ -58,6 +68,7 @@ export default function DocumentFormPage({
     document_types = [],
     lookups = emptyLookups,
     regulation_naming = emptyRegulationNaming,
+    form_context,
 }: {
     document?: DocumentData | null;
     regulation?: {
@@ -90,15 +101,21 @@ export default function DocumentFormPage({
     document_types?: DocumentTypeOption[];
     lookups?: DocumentLookups;
     regulation_naming?: RegulationNaming;
+    form_context?: FormContext | null;
 }) {
     const isEdit = Boolean(document);
+    const backHref = form_context?.back_href || '/admin/documents';
+    const backLabel = form_context?.back_label || 'Dokumen Hukum';
+    const createSubmitUrl = form_context?.submit_url || '/admin/documents';
+    const attachmentsBaseUrl = form_context?.attachments_base_url || '/admin/documents';
+    const createTitle = form_context?.create_title || 'Tambah Dokumen';
     const [pendingAttachment, setPendingAttachment] = useState<Attachment | null>(null);
     const [deletingAttachment, setDeletingAttachment] = useState(false);
 
     const form = useForm(
         emptyDocumentForm({
-            document_type_code: document?.document_type_code ?? 1,
-            document_type_id: document?.document_type_id ?? 0,
+            document_type_code: document?.document_type_code ?? form_context?.default_type_code ?? 1,
+            document_type_id: document?.document_type_id ?? form_context?.default_document_type_id ?? 0,
             title: document?.title ?? '',
             publication_year: document?.publication_year ?? '',
             publication_place: document?.publication_place ?? '',
@@ -138,16 +155,16 @@ export default function DocumentFormPage({
     function submitDocument(e: FormEvent) {
         e.preventDefault();
         if (isEdit && document) {
-            form.put(`/admin/documents/${document.id}`, { forceFormData: true });
+            form.put(`${attachmentsBaseUrl}/${document.id}`, { forceFormData: true });
         } else {
-            form.post('/admin/documents', { forceFormData: true });
+            form.post(createSubmitUrl, { forceFormData: true });
         }
     }
 
     function submitAttachment(e: FormEvent) {
         e.preventDefault();
         if (!document) return;
-        uploadForm.post(`/admin/documents/${document.id}/attachments`, {
+        uploadForm.post(`${attachmentsBaseUrl}/${document.id}/attachments`, {
             forceFormData: true,
             onSuccess: () => uploadForm.reset(),
         });
@@ -168,11 +185,11 @@ export default function DocumentFormPage({
 
     return (
         <AdminLayout
-            title={isEdit ? `Edit: ${document?.title ?? 'Dokumen'}` : 'Tambah Dokumen'}
-            crumbs={[{ href: '/admin/documents', label: 'Dokumen Hukum' }]}
+            title={isEdit ? `Edit: ${document?.title ?? 'Dokumen'}` : createTitle}
+            crumbs={[{ href: backHref, label: backLabel }]}
             actions={
                 <>
-                    <Button variant="outline" render={<Link href="/admin/documents" />} nativeButton={false}>
+                    <Button variant="outline" render={<Link href={backHref} />} nativeButton={false}>
                         Kembali
                     </Button>
                     {isEdit && document?.is_published ? (
@@ -317,7 +334,7 @@ export default function DocumentFormPage({
                 onConfirm={() => {
                     if (!document || !pendingAttachment) return;
                     setDeletingAttachment(true);
-                    router.delete(`/admin/documents/${document.id}/attachments/${pendingAttachment.id}`, {
+                    router.delete(`${attachmentsBaseUrl}/${document.id}/attachments/${pendingAttachment.id}`, {
                         onFinish: () => {
                             setDeletingAttachment(false);
                             setPendingAttachment(null);

@@ -29,25 +29,27 @@ func Show(r *web.Request) *web.Response {
 		WhereEq("is_published", true).
 		WhereEq("is_hidden", false).
 		OrderByDesc("id").
-		Limit(6).
+		Limit(10).
 		Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	latestNews, err := model.Query[models.News]().
+	popularDocs, err := model.Query[models.Document]().
 		WhereEq("is_published", true).
-		OrderByDesc("published_date").
+		WhereEq("is_hidden", false).
+		OrderByDesc("view_count").
+		OrderByDesc("download_count").
 		OrderByDesc("id").
-		Limit(4).
+		Limit(10).
 		Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	return inertia.Render("public/Home", inertia.Props{
-		"counts":     counts,
-		"latestDocs": latestDocs,
-		"latestNews": latestNews,
+		"counts":      counts,
+		"latestDocs":  latestDocs,
+		"popularDocs": popularDocs,
 	})
 }

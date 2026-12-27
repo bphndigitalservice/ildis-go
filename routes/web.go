@@ -101,6 +101,14 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 		admin.Prefix("/legislation").Middleware(appauth.RequirePermission("legislation.manage")).Group(func(leg *routing.Router) {
 			leg.Get("", adminleg.Index).Name("admin.legislation.index")
+			leg.Get("/create", adminleg.CreateDocument).Name("admin.legislation.documents.create")
+			leg.Post("/documents", adminleg.StoreDocument).Name("admin.legislation.documents.store")
+			leg.Get("/documents/{id}/edit", adminleg.EditDocument).Name("admin.legislation.documents.edit")
+			leg.Put("/documents/{id}", adminleg.UpdateDocument).Name("admin.legislation.documents.update")
+			leg.Post("/documents/{id}/toggle-publish", adminleg.TogglePublish).Name("admin.legislation.documents.toggle")
+			leg.Delete("/documents/{id}", adminleg.DestroyDocument).Name("admin.legislation.documents.destroy")
+			leg.Post("/documents/{id}/attachments", adminleg.StoreDocumentAttachment).Name("admin.legislation.documents.attachments.store")
+			leg.Delete("/documents/{id}/attachments/{attachmentId}", adminleg.DestroyDocumentAttachment).Name("admin.legislation.documents.attachments.destroy")
 			leg.Post("", adminleg.Store).Name("admin.legislation.store")
 			leg.Delete("/{id}", adminleg.Destroy).Name("admin.legislation.destroy")
 		})

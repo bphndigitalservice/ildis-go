@@ -4,11 +4,17 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 
 import { HeroBeams } from '@/components/HeroBeams';
 import PublicLayout from '@/components/PublicLayout';
-import { PublicContainer, PublicEmpty, PublicPageBody, RecordList, RecordRow } from '@/components/PublicPage';
+import {
+    DocumentStats,
+    PublicContainer,
+    PublicEmpty,
+    PublicPageBody,
+    RecordList,
+    RecordRow,
+} from '@/components/PublicPage';
 import { Button } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { formatDate } from '@/lib/datetime';
 import { DOCUMENT_TYPES, documentPath, documentTypeLabel } from '@/lib/document-types';
 import { plainText } from '@/lib/plain-text';
 import type { SharedProps } from '@/types/inertia';
@@ -24,22 +30,17 @@ interface DocSummary {
     title: string;
     slug?: string | null;
     publication_year?: string | null;
-}
-
-interface NewsItem {
-    id: number;
-    title: string;
-    slug?: string | null;
-    published_date: string;
+    view_count?: number;
+    download_count?: number;
 }
 
 interface Props {
-    counts: TypeCount[];
-    latestDocs: DocSummary[];
-    latestNews: NewsItem[];
+    counts?: TypeCount[];
+    latestDocs?: DocSummary[];
+    popularDocs?: DocSummary[];
 }
 
-export default function Home({ counts = [], latestDocs = [], latestNews = [] }: Props) {
+export default function Home({ counts = [], latestDocs = [], popularDocs = [] }: Props) {
     const { props } = usePage<SharedProps>();
     const institution = plainText(props.site?.instansi ?? '');
     const [q, setQ] = useState('');
@@ -122,7 +123,13 @@ export default function Home({ counts = [], latestDocs = [], latestNews = [] }: 
                                     meta={[documentTypeLabel(d.document_type_code), d.publication_year]
                                         .filter(Boolean)
                                         .join(' · ')}
-                                />
+                                >
+                                    <DocumentStats
+                                        views={d.view_count}
+                                        downloads={d.download_count}
+                                        className="pt-0.5"
+                                    />
+                                </RecordRow>
                             ))}
                         </RecordList>
                     ) : (
@@ -133,22 +140,30 @@ export default function Home({ counts = [], latestDocs = [], latestNews = [] }: 
                     )}
                 </LatestSection>
 
-                <LatestSection title="Berita Terbaru" href="/berita" linkLabel="Semua berita">
-                    {latestNews.length > 0 ? (
+                <LatestSection title="Dokumen Terpopuler" href="/dokumen" linkLabel="Semua dokumen">
+                    {popularDocs.length > 0 ? (
                         <RecordList>
-                            {latestNews.map((n) => (
+                            {popularDocs.map((d) => (
                                 <RecordRow
-                                    key={n.id}
-                                    href={`/berita/${n.slug || n.id}`}
-                                    title={n.title}
-                                    meta={formatDate(n.published_date)}
-                                />
+                                    key={d.id}
+                                    href={documentPath(d.document_type_code, d.slug, d.id)}
+                                    title={d.title}
+                                    meta={[documentTypeLabel(d.document_type_code), d.publication_year]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                >
+                                    <DocumentStats
+                                        views={d.view_count}
+                                        downloads={d.download_count}
+                                        className="pt-0.5"
+                                    />
+                                </RecordRow>
                             ))}
                         </RecordList>
                     ) : (
                         <PublicEmpty
-                            title="Belum ada berita"
-                            description="Berita yang diterbitkan akan tampil di sini."
+                            title="Belum ada dokumen"
+                            description="Dokumen hukum terpopuler akan tampil di sini."
                         />
                     )}
                 </LatestSection>

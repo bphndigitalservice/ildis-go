@@ -8,5 +8,5 @@ import (
 
 func Schedule(ctx context.Context, s *schedule.Schedule) {
 	s.Command("feed:generate-document").Hourly().WithoutOverlapping()
-	s.Command("visitor:aggregate").Daily().WithoutOverlapping()
+	s.Command("visitor:aggregate").EveryFiveMinutes().WithoutOverlapping()
 }

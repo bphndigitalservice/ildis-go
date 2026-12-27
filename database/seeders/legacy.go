@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/model"
 
 	"app/actions"
+	"app/database/migrations"
 	"app/models"
 	"app/services/migration"
 	"app/services/search"
@@ -97,6 +98,9 @@ func legacy(ctx context.Context) error {
 		}
 	}
 
+	if err := migrations.TagLegislationFormationTypes(ctx); err != nil {
+		return err
+	}
 	if err := uniquifyDocumentSlugs(ctx); err != nil {
 		return err
 	}

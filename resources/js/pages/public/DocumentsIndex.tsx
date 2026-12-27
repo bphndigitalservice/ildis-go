@@ -12,7 +12,14 @@ import {
 import { type FormEvent, useEffect, useState } from 'react';
 
 import PublicLayout from '@/components/PublicLayout';
-import { PublicEmpty, PublicPageBody, PublicPageHeader, RecordList, RecordRow } from '@/components/PublicPage';
+import {
+    DocumentStats,
+    PublicEmpty,
+    PublicPageBody,
+    PublicPageHeader,
+    RecordList,
+    RecordRow,
+} from '@/components/PublicPage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
@@ -31,6 +38,8 @@ interface DocumentHit {
     publication_year?: string | null;
     regulation_number?: string | null;
     legal_status_name?: string | null;
+    view_count?: number;
+    download_count?: number;
 }
 
 interface NamedOption {
@@ -167,8 +176,7 @@ export default function DocumentsIndex({ heading, typeCode = 0, filters, filterO
         activeChips.push({ key: 'legal_field_id', label: 'Bidang', value: name });
     }
     if (filters?.legal_status_id) {
-        const name =
-            legalStatuses.find((s) => s.id === filters.legal_status_id)?.name ?? `#${filters.legal_status_id}`;
+        const name = legalStatuses.find((s) => s.id === filters.legal_status_id)?.name ?? `#${filters.legal_status_id}`;
         activeChips.push({ key: 'legal_status_id', label: 'Status', value: name });
     }
     if (filters?.number) activeChips.push({ key: 'number', label: 'Nomor', value: filters.number });
@@ -206,10 +214,7 @@ export default function DocumentsIndex({ heading, typeCode = 0, filters, filterO
 
     function handleRegulationFilter(e: FormEvent) {
         e.preventDefault();
-        router.get(
-            path,
-            buildFilterParams({ q, subject, author, typeId, legalFieldId, legalStatusId, number, year }),
-        );
+        router.get(path, buildFilterParams({ q, subject, author, typeId, legalFieldId, legalStatusId, number, year }));
     }
 
     function removeChip(key: keyof DocumentFilters) {
@@ -297,9 +302,12 @@ export default function DocumentsIndex({ heading, typeCode = 0, filters, filterO
                                     .filter(Boolean)
                                     .join(' · ')}
                             >
-                                {item.legal_status_name ? (
-                                    <Badge variant="outline">{item.legal_status_name}</Badge>
-                                ) : null}
+                                <span className="flex flex-wrap items-center gap-3 pt-0.5">
+                                    {item.legal_status_name ? (
+                                        <Badge variant="outline">{item.legal_status_name}</Badge>
+                                    ) : null}
+                                    <DocumentStats views={item.view_count} downloads={item.download_count} />
+                                </span>
                             </RecordRow>
                         ))}
                     </RecordList>
@@ -421,7 +429,10 @@ export default function DocumentsIndex({ heading, typeCode = 0, filters, filterO
                                         className="flex w-full items-center justify-between gap-2 text-left lg:hidden"
                                     >
                                         <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                                            <SlidersHorizontalIcon className="size-4 text-muted-foreground" aria-hidden />
+                                            <SlidersHorizontalIcon
+                                                className="size-4 text-muted-foreground"
+                                                aria-hidden
+                                            />
                                             Filter Pencarian
                                             {activeFilterCount > 0 ? (
                                                 <Badge variant="secondary" className="tabular-nums">
@@ -439,7 +450,10 @@ export default function DocumentsIndex({ heading, typeCode = 0, filters, filterO
                                     </button>
                                     <div className="hidden items-center justify-between gap-2 lg:flex">
                                         <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                                            <SlidersHorizontalIcon className="size-4 text-muted-foreground" aria-hidden />
+                                            <SlidersHorizontalIcon
+                                                className="size-4 text-muted-foreground"
+                                                aria-hidden
+                                            />
                                             Filter Pencarian
                                         </span>
                                         {activeFilterCount > 0 ? (
@@ -454,7 +468,11 @@ export default function DocumentsIndex({ heading, typeCode = 0, filters, filterO
                                     id="regulation-filter-panel"
                                     className={cn('p-4', mobileFiltersOpen ? 'block' : 'hidden lg:block')}
                                 >
-                                    <form onSubmit={handleRegulationFilter} role="search" className="flex flex-col gap-5">
+                                    <form
+                                        onSubmit={handleRegulationFilter}
+                                        role="search"
+                                        className="flex flex-col gap-5"
+                                    >
                                         <div className="flex flex-col gap-3">
                                             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                                                 Kata kunci
@@ -514,7 +532,10 @@ export default function DocumentsIndex({ heading, typeCode = 0, filters, filterO
                                                     <SelectContent>
                                                         <SelectGroup>
                                                             {typeSelectItems.map((item) => (
-                                                                <SelectItem key={item.value || 'all-type'} value={item.value}>
+                                                                <SelectItem
+                                                                    key={item.value || 'all-type'}
+                                                                    value={item.value}
+                                                                >
                                                                     {item.label}
                                                                 </SelectItem>
                                                             ))}
@@ -535,7 +556,10 @@ export default function DocumentsIndex({ heading, typeCode = 0, filters, filterO
                                                     <SelectContent>
                                                         <SelectGroup>
                                                             {fieldSelectItems.map((item) => (
-                                                                <SelectItem key={item.value || 'all-field'} value={item.value}>
+                                                                <SelectItem
+                                                                    key={item.value || 'all-field'}
+                                                                    value={item.value}
+                                                                >
                                                                     {item.label}
                                                                 </SelectItem>
                                                             ))}

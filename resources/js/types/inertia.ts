@@ -21,6 +21,12 @@ export interface VisitorProps {
     year: number;
 }
 
+export interface LegislationNavType {
+    id: number;
+    name: string;
+    slug: string;
+}
+
 export interface SharedProps {
     name?: string;
     status?: string | null;
@@ -29,5 +35,6 @@ export interface SharedProps {
     };
     site?: SiteProps;
     visitor?: VisitorProps;
+    legislationTypes?: LegislationNavType[];
     [key: string]: unknown;
 }

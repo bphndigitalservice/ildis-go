@@ -6,20 +6,26 @@ import (
 	"go.laravel.com/model"
 )
 
+const (
+	DocumentGroupLegislationFormation = "legislation_formation"
+)
+
 type DocumentType struct {
 	model.Model
 
-	ID           int64      `json:"id"`
-	Code         string     `json:"code"`
-	ParentID     *int64     `json:"parent_id"`
-	Name         string     `json:"name"`
-	Abbreviation string     `json:"abbreviation"`
-	Status       *string    `json:"status"`
-	IsIntegrated bool       `json:"is_integrated"`
-	CreatedBy    *int64     `json:"created_by"`
-	UpdatedBy    *int64     `json:"updated_by"`
-	CreatedAt    *time.Time `json:"created_at"`
-	UpdatedAt    *time.Time `json:"updated_at"`
+	ID                 int64      `json:"id"`
+	Code               string     `json:"code"`
+	ParentID           *int64     `json:"parent_id"`
+	Name               string     `json:"name"`
+	Abbreviation       string     `json:"abbreviation"`
+	DocumentGroupLabel *string    `json:"document_group_label"`
+	Slug               *string    `json:"slug"`
+	Status             *string    `json:"status"`
+	IsIntegrated       bool       `json:"is_integrated"`
+	CreatedBy          *int64     `json:"created_by"`
+	UpdatedBy          *int64     `json:"updated_by"`
+	CreatedAt          *time.Time `json:"created_at"`
+	UpdatedAt          *time.Time `json:"updated_at"`
 }
 
 type Language struct {

@@ -3,7 +3,7 @@ import { DownloadIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import PublicLayout from '@/components/PublicLayout';
-import { PublicPageBody, PublicPageHeader } from '@/components/PublicPage';
+import { DocumentStats, PublicPageBody, PublicPageHeader } from '@/components/PublicPage';
 import { Badge } from '@/components/ui/badge';
 import { formatDate } from '@/lib/datetime';
 import { documentTypeByCode } from '@/lib/document-types';
@@ -116,6 +116,7 @@ interface Props {
         cover_image?: string | null;
         label?: string | null;
         view_count: number;
+        download_count: number;
     };
     details?: DocumentDetails | null;
     regulation?: RegulationData | null;
@@ -188,19 +189,22 @@ export default function DocumentShow({
                     title={document.title}
                     back={type ? { href: type.path, label: type.fullLabel } : { href: '/dokumen', label: 'Dokumen' }}
                 >
-                    {statusLabels.length > 0 ? (
-                        <div className="flex flex-wrap gap-2">
-                            {statusLabels.map((label) => (
-                                <Badge
-                                    key={label}
-                                    variant="outline"
-                                    className="h-auto min-h-6 bg-background whitespace-normal"
-                                >
-                                    {label}
-                                </Badge>
-                            ))}
-                        </div>
-                    ) : null}
+                    <div className="flex flex-wrap items-center gap-3">
+                        {statusLabels.map((label) => (
+                            <Badge
+                                key={label}
+                                variant="outline"
+                                className="h-auto min-h-6 bg-background whitespace-normal"
+                            >
+                                {label}
+                            </Badge>
+                        ))}
+                        <DocumentStats
+                            views={document.view_count}
+                            downloads={document.download_count}
+                            className="text-sm"
+                        />
+                    </div>
                 </PublicPageHeader>
 
                 <PublicPageBody className="grid items-start gap-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16">

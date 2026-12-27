@@ -14,4 +14,5 @@ var All = []db.Migration{
 	{Name: "2026_12_20_000004_create_cms_and_analytics_tables", Run: createCMSAndAnalyticsTables},
 	{Name: "2026_12_25_185832_drop_guestbook_entries_table", Run: dropGuestbookEntriesTable},
 	{Name: "2026_12_26_041104_drop_legacy_yii_rbac_tables", Run: dropLegacyYiiRbacTables},
+	{Name: "2026_12_27_095000_add_document_group_to_document_types", Run: addDocumentGroupToDocumentTypes},
 }

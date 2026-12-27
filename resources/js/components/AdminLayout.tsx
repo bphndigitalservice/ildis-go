@@ -61,6 +61,7 @@ import {
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster, toast } from '@/components/ui/toast';
 import { type ThemeMode, useTheme } from '@/hooks/use-theme';
+import { formatDocumentTypeName } from '@/lib/public-nav';
 import { cn } from '@/lib/utils';
 import type { SharedProps } from '@/types/inertia';
 
@@ -74,10 +75,7 @@ interface NavItem {
     icon: LucideIcon;
 }
 
-const documentItems: readonly NavItem[] = [
-    { href: '/admin/documents', label: 'Dokumen Hukum', icon: FolderIcon },
-    { href: '/admin/legislation', label: 'Pembentukan PUU', icon: ScaleIcon },
-];
+const documentItems: readonly NavItem[] = [{ href: '/admin/documents', label: 'Dokumen Hukum', icon: FolderIcon }];
 
 const referenceItems = [
     { href: '/admin/document-types', label: 'Tipe Dokumen' },
@@ -218,6 +216,8 @@ function AdminSidebar() {
     const displayHandle = user?.username ? `@${user.username}` : 'admin@jdih';
     const initials = getInitials(displayName);
 
+    const legislationTypes = props.legislationTypes ?? [];
+    const [puuOpen, setPuuOpen] = useState(isNavActive('/admin/legislation', url));
     const [refOpen, setRefOpen] = useState(referenceItems.some((item) => isNavActive(item.href, url)));
     const [portalOpen, setPortalOpen] = useState(true);
 
@@ -305,6 +305,79 @@ function AdminSidebar() {
                 </SidebarGroup>
 
                 <NavGroup label="Dokumen" items={documentItems}>
+                    {legislationTypes.length > 0 ? (
+                        <Collapsible open={puuOpen} onOpenChange={setPuuOpen} className="group/puu">
+                            <div className="t-acc" data-open={puuOpen ? 'true' : 'false'}>
+                                <SidebarMenuItem>
+                                    <CollapsibleTrigger
+                                        render={
+                                            <SidebarMenuButton
+                                                tooltip="Dokumen Pembentukan PUU"
+                                                className="t-acc-head"
+                                            />
+                                        }
+                                    >
+                                        <ScaleIcon />
+                                        <span>Pembentukan PUU</span>
+                                        <AccordionChevron className="ml-auto" />
+                                    </CollapsibleTrigger>
+                                    <div className="t-acc-panel" inert={!puuOpen ? true : undefined}>
+                                        <div className="t-acc-panel-inner">
+                                            <SidebarMenuSub>
+                                                {(() => {
+                                                    const [currentPath, currentQuery = ''] = url.split(/[?#]/);
+                                                    const currentTypeId = new URLSearchParams(currentQuery).get(
+                                                        'type_id',
+                                                    );
+                                                    const allActive =
+                                                        currentPath === '/admin/legislation' && !currentTypeId;
+                                                    return (
+                                                        <>
+                                                            <SidebarMenuSubItem>
+                                                                <SidebarMenuSubButton
+                                                                    render={<Link href="/admin/legislation" />}
+                                                                    isActive={allActive}
+                                                                    aria-current={allActive ? 'page' : undefined}
+                                                                    className={activeItemClass}
+                                                                    onClick={closeMobileSidebar}
+                                                                >
+                                                                    <span>Semua Dokumen PUU</span>
+                                                                </SidebarMenuSubButton>
+                                                            </SidebarMenuSubItem>
+                                                            {legislationTypes.map((type) => {
+                                                                const href = `/admin/legislation?type_id=${type.id}`;
+                                                                const active =
+                                                                    currentPath === '/admin/legislation' &&
+                                                                    currentTypeId === String(type.id);
+                                                                return (
+                                                                    <SidebarMenuSubItem key={type.id}>
+                                                                        <SidebarMenuSubButton
+                                                                            render={<Link href={href} />}
+                                                                            isActive={active}
+                                                                            aria-current={active ? 'page' : undefined}
+                                                                            className={activeItemClass}
+                                                                            onClick={closeMobileSidebar}
+                                                                        >
+                                                                            <span>
+                                                                                {formatDocumentTypeName(type.name)}
+                                                                            </span>
+                                                                        </SidebarMenuSubButton>
+                                                                    </SidebarMenuSubItem>
+                                                                );
+                                                            })}
+                                                        </>
+                                                    );
+                                                })()}
+                                            </SidebarMenuSub>
+                                        </div>
+                                    </div>
+                                </SidebarMenuItem>
+                            </div>
+                        </Collapsible>
+                    ) : (
+                        <NavLink item={{ href: '/admin/legislation', label: 'Pembentukan PUU', icon: ScaleIcon }} />
+                    )}
+
                     <Collapsible open={refOpen} onOpenChange={setRefOpen} className="group/ref">
                         <div className="t-acc" data-open={refOpen ? 'true' : 'false'}>
                             <SidebarMenuItem>

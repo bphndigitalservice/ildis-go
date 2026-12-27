@@ -193,7 +193,9 @@ func renderShow(r *web.Request, expectedCode int16) *web.Response {
 		}
 	}
 
-	_, _ = db.Exec(r, `UPDATE documents SET view_count = view_count + 1 WHERE id = ?`, doc.ID)
+	if _, err := db.Exec(r, `UPDATE documents SET view_count = view_count + 1 WHERE id = ?`, doc.ID); err == nil {
+		doc.ViewCount++
+	}
 
 	attachments, _ := model.Query[models.DocumentAttachment]().WhereEq("document_id", doc.ID).OrderBy("sort_order").OrderBy("id").Get(r)
 	subjects, _ := model.Query[models.DocumentSubject]().WhereEq("document_id", doc.ID).OrderBy("id").Get(r)

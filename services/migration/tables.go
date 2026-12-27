@@ -112,7 +112,7 @@ func AllTableSpecs() []TableSpec {
 			Name:         "document_types",
 			SourceTable:  "document_type",
 			TargetTable:  "document_types",
-			Columns:      []string{"id", "code", "parent_id", "name", "abbreviation", "status", "is_integrated", "created_by", "updated_by", "created_at", "updated_at"},
+			Columns:      []string{"id", "code", "parent_id", "name", "abbreviation", "document_group_label", "slug", "status", "is_integrated", "created_by", "updated_by", "created_at", "updated_at"},
 			ConflictCols: []string{"id"},
 			SequenceCol:  "id",
 			Transform: func(r RowMap, tc *TransformContext) ([]any, bool) {
@@ -126,7 +126,8 @@ func AllTableSpecs() []TableSpec {
 				}
 				return []any{
 					*id, StringValue(r["second_id"]), parentID, StringValue(r["name"]),
-					StringValue(r["singkatan"]), NullableString(r["status"]),
+					StringValue(r["singkatan"]), NullableString(r["document_group_label"]), NullableString(r["slug"]),
+					NullableString(r["status"]),
 					ParseBool(r["integrasi"], true), tc.ValidUserID(r["created_by"]), tc.ValidUserID(r["updated_by"]),
 					ParseTimestamp(r["created_at"]), ParseTimestamp(r["updated_at"]),
 				}, true

@@ -194,6 +194,38 @@ func CanAccessDocumentFile(ctx context.Context, filename string, user *models.Us
 	return false, false, nil
 }
 
+func IncrementDocumentDownloadCount(ctx context.Context, filename string) error {
+	key, err := SafeKey("dokumen", filename)
+	if err != nil {
+		return err
+	}
+	base := path.Base(key)
+
+	_, err = db.Exec(ctx, `
+		UPDATE documents d
+		SET download_count = download_count + 1
+		WHERE d.is_published = true
+		  AND d.is_hidden = false
+		  AND (
+			EXISTS (
+				SELECT 1 FROM document_attachments da
+				WHERE da.document_id = d.id
+				  AND (da.file_path IN (?, ?) OR da.fulltext_path IN (?, ?))
+			)
+			OR EXISTS (
+				SELECT 1 FROM document_abstracts ab
+				WHERE ab.document_id = d.id
+				  AND ab.file_path IN (?, ?)
+			)
+			OR d.abstract IN (?, ?)
+		  )
+	`, key, base, key, base, key, base, key, base)
+	if err != nil {
+		return fmt.Errorf("storage: increment document download count: %w", err)
+	}
+	return nil
+}
+
 var PublicSiteAssetKeys = []string{
 	"logo-header",
 	"strukturjdih",

@@ -15,6 +15,30 @@ export interface NavGroupItem {
 
 export type NavEntry = NavLinkItem | NavGroupItem;
 
+const UPPERCASE_WORDS = new Set(['PUU', 'UU', 'UUD', 'MPR', 'DPR', 'DPD', 'RI', 'JDIH', 'BPHN']);
+const LOWERCASE_WORDS = new Set(['dan', 'di', 'ke', 'dari', 'yang', 'untuk', 'pada', 'atau']);
+
+export function formatDocumentTypeName(raw: string): string {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    return trimmed
+        .split(/\s+/)
+        .map((word, index) =>
+            word
+                .split('-')
+                .map((part, partIndex) => {
+                    const upper = part.toUpperCase();
+                    if (UPPERCASE_WORDS.has(upper)) return upper;
+                    const lower = part.toLowerCase();
+                    if (index > 0 && partIndex === 0 && LOWERCASE_WORDS.has(lower)) return lower;
+                    if (partIndex > 0 && lower === 'undangan') return lower;
+                    return lower.charAt(0).toUpperCase() + lower.slice(1);
+                })
+                .join('-'),
+        )
+        .join(' ');
+}
+
 export const navEntries: readonly NavEntry[] = [
     { kind: 'link', label: 'Beranda', href: '/' },
     { kind: 'link', label: 'Tentang Kami', href: '/tentang-kami' },

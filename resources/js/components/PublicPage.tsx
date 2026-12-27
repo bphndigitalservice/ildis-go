@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { ArrowLeftIcon, ArrowRightIcon } from 'lucide-react';
+import { ArrowLeftIcon, ArrowRightIcon, DownloadIcon, EyeIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -50,8 +50,12 @@ export function PublicPageBody({ className, children }: { className?: string; ch
     return <PublicContainer className={cn('py-10 md:py-14', className)}>{children}</PublicContainer>;
 }
 
-export function RecordList({ children }: { children: ReactNode }) {
-    return <ul className="flex flex-col divide-y divide-border border-y border-border">{children}</ul>;
+export function RecordList({ className, children }: { className?: string; children: ReactNode }) {
+    return (
+        <ul className={cn('flex flex-col divide-y divide-border border border-border bg-background', className)}>
+            {children}
+        </ul>
+    );
 }
 
 export function RecordRow({
@@ -67,10 +71,13 @@ export function RecordRow({
 }) {
     return (
         <li>
-            <Link href={href} className="group flex min-h-16 items-center justify-between gap-6 py-4">
+            <Link
+                href={href}
+                className="group flex min-h-16 items-center justify-between gap-6 px-5 py-4 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+            >
                 <span className="flex min-w-0 flex-col gap-1.5">
-                    {meta ? <span className="text-sm text-muted-foreground">{meta}</span> : null}
-                    <span className="text-base leading-snug font-medium break-words underline-offset-4 group-hover:underline">
+                    {meta ? <span className="text-xs text-muted-foreground">{meta}</span> : null}
+                    <span className="text-base leading-snug font-medium break-words text-foreground underline-offset-4 group-hover:underline">
                         {title}
                     </span>
                     {children}
@@ -81,6 +88,36 @@ export function RecordRow({
                 />
             </Link>
         </li>
+    );
+}
+
+export function DocumentStats({
+    views = 0,
+    downloads = 0,
+    className,
+}: {
+    views?: number;
+    downloads?: number;
+    className?: string;
+}) {
+    return (
+        <span
+            className={cn(
+                'inline-flex flex-wrap items-center gap-3 text-xs text-muted-foreground tabular-nums',
+                className,
+            )}
+        >
+            <span className="inline-flex items-center gap-1" title={`${views.toLocaleString('id-ID')} dilihat`}>
+                <EyeIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>{views.toLocaleString('id-ID')}</span>
+                <span className="sr-only">dilihat</span>
+            </span>
+            <span className="inline-flex items-center gap-1" title={`${downloads.toLocaleString('id-ID')} diunduh`}>
+                <DownloadIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>{downloads.toLocaleString('id-ID')}</span>
+                <span className="sr-only">diunduh</span>
+            </span>
+        </span>
     );
 }
 

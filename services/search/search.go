@@ -12,6 +12,7 @@ type Filter struct {
 	Query            string
 	DocumentTypeCode int16
 	DocumentTypeID   int64
+	DocumentTypeIDs  []int64
 	Year             string
 	Number           string
 	LegalFieldID     int64
@@ -106,6 +107,14 @@ func QueryDocuments(ctx context.Context, filter Filter) (Result, error) {
 	if filter.DocumentTypeID > 0 {
 		where = append(where, "(d.document_type_id = ? OR dt.parent_id = ?)")
 		args = append(args, filter.DocumentTypeID, filter.DocumentTypeID)
+	}
+	if len(filter.DocumentTypeIDs) > 0 {
+		placeholders := make([]string, len(filter.DocumentTypeIDs))
+		for i, id := range filter.DocumentTypeIDs {
+			placeholders[i] = "?"
+			args = append(args, id)
+		}
+		where = append(where, "d.document_type_id IN ("+strings.Join(placeholders, ", ")+")")
 	}
 	if year := strings.TrimSpace(filter.Year); year != "" {
 		where = append(where, "d.publication_year = ?")

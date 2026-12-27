@@ -11,7 +11,8 @@ import (
 )
 
 func periodDates(targetDate time.Time) (day, weekStart, monthStart, yearStart time.Time) {
-	day = time.Date(targetDate.Year(), targetDate.Month(), targetDate.Day(), 0, 0, 0, 0, time.UTC)
+	t := targetDate.UTC()
+	day = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 
 	// ISO week start (Monday)
 	offset := (int(day.Weekday()) + 6) % 7

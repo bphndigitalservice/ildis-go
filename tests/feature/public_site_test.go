@@ -71,9 +71,9 @@ func TestPublicSiteCatalogPUUNewsSitemapAndCommunity(t *testing.T) {
 	client.Get("/").AssertOK().AssertInertia("public/Home").
 		AssertPropCount("counts", 4).
 		AssertPropCount("latestDocs", 4).
-		AssertPropCount("latestNews", 1).
-		AssertProp("latestDocs.0.title", "Putusan MK 2026").
-		AssertProp("latestNews.0.title", "Kegiatan JDIH 2026")
+		AssertPropCount("popularDocs", 4).
+		AssertPropMissing("latestNews").
+		AssertProp("latestDocs.0.title", "Putusan MK 2026")
 
 	// Catalog & detail routes (published -> 200, unpublished -> 404)
 	client.Get("/dokumen").AssertOK().AssertInertia("public/DocumentsIndex")
@@ -217,7 +217,7 @@ func TestPublicPagesShareSiteAndVisitorFooterProps(t *testing.T) {
 	client.Get("/").AssertOK().AssertInertia("public/Home").
 		AssertProp("site.instansi", "JDIH Uji").
 		AssertProp("site.logo", "/common/dokumen/logo_jdihn.png").
-		AssertProp("visitor.today", 7)
+		AssertProp("visitor.today", 8)
 }
 
 func TestPublicCatalogPaginatesBeyondTwentyDocuments(t *testing.T) {
@@ -584,4 +584,161 @@ func TestRegulationRichFilters(t *testing.T) {
 	client.Get("/peraturan?author=Presiden").AssertOK().AssertInertia("public/DocumentsIndex").
 		AssertProp("result.total", float64(1)).
 		AssertProp("result.items.0.title", "Undang-Undang Agraria Nasional")
+}
+
+func TestHomeShowsTopTenLatestAndPopularDocumentsWithCounts(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	year := "2026"
+	for i := 1; i <= 12; i++ {
+		slug := "doc-pop-" + strconv.Itoa(i)
+		views := int32(i * 3)
+		downloads := int32(i)
+		if i == 2 {
+			views = 500
+			downloads = 42
+		}
+		if i == 5 {
+			views = 500
+			downloads = 99
+		}
+		doc := models.Document{
+			DocumentTypeCode: models.DocumentTypeRegulation,
+			Title:            "Dokumen Uji " + strconv.Itoa(i),
+			Slug:             &slug,
+			PublicationYear:  &year,
+			IsPublished:      true,
+			ViewCount:        views,
+			DownloadCount:    downloads,
+		}
+		if err := model.Create(ctx, &doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	client.Get("/").AssertOK().AssertInertia("public/Home").
+		AssertPropCount("latestDocs", 10).
+		AssertPropCount("popularDocs", 10).
+		AssertProp("latestDocs.0.title", "Dokumen Uji 12").
+		AssertProp("popularDocs.0.title", "Dokumen Uji 5").
+		AssertProp("popularDocs.0.view_count", float64(500)).
+		AssertProp("popularDocs.0.download_count", float64(99)).
+		AssertProp("popularDocs.1.title", "Dokumen Uji 2").
+		AssertProp("popularDocs.1.view_count", float64(500)).
+		AssertProp("popularDocs.1.download_count", float64(42))
+
+	client.Get("/peraturan/doc-pop-5").AssertOK().AssertInertia("public/DocumentShow").
+		AssertProp("document.view_count", float64(501)).
+		AssertProp("document.download_count", float64(99))
+}
+
+func TestPembentukanPuuClusteredDocumentTypesFilter(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	group := models.DocumentGroupLegislationFormation
+	slugNA := "naskah-akademik"
+	slugRancangan := "rancangan-puu"
+	slugPenelitian := "penelitian-hukum"
+
+	naType := models.DocumentType{
+		Code:               "2:77",
+		Name:               "NASKAH AKADEMIK",
+		Abbreviation:       "NASKAH AKADEMIK",
+		DocumentGroupLabel: &group,
+		Slug:               &slugNA,
+	}
+	if err := model.Create(ctx, &naType); err != nil {
+		t.Fatal(err)
+	}
+
+	rancanganType := models.DocumentType{
+		Code:               "1:84",
+		Name:               "RANCANGAN PERATURAN PERUNDANG-UNDANGAN",
+		Abbreviation:       "RANCANGAN",
+		DocumentGroupLabel: &group,
+		Slug:               &slugRancangan,
+	}
+	if err := model.Create(ctx, &rancanganType); err != nil {
+		t.Fatal(err)
+	}
+
+	rancanganChild := models.DocumentType{
+		Code:         "2:84:93",
+		ParentID:     &rancanganType.ID,
+		Name:         "RANCANGAN PERATURAN DAERAH",
+		Abbreviation: "RAPERDA",
+	}
+	if err := model.Create(ctx, &rancanganChild); err != nil {
+		t.Fatal(err)
+	}
+
+	penelitianType := models.DocumentType{
+		Code:               "2:78",
+		Name:               "PENELITIAN HUKUM",
+		Abbreviation:       "PENELITIAN HUKUM",
+		DocumentGroupLabel: &group,
+		Slug:               &slugPenelitian,
+	}
+	if err := model.Create(ctx, &penelitianType); err != nil {
+		t.Fatal(err)
+	}
+
+	otherType := models.DocumentType{
+		Code:         "2:75",
+		Name:         "BUKU HUKUM",
+		Abbreviation: "BUKU HUKUM",
+	}
+	if err := model.Create(ctx, &otherType); err != nil {
+		t.Fatal(err)
+	}
+
+	mkDoc := func(title, docSlug, year string, typeID int64) models.Document {
+		s := docSlug
+		y := year
+		doc := models.Document{
+			DocumentTypeCode: models.DocumentTypeMonograph,
+			DocumentTypeID:   &typeID,
+			Title:            title,
+			Slug:             &s,
+			PublicationYear:  &y,
+			IsPublished:      true,
+		}
+		if err := model.Create(ctx, &doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+
+	mkDoc("NA Perlindungan Data", "na-perlindungan-data", "2026", naType.ID)
+	mkDoc("Raperda Tata Ruang", "raperda-tata-ruang", "2025", rancanganChild.ID)
+	mkDoc("Buku Hukum Perdata", "buku-hukum-perdata", "2026", otherType.ID)
+
+	// Unfiltered lists all clustered documents (including descendant types) and excludes non-clustered types
+	client.Get("/pembentukan-puu").AssertOK().AssertInertia("public/LegislationIndex").
+		AssertPropCount("clusteredTypes", 3).
+		AssertProp("totalClusterCount", float64(2)).
+		AssertProp("result.total", float64(2))
+
+	// Filter by clustered type slug
+	client.Get("/pembentukan-puu?type=naskah-akademik").AssertOK().AssertInertia("public/LegislationIndex").
+		AssertProp("activeType.slug", "naskah-akademik").
+		AssertProp("result.total", float64(1)).
+		AssertProp("result.items.0.title", "NA Perlindungan Data")
+
+	// Filter by parent clustered type includes child type documents
+	client.Get("/pembentukan-puu?type=rancangan-puu").AssertOK().AssertInertia("public/LegislationIndex").
+		AssertProp("activeType.slug", "rancangan-puu").
+		AssertProp("result.total", float64(1)).
+		AssertProp("result.items.0.title", "Raperda Tata Ruang")
+
+	// Filter by keyword + year
+	client.Get("/pembentukan-puu?type=naskah-akademik&q=Perlindungan&year=2026").AssertOK().AssertInertia("public/LegislationIndex").
+		AssertProp("result.total", float64(1))
+	client.Get("/pembentukan-puu?type=naskah-akademik&year=2020").AssertOK().AssertInertia("public/LegislationIndex").
+		AssertProp("result.total", float64(0))
+
+	// Legacy slug path redirects cleanly to query filter
+	client.Get("/pembentukan-puu/penelitian-hukum").AssertRedirect("/pembentukan-puu?type=penelitian-hukum")
 }

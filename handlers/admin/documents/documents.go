@@ -314,7 +314,32 @@ func documentSaveFlash(published bool) string {
 	return "Dokumen disimpan sebagai Draft. Berkas belum tampil di portal publik."
 }
 
+type FormContext struct {
+	BackHref              string `json:"back_href"`
+	BackLabel             string `json:"back_label"`
+	SubmitURL             string `json:"submit_url"`
+	AttachmentsBaseURL    string `json:"attachments_base_url"`
+	CreateTitle           string `json:"create_title"`
+	DefaultTypeCode       int16  `json:"default_type_code"`
+	DefaultDocumentTypeID int64  `json:"default_document_type_id"`
+}
+
+func defaultFormContext() FormContext {
+	return FormContext{
+		BackHref:           "/admin/documents",
+		BackLabel:          "Dokumen Hukum",
+		SubmitURL:          "/admin/documents",
+		AttachmentsBaseURL: "/admin/documents",
+		CreateTitle:        "Tambah Dokumen",
+		DefaultTypeCode:    models.DocumentTypeRegulation,
+	}
+}
+
 func Create(r *web.Request) *web.Response {
+	return RenderCreate(r, defaultFormContext())
+}
+
+func RenderCreate(r *web.Request, fc FormContext) *web.Response {
 	ctx := r.Context()
 	types, err := documentTypeOptions(ctx)
 	if err != nil {
@@ -333,10 +358,15 @@ func Create(r *web.Request) *web.Response {
 		"document_types":    types,
 		"lookups":           lookups,
 		"regulation_naming": naming,
+		"form_context":      fc,
 	})
 }
 
 func Store(r *web.Request) *web.Response {
+	return HandleStore(r, "/admin/documents")
+}
+
+func HandleStore(r *web.Request, redirectTo string) *web.Response {
 	in, err := r.Validate[DocumentForm]()
 	if err != nil {
 		return web.Fail(err)
@@ -411,10 +441,14 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	inertia.Flash(r, "toast", documentSaveFlash(in.IsPublished))
-	return web.Redirect("/admin/documents")
+	return web.Redirect(redirectTo)
 }
 
 func Edit(r *web.Request) *web.Response {
+	return RenderEdit(r, defaultFormContext())
+}
+
+func RenderEdit(r *web.Request, fc FormContext) *web.Response {
 	ctx := r.Context()
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -476,10 +510,15 @@ func Edit(r *web.Request) *web.Response {
 		"document_types":      types,
 		"lookups":             lookups,
 		"regulation_naming":   naming,
+		"form_context":        fc,
 	})
 }
 
 func Update(r *web.Request) *web.Response {
+	return HandleUpdate(r, "/admin/documents/%d/edit")
+}
+
+func HandleUpdate(r *web.Request, redirectEditFmt string) *web.Response {
 	ctx := r.Context()
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -563,7 +602,7 @@ func Update(r *web.Request) *web.Response {
 	}
 
 	inertia.Flash(r, "toast", documentSaveFlash(in.IsPublished))
-	return web.Redirect(fmt.Sprintf("/admin/documents/%d/edit", doc.ID))
+	return web.Redirect(fmt.Sprintf(redirectEditFmt, doc.ID))
 }
 
 func Destroy(r *web.Request) *web.Response {
@@ -592,6 +631,10 @@ func Destroy(r *web.Request) *web.Response {
 }
 
 func StoreAttachment(r *web.Request) *web.Response {
+	return HandleStoreAttachment(r, "/admin/documents/%d/edit")
+}
+
+func HandleStoreAttachment(r *web.Request, redirectEditFmt string) *web.Response {
 	ctx := r.Context()
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -619,10 +662,14 @@ func StoreAttachment(r *web.Request) *web.Response {
 	}
 
 	inertia.Flash(r, "toast", "Lampiran diunggah.")
-	return web.Redirect(fmt.Sprintf("/admin/documents/%d/edit", doc.ID))
+	return web.Redirect(fmt.Sprintf(redirectEditFmt, doc.ID))
 }
 
 func DestroyAttachment(r *web.Request) *web.Response {
+	return HandleDestroyAttachment(r, "/admin/documents/%d/edit")
+}
+
+func HandleDestroyAttachment(r *web.Request, redirectEditFmt string) *web.Response {
 	ctx := r.Context()
 	docID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -652,7 +699,7 @@ func DestroyAttachment(r *web.Request) *web.Response {
 	}
 
 	inertia.Flash(r, "toast", "Lampiran dihapus.")
-	return web.Redirect(fmt.Sprintf("/admin/documents/%d/edit", docID))
+	return web.Redirect(fmt.Sprintf(redirectEditFmt, docID))
 }
 
 func validateLegacyFields(in DocumentForm, requireFile bool) *web.Response {

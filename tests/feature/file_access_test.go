@@ -73,8 +73,15 @@ func TestDokumenFileAccessAndDiskAbstraction(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Anonymous access to published file succeeds
+	// Anonymous access to published file succeeds and increments download_count
 	client.Get("/common/dokumen/published.pdf").AssertOK()
+	updatedPub, err := model.Find[models.Document](ctx, pubDoc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updatedPub.DownloadCount != 1 {
+		t.Fatalf("expected published document download_count to be 1, got %d", updatedPub.DownloadCount)
+	}
 
 	// Anonymous access to unpublished file is blocked (403 or 404)
 	draftRes := client.Get("/common/dokumen/draft.pdf")
@@ -82,11 +89,18 @@ func TestDokumenFileAccessAndDiskAbstraction(t *testing.T) {
 		t.Fatalf("expected 403 or 404 for anonymous draft file access, got %d", draftRes.Status)
 	}
 
-	// Staff with documents.view can access unpublished file
+	// Staff with documents.view can access unpublished file without incrementing download_count
 	staff := client.Create(factories.User)
 	tests.AssignRole(t, client, &staff, "reviewer", "documents.view")
 
 	client.ActingAs(&staff).Get("/common/dokumen/draft.pdf").AssertOK()
+	updatedDraft, err := model.Find[models.Document](ctx, draftDoc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updatedDraft.DownloadCount != 0 {
+		t.Fatalf("expected draft document download_count to remain 0, got %d", updatedDraft.DownloadCount)
+	}
 
 	// Path traversal rejected
 	travRes := client.Get("/common/dokumen/..%2F..%2F.env")

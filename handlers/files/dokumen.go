@@ -33,6 +33,12 @@ func ShowDokumen(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 
+	if r.Method == http.MethodGet {
+		if _, err := storage.From(r).Stat(r, key); err == nil {
+			_ = appstorage.IncrementDocumentDownloadCount(r, filename)
+		}
+	}
+
 	return web.DiskFile(storage.From(r), key)
 }
 
