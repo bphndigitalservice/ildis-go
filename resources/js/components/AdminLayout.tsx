@@ -1,10 +1,9 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
+    ArrowUpRightIcon,
     BarChart3Icon,
     BellIcon,
-    CheckIcon,
     DatabaseIcon,
-    FileCode2Icon,
     FolderIcon,
     GlobeIcon,
     LayoutGridIcon,
@@ -16,7 +15,6 @@ import {
     MoreHorizontalIcon,
     NewspaperIcon,
     PaletteIcon,
-    PlusIcon,
     ScaleIcon,
     SearchIcon,
     SettingsIcon,
@@ -88,36 +86,13 @@ const referenceItems = [
 const contentItems: readonly NavItem[] = [
     { href: '/admin/cms/news', label: 'Berita', icon: NewspaperIcon },
     { href: '/admin/cms/feedback', label: 'Masukan masyarakat', icon: MessageSquareIcon },
-    { href: '/admin/cms/settings', label: 'Pengaturan situs', icon: SettingsIcon },
 ];
 
 const administrationItems: readonly NavItem[] = [
     { href: '/admin/users', label: 'Pengguna & RBAC', icon: UsersIcon },
     { href: '/admin/reports', label: 'Laporan & Feed', icon: BarChart3Icon },
+    { href: '/admin/cms/settings', label: 'Pengaturan', icon: SettingsIcon },
 ];
-
-const portalItems = [
-    {
-        href: '/peraturan',
-        label: 'Peraturan',
-    },
-    {
-        href: '/monografi',
-        label: 'Monografi',
-    },
-    {
-        href: '/artikel',
-        label: 'Artikel Hukum',
-    },
-    {
-        href: '/putusan',
-        label: 'Putusan',
-    },
-    {
-        href: '/berita',
-        label: 'Berita',
-    },
-] as const;
 
 const themeOptions: ReadonlyArray<{ mode: ThemeMode; label: string; icon: typeof SunIcon }> = [
     { mode: 'light', label: 'Tema terang', icon: SunIcon },
@@ -266,7 +241,6 @@ function AdminSidebar() {
     const legislationTypes = props.legislationTypes ?? [];
     const [puuOpen, setPuuOpen] = useState(isNavActive('/admin/legislation', url));
     const [refOpen, setRefOpen] = useState(referenceItems.some((item) => isNavActive(item.href, url)));
-    const [portalOpen, setPortalOpen] = useState(true);
 
     useEffect(() => {
         function handleKeyDown(event: KeyboardEvent) {
@@ -422,47 +396,6 @@ function AdminSidebar() {
                 </NavGroup>
                 <NavGroup label="Konten situs" items={contentItems} />
                 <NavGroup label="Administrasi" items={administrationItems} />
-
-                <Collapsible open={portalOpen} onOpenChange={setPortalOpen} className="group/portal">
-                    <div className="t-acc" data-open={portalOpen ? 'true' : 'false'}>
-                        <SidebarGroup>
-                            <SidebarGroupLabel
-                                render={
-                                    <CollapsibleTrigger className="t-acc-head flex w-full items-center justify-between transition-colors hover:text-sidebar-foreground" />
-                                }
-                            >
-                                <span>Portal Publik</span>
-                                <AccordionChevron className="[&_svg]:size-3.5" />
-                            </SidebarGroupLabel>
-                            <div className="t-acc-panel" inert={!portalOpen ? true : undefined}>
-                                <div className="t-acc-panel-inner">
-                                    <SidebarGroupContent>
-                                        <SidebarMenu className="gap-0.5">
-                                            {portalItems.map((item) => {
-                                                const active = isNavActive(item.href, url);
-                                                return (
-                                                    <SidebarMenuItem key={item.href}>
-                                                        <SidebarMenuButton
-                                                            render={<Link href={item.href} />}
-                                                            isActive={active}
-                                                            aria-current={active ? 'page' : undefined}
-                                                            tooltip={item.label}
-                                                            className={activeItemClass}
-                                                            onClick={closeMobileSidebar}
-                                                        >
-                                                            <GlobeIcon />
-                                                            <span>{item.label}</span>
-                                                        </SidebarMenuButton>
-                                                    </SidebarMenuItem>
-                                                );
-                                            })}
-                                        </SidebarMenu>
-                                    </SidebarGroupContent>
-                                </div>
-                            </div>
-                        </SidebarGroup>
-                    </div>
-                </Collapsible>
             </SidebarContent>
 
             <SidebarFooter className="gap-2 p-2">
@@ -489,63 +422,19 @@ function AdminSidebar() {
                                 side={isMobile ? 'top' : 'right'}
                                 align="end"
                                 sideOffset={8}
-                                className="w-60"
+                                className="w-64"
                             >
-                                <DropdownMenuGroup>
-                                    <DropdownMenuLabel>Workspace</DropdownMenuLabel>
-                                    <DropdownMenuItem
-                                        onClick={() => {
-                                            closeMobileSidebar();
-                                            router.visit('/admin');
-                                        }}
-                                    >
-                                        <BrandLogo className="size-6 shrink-0" />
-                                        <div className="flex min-w-0 flex-1 flex-col">
-                                            <span className="truncate text-sm font-medium">ILDIS Admin</span>
-                                            <span className="truncate text-xs text-muted-foreground">
-                                                {displayHandle}
-                                            </span>
-                                        </div>
-                                        <CheckIcon className="ml-auto text-muted-foreground" aria-hidden />
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                        onClick={() => {
-                                            closeMobileSidebar();
-                                            router.visit('/');
-                                        }}
-                                    >
-                                        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                                            <GlobeIcon className="size-3.5" aria-hidden />
+                                <div className="flex items-center gap-2.5 px-2.5 py-2">
+                                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground">
+                                        {initials}
+                                    </span>
+                                    <div className="flex min-w-0 flex-1 flex-col">
+                                        <span className="truncate text-sm font-medium text-foreground">
+                                            {displayName}
                                         </span>
-                                        <div className="flex min-w-0 flex-1 flex-col">
-                                            <span className="truncate text-sm font-medium">Portal Publik</span>
-                                            <span className="truncate text-xs text-muted-foreground">Situs JDIH</span>
-                                        </div>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                        onClick={() => {
-                                            closeMobileSidebar();
-                                            window.open('/feed/document.json', '_blank', 'noopener,noreferrer');
-                                        }}
-                                    >
-                                        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                                            <FileCode2Icon className="size-3.5" aria-hidden />
-                                        </span>
-                                        <div className="flex min-w-0 flex-1 flex-col">
-                                            <span className="truncate text-sm font-medium">Feed JDIHN</span>
-                                            <span className="truncate text-xs text-muted-foreground">JSON API</span>
-                                        </div>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                        onClick={() => {
-                                            closeMobileSidebar();
-                                            router.visit('/admin/documents/create');
-                                        }}
-                                    >
-                                        <PlusIcon />
-                                        <span>Tambah Dokumen</span>
-                                    </DropdownMenuItem>
-                                </DropdownMenuGroup>
+                                        <span className="truncate text-xs text-muted-foreground">{displayHandle}</span>
+                                    </div>
+                                </div>
 
                                 <DropdownMenuSeparator />
 
@@ -567,12 +456,14 @@ function AdminSidebar() {
                                         }}
                                     >
                                         <SettingsIcon />
-                                        <span>Pengaturan situs</span>
+                                        <span>Pengaturan</span>
                                     </DropdownMenuItem>
                                 </DropdownMenuGroup>
 
-                                <div className="flex items-center justify-between gap-2 px-1.5 py-1">
-                                    <span className="flex items-center gap-1.5 text-sm text-popover-foreground">
+                                <DropdownMenuSeparator />
+
+                                <div className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs">
+                                    <span className="flex items-center gap-2 text-popover-foreground">
                                         <PaletteIcon className="size-4 text-muted-foreground" aria-hidden />
                                         <span>Tema</span>
                                     </span>
@@ -594,7 +485,7 @@ function AdminSidebar() {
                                                     className={cn(
                                                         'flex size-6 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden',
                                                         active
-                                                            ? 'bg-background text-foreground'
+                                                            ? 'bg-background text-foreground shadow-xs'
                                                             : 'text-muted-foreground hover:text-foreground',
                                                     )}
                                                 >
@@ -604,6 +495,17 @@ function AdminSidebar() {
                                         })}
                                     </div>
                                 </div>
+
+                                <DropdownMenuItem
+                                    onClick={() => {
+                                        closeMobileSidebar();
+                                        router.visit('/');
+                                    }}
+                                >
+                                    <GlobeIcon />
+                                    <span>Portal Publik</span>
+                                    <ArrowUpRightIcon className="ml-auto size-3.5 text-muted-foreground" aria-hidden />
+                                </DropdownMenuItem>
 
                                 <DropdownMenuSeparator />
 

@@ -42,7 +42,8 @@ func TestAdminCmsAuthCrudUploadPublishAndFeedTrigger(t *testing.T) {
 	client.ActingAs(&adminUser).Get("/admin/reference/legal-fields").AssertOK().AssertInertia("admin/reference/LegalFields")
 	client.ActingAs(&adminUser).Get("/admin/cms").AssertRedirect("/admin/cms/news")
 	client.ActingAs(&adminUser).Get("/admin/cms/news").AssertOK().AssertInertia("admin/cms/News")
-	client.ActingAs(&adminUser).Get("/admin/cms/settings").AssertOK().AssertInertia("admin/cms/Settings")
+	client.ActingAs(&adminUser).Get("/admin/cms/settings").AssertRedirect("/admin/cms/settings/identitas")
+	client.ActingAs(&adminUser).Get("/admin/cms/settings/identitas").AssertOK().AssertInertia("admin/cms/Settings")
 	client.ActingAs(&adminUser).Get("/admin/users").AssertOK().AssertInertia("admin/users/Index")
 	client.ActingAs(&adminUser).Get("/admin/reports").AssertOK().AssertInertia("admin/reports/Index")
 

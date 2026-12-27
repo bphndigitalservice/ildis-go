@@ -124,9 +124,9 @@ func TestAdminNewsAndSettingsRedirectToTheirPages(t *testing.T) {
 	}
 	created.AssertRedirect(fmt.Sprintf("/admin/cms/news/%d", item.ID))
 
-	client.ActingAs(&adminUser).Post("/admin/cms/settings", url.Values{
+	client.ActingAs(&adminUser).Post("/admin/cms/settings/identitas", url.Values{
 		"instansi": {"JDIH Kota"},
-	}).AssertRedirect("/admin/cms/settings")
+	}).AssertRedirect("/admin/cms/settings/identitas")
 
 	client.AssertDatabaseHas("news", db.Values{"title": "Kegiatan JDIH"})
 	client.AssertDatabaseHas("site_settings", db.Values{"key": "instansi", "value": "JDIH Kota"})

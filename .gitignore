@@ -8,6 +8,7 @@
 /.idea
 /.nova
 /.vite
+/.worktrees
 /.vscode
 /.zed
 /app

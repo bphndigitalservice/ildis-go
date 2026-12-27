@@ -1,4 +1,4 @@
-import { useForm } from '@inertiajs/react';
+import { Link, useForm } from '@inertiajs/react';
 import { CircleAlertIcon } from 'lucide-react';
 import { type ComponentProps, type FormEvent, useEffect, useRef, useState } from 'react';
 
@@ -16,13 +16,12 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { WysiwygEditor } from '@/components/WysiwygEditor';
-import { useActiveSection } from '@/hooks/use-active-section';
 import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { cn } from '@/lib/utils';
 
@@ -52,6 +51,7 @@ type SettingsFormData = Record<string, SettingValue>;
 
 const fileMaxSize = 10 * 1024 * 1024;
 const requiredKeys: readonly string[] = ['instansi'];
+const settingsBase = '/admin/cms/settings';
 
 const inputProps: Partial<Record<SettingKind, ComponentProps<typeof Input>>> = {
     email: { type: 'email', autoComplete: 'email' },
@@ -63,29 +63,32 @@ function isFileField(field: SettingField): boolean {
     return field.kind === 'image' || field.kind === 'document';
 }
 
-function initialFormData(groups: SettingGroup[]): SettingsFormData {
-    return Object.fromEntries(
-        groups.flatMap((group) => group.fields).map((field) => [field.key, isFileField(field) ? null : field.value]),
-    );
+function sectionHref(id: string): string {
+    return `${settingsBase}/${id}`;
+}
+
+function initialFormData(group: SettingGroup): SettingsFormData {
+    return Object.fromEntries(group.fields.map((field) => [field.key, isFileField(field) ? null : field.value]));
 }
 
 function withoutFiles(data: SettingsFormData): SettingsFormData {
     return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value instanceof File ? null : value]));
 }
 
-function staysOnSettings(pathname: string): boolean {
-    return pathname === '/admin/cms/settings';
+export default function SettingsIndex(props: { groups?: SettingGroup[]; section?: string }) {
+    return <SettingsSection key={props.section ?? 'identitas'} {...props} />;
 }
 
-export default function SettingsIndex({ groups = [] }: { groups?: SettingGroup[] }) {
-    const form = useForm<SettingsFormData>(initialFormData(groups));
+function SettingsSection({ groups = [], section }: { groups?: SettingGroup[]; section?: string }) {
+    const current = groups.find((group) => group.id === section) ?? groups[0];
+    const form = useForm<SettingsFormData>(current ? initialFormData(current) : {});
     const [saves, setSaves] = useState(0);
     const [failures, setFailures] = useState(0);
     const errorSummary = useRef<HTMLDivElement>(null);
+    const currentHref = current ? sectionHref(current.id) : settingsBase;
 
-    const activeSection = useActiveSection(groups.map((group) => group.id));
-    const unsaved = useUnsavedChanges(form.isDirty, staysOnSettings);
-    const failedFields = groups.flatMap((group) => group.fields).filter((field) => form.errors[field.key]);
+    const unsaved = useUnsavedChanges(form.isDirty, (pathname) => pathname === currentHref);
+    const failedFields = (current?.fields ?? []).filter((field) => form.errors[field.key]);
 
     useEffect(() => {
         if (failures > 0) {
@@ -95,13 +98,16 @@ export default function SettingsIndex({ groups = [] }: { groups?: SettingGroup[]
 
     function submit(e: FormEvent) {
         e.preventDefault();
+        if (!current) {
+            return;
+        }
         const submitted = form.data;
-        form.post('/admin/cms/settings', {
+        form.post(sectionHref(current.id), {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 // Uploaded files are stored now; keeping them would upload them again on the next save.
-                form.setData((current) => withoutFiles(current));
+                form.setData((currentData) => withoutFiles(currentData));
                 form.setDefaults(withoutFiles(submitted));
                 setSaves((count) => count + 1);
             },
@@ -114,38 +120,44 @@ export default function SettingsIndex({ groups = [] }: { groups?: SettingGroup[]
         form.clearErrors(key);
     }
 
+    if (!current) {
+        return (
+            <AdminLayout title="Pengaturan" description="Belum ada bagian pengaturan yang tersedia.">
+                <p className="text-sm text-muted-foreground">Pengaturan situs belum dikonfigurasi.</p>
+            </AdminLayout>
+        );
+    }
+
     return (
-        <AdminLayout title="Pengaturan situs" description="Atur identitas, kontak, halaman profil, dan kanal resmi.">
-            <div className="grid items-start gap-6 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-8">
-                <nav
-                    aria-label="Bagian pengaturan"
-                    className="grid grid-cols-2 gap-px border border-border bg-border lg:sticky lg:top-6 lg:flex lg:flex-col lg:gap-0 lg:border-0 lg:border-l lg:bg-transparent"
-                >
-                    {groups.map((section) => (
-                        <a
-                            key={section.id}
-                            href={`#${section.id}`}
-                            aria-current={section.id === activeSection ? 'location' : undefined}
-                            className={cn(
-                                'flex min-h-11 items-center bg-background px-4 py-2 text-sm text-muted-foreground transition-colors outline-none last:odd:col-span-2 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset lg:min-h-9 lg:py-1.5',
-                                section.id === activeSection
-                                    ? 'lg:font-medium lg:text-foreground lg:shadow-[inset_2px_0_0_var(--foreground)]'
-                                    : null,
-                            )}
-                        >
-                            {section.title}
-                        </a>
-                    ))}
+        <AdminLayout
+            title="Pengaturan"
+            description="Kelola identitas, kontak, halaman profil, dan kanal resmi situs."
+        >
+            <div className="grid items-start gap-6 lg:grid-cols-[13.5rem_minmax(0,40rem)] lg:gap-10">
+                <nav aria-label="Bagian pengaturan" className="flex flex-col gap-1">
+                    {groups.map((group) => {
+                        const active = group.id === current.id;
+                        return (
+                            <Link
+                                key={group.id}
+                                href={sectionHref(group.id)}
+                                aria-current={active ? 'page' : undefined}
+                                className={cn(
+                                    'flex min-h-11 items-center rounded-none px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring md:min-h-9',
+                                    active
+                                        ? 'bg-muted font-medium text-foreground'
+                                        : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
+                                )}
+                            >
+                                {group.title}
+                            </Link>
+                        );
+                    })}
                 </nav>
 
-                <form
-                    id="site-settings"
-                    noValidate
-                    onSubmit={submit}
-                    className="flex min-w-0 flex-col gap-6 [&_:is(input,button,a,[role=textbox])]:scroll-my-24"
-                >
+                <form id="site-settings" noValidate onSubmit={submit} className="flex min-w-0 flex-col gap-4">
                     {failedFields.length > 0 ? (
-                        <Alert ref={errorSummary} variant="destructive" tabIndex={-1} className="scroll-mt-6">
+                        <Alert ref={errorSummary} variant="destructive" tabIndex={-1}>
                             <CircleAlertIcon aria-hidden />
                             <AlertTitle>Pengaturan belum disimpan. Perbaiki {failedFields.length} isian:</AlertTitle>
                             <AlertDescription>
@@ -169,39 +181,36 @@ export default function SettingsIndex({ groups = [] }: { groups?: SettingGroup[]
                         </Alert>
                     ) : null}
 
-                    {groups.map((group) => (
-                        <Card key={group.id} id={group.id} className="scroll-mt-6">
-                            <CardHeader>
-                                <CardTitle className="text-base">
-                                    <h2>{group.title}</h2>
-                                </CardTitle>
-                                <CardDescription>{group.description}</CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                <FieldGroup className="grid items-start gap-x-4 gap-y-6 sm:grid-cols-2">
-                                    {group.fields.map((field) => (
-                                        <SettingControl
-                                            key={isFileField(field) ? `${field.key}-${saves}` : field.key}
-                                            field={field}
-                                            value={form.data[field.key]}
-                                            error={form.errors[field.key]}
-                                            onChange={(value) => change(field.key, value)}
-                                        />
-                                    ))}
-                                </FieldGroup>
-                            </CardContent>
-                        </Card>
-                    ))}
-
-                    <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border border-border bg-background px-4 py-3">
-                        <Button type="submit" className="h-11 md:h-8" disabled={form.processing}>
-                            {form.processing ? <Spinner data-icon="inline-start" /> : null}
-                            Simpan pengaturan
-                        </Button>
-                        <p role="status" className="text-sm text-muted-foreground">
-                            {saveStatus(form.processing, form.isDirty)}
-                        </p>
-                    </div>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>
+                                <h2>{current.title}</h2>
+                            </CardTitle>
+                            <CardDescription>{current.description}</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <FieldGroup>
+                                {current.fields.map((field) => (
+                                    <SettingControl
+                                        key={isFileField(field) ? `${field.key}-${saves}` : field.key}
+                                        field={field}
+                                        value={form.data[field.key]}
+                                        error={form.errors[field.key]}
+                                        onChange={(value) => change(field.key, value)}
+                                    />
+                                ))}
+                            </FieldGroup>
+                        </CardContent>
+                        <CardFooter className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                            <Button type="submit" className="h-11 md:h-8" disabled={form.processing}>
+                                {form.processing ? <Spinner data-icon="inline-start" /> : null}
+                                Simpan
+                            </Button>
+                            <p role="status" className="text-sm text-muted-foreground">
+                                {saveStatus(form.processing, form.isDirty)}
+                            </p>
+                        </CardFooter>
+                    </Card>
                 </form>
             </div>
 
@@ -258,10 +267,9 @@ function SettingControl({
     const text = typeof value === 'string' ? value : '';
     const required = requiredKeys.includes(field.key);
     const isRichText = field.kind === 'textarea';
-    const isShort = field.kind === 'url' || field.kind === 'email' || field.key === 'kontak-nomor-footer';
 
     return (
-        <Field data-invalid={error ? true : undefined} className={isShort ? undefined : 'sm:col-span-2'}>
+        <Field data-invalid={error ? true : undefined}>
             <FieldLabel
                 id={labelId}
                 htmlFor={isRichText ? undefined : id}

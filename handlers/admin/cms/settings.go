@@ -2,6 +2,7 @@ package cms
 
 import (
 	"context"
+	"net/http"
 	"strings"
 
 	"go.laravel.com/inertia"
@@ -136,7 +137,7 @@ type SettingsForm struct {
 
 func (f *SettingsForm) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Instansi, rule.Required, rule.Max(255)),
+		rule.Field(&f.Instansi, rule.Max(255)),
 		rule.Field(&f.MemberType, rule.Max(100), rule.Func(optionalMemberType)),
 		rule.Field(&f.LogoHeader, rule.Image, rule.Max(10240)),
 		rule.Field(&f.DeskripsiFooter, rule.Max(20000)),
@@ -196,6 +197,15 @@ func (f *SettingsForm) uploads() map[string]*web.Upload {
 }
 
 func SettingsIndex(r *web.Request) *web.Response {
+	return web.Redirect("/admin/cms/settings/" + settingGroups[0].ID)
+}
+
+func SettingsShow(r *web.Request) *web.Response {
+	section, ok := settingGroupByID(r.PathValue("section"))
+	if !ok {
+		return web.Abort(http.StatusNotFound)
+	}
+
 	settings, err := model.Query[models.SiteSetting]().Get(r.Context())
 	if err != nil {
 		return web.Fail(err)
@@ -209,19 +219,28 @@ func SettingsIndex(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("admin/cms/Settings", inertia.Props{
-		"groups": groupedSettings(values),
+		"groups":  groupedSettings(values),
+		"section": section.ID,
 	})
 }
 
 func UpdateSetting(r *web.Request) *web.Response {
+	section, ok := settingGroupByID(r.PathValue("section"))
+	if !ok {
+		return web.Abort(http.StatusNotFound)
+	}
+
 	in, err := r.Validate[SettingsForm]()
 	if err != nil {
 		return web.Fail(err)
 	}
+	if section.ID == "identitas" && strings.TrimSpace(in.Instansi) == "" {
+		return web.Invalid("instansi", "Nama instansi wajib diisi.")
+	}
 
 	ctx := r.Context()
 	for _, field := range settingFields {
-		if field.Kind == kindImage || field.Kind == kindDocument {
+		if field.Group != section.ID || field.Kind == kindImage || field.Kind == kindDocument {
 			continue
 		}
 		if err := site.UpsertSetting(ctx, field.Key, in.textValues()[field.Key], field.SiteKind); err != nil {
@@ -234,7 +253,7 @@ func UpdateSetting(r *web.Request) *web.Response {
 			continue
 		}
 		field, ok := settingFieldByKey(key)
-		if !ok {
+		if !ok || field.Group != section.ID {
 			continue
 		}
 		name, err := storeSettingFile(r, key, upload)
@@ -246,8 +265,8 @@ func UpdateSetting(r *web.Request) *web.Response {
 		}
 	}
 
-	inertia.Flash(r, "toast", "Pengaturan situs disimpan.")
-	return web.Redirect("/admin/cms/settings")
+	inertia.Flash(r, "toast", "Pengaturan disimpan.")
+	return web.Redirect("/admin/cms/settings/" + section.ID)
 }
 
 func groupedSettings(values map[string]string) []settingGroupProps {
@@ -310,6 +329,15 @@ func settingFieldByKey(key string) (settingField, bool) {
 		}
 	}
 	return settingField{}, false
+}
+
+func settingGroupByID(id string) (settingGroup, bool) {
+	for _, group := range settingGroups {
+		if group.ID == id {
+			return group, true
+		}
+	}
+	return settingGroup{}, false
 }
 
 func optionalMemberType(_ context.Context, field validation.Field) error {
