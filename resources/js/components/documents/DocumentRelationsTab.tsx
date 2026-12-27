@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { formatDate } from '@/lib/datetime';
+import { formatDateTime } from '@/lib/datetime';
 
 export interface DocumentRelationItem {
     id: number;
@@ -77,6 +77,21 @@ export function DocumentRelationsTab({
         target_document_id: 0,
         context_detail: '',
     });
+
+    const relationItems = useMemo(
+        () => relationTypeOptions.map((opt) => ({ value: opt.value, label: opt.label })),
+        [relationTypeOptions],
+    );
+    const filterItems = useMemo(() => [{ value: 'all', label: 'Semua Jenis' }, ...relationItems], [relationItems]);
+
+    const relationItems = useMemo(
+        () => relationTypeOptions.map((opt) => ({ value: opt.value, label: opt.label })),
+        [relationTypeOptions],
+    );
+    const filterItems = useMemo(
+        () => [{ value: 'all', label: 'Semua Jenis' }, ...relationItems],
+        [relationItems],
+    );
 
     const colorByType = useMemo(() => {
         const map = new Map<string, string>();
@@ -158,7 +173,7 @@ export function DocumentRelationsTab({
                     </CardDescription>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Select value={filterType} onValueChange={(val) => setFilterType(val ?? 'all')}>
+                    <Select value={filterType} items={filterItems} onValueChange={(val) => setFilterType(val ?? 'all')}>
                         <SelectTrigger className="w-44" aria-label="Filter jenis relasi">
                             <SelectValue placeholder="Semua Jenis" />
                         </SelectTrigger>
@@ -260,7 +275,7 @@ export function DocumentRelationsTab({
                                             <span className="line-clamp-2">{item.context_detail || '-'}</span>
                                         </TableCell>
                                         <TableCell className="text-muted-foreground">
-                                            {formatDate(item.created_at)}
+                                            {formatDateTime(item.created_at)}
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <div className="flex items-center justify-end gap-1">
@@ -295,8 +310,14 @@ export function DocumentRelationsTab({
                 )}
             </CardContent>
 
-            <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="sm:max-w-2xl">
+            <Dialog
+                open={modalOpen}
+                onOpenChange={(open) => {
+                    if (!open && form.processing) return;
+                    setModalOpen(open);
+                }}
+            >
+                <DialogContent className="sm:max-w-2xl" showCloseButton={!form.processing}>
                     <DialogHeader>
                         <DialogTitle>{editing ? 'Edit Relasi Dokumen' : 'Tambah Relasi Dokumen'}</DialogTitle>
                         <DialogDescription>
@@ -311,6 +332,7 @@ export function DocumentRelationsTab({
                                     <FieldLabel htmlFor="relation_type">Jenis Relasi</FieldLabel>
                                     <Select
                                         value={form.data.relation_type}
+                                        items={relationItems}
                                         onValueChange={(val) => {
                                             if (val) form.setData('relation_type', val);
                                         }}

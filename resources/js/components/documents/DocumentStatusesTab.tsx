@@ -74,6 +74,11 @@ export function DocumentStatusesTab({
         note: '',
     });
 
+    const changeTypeItems = useMemo(
+        () => changeTypeOptions.map((opt) => ({ value: opt.value, label: opt.label })),
+        [changeTypeOptions],
+    );
+
     const colorByStatus = useMemo(() => {
         const map = new Map<string, string>();
         for (const opt of changeTypeOptions) {
@@ -265,8 +270,14 @@ export function DocumentStatusesTab({
                 )}
             </CardContent>
 
-            <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="sm:max-w-2xl">
+            <Dialog
+                open={modalOpen}
+                onOpenChange={(open) => {
+                    if (!open && form.processing) return;
+                    setModalOpen(open);
+                }}
+            >
+                <DialogContent className="sm:max-w-2xl" showCloseButton={!form.processing}>
                     <DialogHeader>
                         <DialogTitle>{editing ? 'Edit Relasi Perubahan' : 'Tambah Relasi Perubahan'}</DialogTitle>
                         <DialogDescription>
@@ -281,6 +292,7 @@ export function DocumentStatusesTab({
                                     <FieldLabel htmlFor="regulation_status">Jenis Perubahan</FieldLabel>
                                     <Select
                                         value={form.data.regulation_status}
+                                        items={changeTypeItems}
                                         onValueChange={(val) => {
                                             if (val) form.setData('regulation_status', val);
                                         }}

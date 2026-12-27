@@ -2,6 +2,8 @@ package documents
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -137,7 +139,7 @@ func HandleStoreStatus(r *web.Request, redirectPattern string, guard TypeGuard) 
 		if err := syncInverseStatus(txCtx, doc, target.ID, canonical, notePtr, userID, now); err != nil {
 			return err
 		}
-		return applyRevokeStatus(txCtx, doc.ID, target.ID, canonical)
+		return applyRevokeStatus(txCtx, doc.ID, target.ID, canonical, userID)
 	}); err != nil {
 		return web.Fail(err)
 	}
@@ -201,7 +203,7 @@ func HandleUpdateStatus(r *web.Request, redirectPattern string, guard TypeGuard)
 		if err := syncInverseStatus(txCtx, doc, target.ID, canonical, notePtr, userID, now); err != nil {
 			return err
 		}
-		return applyRevokeStatus(txCtx, doc.ID, target.ID, canonical)
+		return applyRevokeStatus(txCtx, doc.ID, target.ID, canonical, userID)
 	}); err != nil {
 		return web.Fail(err)
 	}
@@ -431,7 +433,7 @@ func deleteMatchingInverseStatus(ctx context.Context, docID int64, targetDocID *
 	return nil
 }
 
-func applyRevokeStatus(ctx context.Context, docID, targetDocID int64, canonical string) error {
+func applyRevokeStatus(ctx context.Context, docID, targetDocID int64, canonical string, userID *int64) error {
 	var revokedDocID int64
 	switch canonical {
 	case models.DocumentChangeTypeMencabut:
@@ -444,8 +446,11 @@ func applyRevokeStatus(ctx context.Context, docID, targetDocID int64, canonical 
 
 	now := time.Now()
 	ls, err := db.SelectOne[models.LegalStatus](ctx, `SELECT * FROM legal_statuses WHERE LOWER(name) = 'tidak berlaku' LIMIT 1`)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	if err == nil {
-		if _, err := db.Exec(ctx, `UPDATE documents SET legal_status_id = ?, updated_at = ? WHERE id = ?`, ls.ID, now, revokedDocID); err != nil {
+		if _, err := db.Exec(ctx, `UPDATE documents SET legal_status_id = ?, updated_by = ?, updated_at = ? WHERE id = ?`, ls.ID, userID, now, revokedDocID); err != nil {
 			return err
 		}
 	}

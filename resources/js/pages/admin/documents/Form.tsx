@@ -1,5 +1,5 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 
 import { AdminLayout } from '@/components/AdminLayout';
 import { ConfirmDelete } from '@/components/ConfirmDelete';
@@ -134,6 +134,9 @@ export default function DocumentFormPage({
     const [pendingAttachment, setPendingAttachment] = useState<Attachment | null>(null);
     const [deletingAttachment, setDeletingAttachment] = useState(false);
 
+    const serverLegalStatus = legal_status_name || regulation?.last_status || '';
+    const prevServerLegalStatusRef = useRef(serverLegalStatus);
+
     const form = useForm(
         emptyDocumentForm({
             document_type_code: document?.document_type_code ?? form_context?.default_type_code ?? 1,
@@ -163,11 +166,18 @@ export default function DocumentFormPage({
             case_classification: court_decision?.case_type ?? '',
             sub_classification: court_decision?.sub_classification ?? '',
             verdict_status: court_decision?.verdict_status ?? '',
-            legal_status: legal_status_name || regulation?.last_status || '',
+            legal_status: serverLegalStatus,
             is_published: document?.is_published ?? false,
             is_featured: document?.is_featured ?? false,
         }),
     );
+
+    useEffect(() => {
+        if (prevServerLegalStatusRef.current !== serverLegalStatus) {
+            prevServerLegalStatusRef.current = serverLegalStatus;
+            form.setData('legal_status', serverLegalStatus);
+        }
+    }, [serverLegalStatus, form]);
 
     const uploadForm = useForm<{ title: string; file: File | null }>({
         title: '',

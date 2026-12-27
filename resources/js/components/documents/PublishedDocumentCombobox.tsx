@@ -45,9 +45,9 @@ export function PublishedDocumentCombobox({
     useEffect(() => {
         if (!open) return;
 
+        setLoading(true);
         const controller = new AbortController();
         const timer = window.setTimeout(async () => {
-            setLoading(true);
             try {
                 const url = `${relationsBaseUrl}/${documentId}/relation-targets?q=${encodeURIComponent(query)}`;
                 const res = await fetch(url, {
