@@ -84,15 +84,6 @@ export function DocumentRelationsTab({
     );
     const filterItems = useMemo(() => [{ value: 'all', label: 'Semua Jenis' }, ...relationItems], [relationItems]);
 
-    const relationItems = useMemo(
-        () => relationTypeOptions.map((opt) => ({ value: opt.value, label: opt.label })),
-        [relationTypeOptions],
-    );
-    const filterItems = useMemo(
-        () => [{ value: 'all', label: 'Semua Jenis' }, ...relationItems],
-        [relationItems],
-    );
-
     const colorByType = useMemo(() => {
         const map = new Map<string, string>();
         for (const opt of relationTypeOptions) {
