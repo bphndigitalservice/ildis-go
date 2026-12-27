@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/url"
 	"strings"
-	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
@@ -57,8 +57,41 @@ func LoadRegulationNaming(ctx context.Context) (institution.RegulationNaming, er
 	return institution.BuildRegulationNaming(values["member_type"], values["instansi"]), nil
 }
 
+func EnsureInstitutionInitiator(ctx context.Context, actorID *int64) error {
+	values, err := loadValues(ctx, "instansi")
+	if err != nil {
+		return err
+	}
+	name := strings.TrimSpace(values["instansi"])
+	if name == "" {
+		return nil
+	}
+
+	count, err := model.Query[models.Initiator]().
+		WhereRaw("LOWER(TRIM(name)) = ?", strings.ToLower(name)).
+		Count(ctx)
+	if err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+
+	now := date.Now(ctx)
+	status := "Publish"
+	item := models.Initiator{
+		Name:      name,
+		Status:    &status,
+		CreatedBy: actorID,
+		UpdatedBy: actorID,
+		CreatedAt: &now,
+		UpdatedAt: &now,
+	}
+	return model.Create(ctx, &item)
+}
+
 func UpsertSetting(ctx context.Context, key, value, kind string) error {
-	now := time.Now()
+	now := date.Now(ctx)
 	existing, err := model.Query[models.SiteSetting]().WhereEq("key", key).First(ctx)
 	if err == nil {
 		existing.Value = &value

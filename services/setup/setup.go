@@ -486,6 +486,10 @@ func EnsureBaseReferenceData(ctx context.Context, memberTypeKey string, actorID 
 		return err
 	}
 
+	if err := site.EnsureInstitutionInitiator(ctx, actorID); err != nil {
+		return err
+	}
+
 	mt, ok := institution.FindMemberType(memberTypeKey)
 	if !ok {
 		return nil

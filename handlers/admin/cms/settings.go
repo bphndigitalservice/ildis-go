@@ -247,6 +247,11 @@ func UpdateSetting(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 	}
+	if section.ID == "identitas" {
+		if err := site.EnsureInstitutionInitiator(ctx, models.CurrentUserID(r)); err != nil {
+			return web.Fail(err)
+		}
+	}
 
 	for key, upload := range in.uploads() {
 		if upload == nil {

@@ -56,7 +56,7 @@ Aplikasi ini berfungsi sebagai portal **JDIH (Jaringan Dokumentasi dan Informasi
 - **Dokumen (`/admin/documents`)**: CRUD lengkap untuk seluruh 4 jenis dokumen, metadata khusus tiap tipe, penyusunan judul otomatis untuk peraturan non-nasional, unggah PDF/abstrak/sampul, pengelolaan lampiran tambahan, serta pengaturan status publikasi & unggulan.
 - **Tipe Dokumen (`/admin/document-types`)**: CRUD lengkap beserta *redirect* dari rute lama `/tipe-dokumen/*`.
 - **Pembentukan PUU (`/admin/legislation`)**: Melihat daftar, menambah, dan menghapus rancangan peraturan, serta melihat daftar usulan rancangan.
-- **Data Referensi (`/admin/reference/*`)**: Menambah dan menghapus Bidang Hukum; melihat daftar Bahasa, Penerbit, dan Pemrakarsa.
+- **Data Referensi (`/admin/reference/*`)**: CRUD Bidang Hukum, Bahasa, Penerbit, dan Pemrakarsa.
 - **CMS (`/admin/cms/*`)**: CRUD Berita (daftar, lihat, tambah, ubah, hapus, dengan unggah sampul), mengubah Pengaturan Situs (nama instansi, jenis anggota, situs web, kontak), dan menyetujui Masukan Masyarakat.
 - **Pengguna (`/admin/users`)**: Melihat daftar pengguna/peran/izin, menambah akun staf beserta perannya, serta mengaktifkan/menonaktifkan akun.
 - **Laporan (`/admin/reports`)**: Melihat catatan verifikasi, log aktivitas, statistik pengunjung, dan memicu pembuatan ulang *feed* `document.json` JDIHN.
@@ -71,7 +71,6 @@ Aplikasi ini berfungsi sebagai portal **JDIH (Jaringan Dokumentasi dan Informasi
 ## Yang Belum Berjalan / Keterbatasan
 
 ### CRUD Admin yang Belum Lengkap
-- **Data Referensi (`/admin/reference/*`)**: Bahasa, Penerbit, dan Pemrakarsa saat ini masih **hanya baca (*read-only*)** di antarmuka admin (belum ada tambah, ubah, atau hapus). Bidang Hukum baru mendukung tambah dan hapus (belum ada ubah).
 - **Pembentukan PUU (`/admin/legislation`)**: Baru mendukung lihat daftar, tambah, dan hapus rancangan; **ubah rancangan** serta pengelolaan tahapan/usulan belum tersedia.
 - **Moderasi Masukan (`/admin/cms/feedback`)**: Baru mendukung aksi **setujui**; aksi tolak, hapus, atau balas masukan belum tersedia.
 - **Pengguna & Peran (`/admin/users`)**: Baru mendukung tambah pengguna dan aktif/nonaktifkan status; **ubah profil pengguna, reset kata sandi, hapus pengguna, serta kelola peran/izin dari UI** belum tersedia.

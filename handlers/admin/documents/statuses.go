@@ -112,7 +112,7 @@ func HandleStoreStatus(r *web.Request, redirectPattern string, guard TypeGuard) 
 
 	ctx := r.Context()
 	now := time.Now()
-	userID := currentUserID(r)
+	userID := models.CurrentUserID(r)
 	notePtr := optStr(form.Note)
 	targetTitle := target.Title
 
@@ -172,7 +172,7 @@ func HandleUpdateStatus(r *web.Request, redirectPattern string, guard TypeGuard)
 	}
 
 	now := time.Now()
-	userID := currentUserID(r)
+	userID := models.CurrentUserID(r)
 	notePtr := optStr(form.Note)
 	targetTitle := target.Title
 

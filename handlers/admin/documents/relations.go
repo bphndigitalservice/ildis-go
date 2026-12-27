@@ -209,7 +209,7 @@ func HandleStoreRelation(r *web.Request, redirectPattern string, guard TypeGuard
 	}
 
 	now := time.Now()
-	userID := currentUserID(r)
+	userID := models.CurrentUserID(r)
 	label := models.DocumentRelationTypeLabel(relType)
 	targetTitle := target.Title
 	rel := models.DocumentRelation{
@@ -267,7 +267,7 @@ func HandleUpdateRelation(r *web.Request, redirectPattern string, guard TypeGuar
 	rel.TargetTitle = &targetTitle
 	rel.RelationStatus = &label
 	rel.ContextDetail = optStr(form.ContextDetail)
-	rel.UpdatedBy = currentUserID(r)
+	rel.UpdatedBy = models.CurrentUserID(r)
 	rel.UpdatedAt = &now
 	if err := model.Save(ctx, &rel); err != nil {
 		return web.Fail(err)

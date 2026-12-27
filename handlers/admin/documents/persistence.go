@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
@@ -64,22 +65,27 @@ func validateLegacyFields(in DocumentForm, requireFile bool) *web.Response {
 	return nil
 }
 
-func saveTypeDetails(ctx context.Context, doc models.Document, in DocumentForm) error {
+func saveTypeDetails(ctx context.Context, doc models.Document, in DocumentForm, userID *int64) error {
 	switch doc.DocumentTypeCode {
 	case models.DocumentTypeRegulation, models.DocumentTypeCourtDecision, models.DocumentTypeArticle:
-		_, err := db.Exec(ctx, `
+		initiatorID, err := findOrCreateInitiator(ctx, in.Initiative, userID)
+		if err != nil {
+			return err
+		}
+		_, err = db.Exec(ctx, `
 			INSERT INTO document_regulations (
-				document_id, regulation_number, enacted_date, promulgated_date, initiative, signatory, government_affair_id, last_status
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+				document_id, regulation_number, enacted_date, promulgated_date, initiative, initiator_id, signatory, government_affair_id, last_status
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (document_id) DO UPDATE SET
 				regulation_number = EXCLUDED.regulation_number,
 				enacted_date = EXCLUDED.enacted_date,
 				promulgated_date = EXCLUDED.promulgated_date,
 				initiative = EXCLUDED.initiative,
+				initiator_id = EXCLUDED.initiator_id,
 				signatory = EXCLUDED.signatory,
 				government_affair_id = EXCLUDED.government_affair_id,
 				last_status = EXCLUDED.last_status
-		`, doc.ID, optStr(in.RegulationNumber), parseDate(in.EnactedDate), parseDate(in.PromulgatedDate), optStr(in.Initiative), optStr(in.Signatory), optID(in.GovernmentAffairID), optStr(in.LegalStatus))
+		`, doc.ID, optStr(in.RegulationNumber), parseDate(in.EnactedDate), parseDate(in.PromulgatedDate), optStr(in.Initiative), initiatorID, optStr(in.Signatory), optID(in.GovernmentAffairID), optStr(in.LegalStatus))
 		if err != nil {
 			return err
 		}
@@ -215,7 +221,10 @@ func applyLegalStatus(ctx context.Context, doc *models.Document, name string) er
 		doc.LegalStatusID = &existing.ID
 		return nil
 	}
-	now := time.Now()
+	if !db.IsNotFound(err) {
+		return err
+	}
+	now := date.Now(ctx)
 	status := models.LegalStatus{Name: name, CreatedAt: &now, UpdatedAt: &now}
 	if err := model.Create(ctx, &status); err != nil {
 		return err
@@ -235,7 +244,10 @@ func applyPublisher(ctx context.Context, doc *models.Document, name string) erro
 		doc.PublisherID = &existing.ID
 		return nil
 	}
-	now := time.Now()
+	if !db.IsNotFound(err) {
+		return err
+	}
+	now := date.Now(ctx)
 	publisher := models.Publisher{Name: name, CreatedAt: &now, UpdatedAt: &now}
 	if err := model.Create(ctx, &publisher); err != nil {
 		return err
@@ -253,7 +265,10 @@ func findOrCreateClassification(ctx context.Context, name string) (*int64, error
 	if err == nil {
 		return &existing.ID, nil
 	}
-	now := time.Now()
+	if !db.IsNotFound(err) {
+		return nil, err
+	}
+	now := date.Now(ctx)
 	classification := models.Classification{Name: name, CreatedAt: &now, UpdatedAt: &now}
 	if err := model.Create(ctx, &classification); err != nil {
 		return nil, err
@@ -274,6 +289,38 @@ func logActivity(ctx context.Context, docID *int64, controller, action, desc str
 		UpdatedAt:   &now,
 	}
 	return model.Create(ctx, &entry)
+}
+
+func findOrCreateInitiator(ctx context.Context, name string, userID *int64) (*int64, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, nil
+	}
+	existing, err := model.Query[models.Initiator]().
+		WhereRaw("LOWER(TRIM(name)) = ?", strings.ToLower(name)).
+		First(ctx)
+	if err == nil {
+		id := existing.ID
+		return &id, nil
+	}
+	if !db.IsNotFound(err) {
+		return nil, err
+	}
+	now := date.Now(ctx)
+	status := "Publish"
+	item := models.Initiator{
+		Name:      name,
+		Status:    &status,
+		CreatedBy: userID,
+		UpdatedBy: userID,
+		CreatedAt: &now,
+		UpdatedAt: &now,
+	}
+	if err := model.Create(ctx, &item); err != nil {
+		return nil, err
+	}
+	id := item.ID
+	return &id, nil
 }
 
 func optStr(s string) *string {

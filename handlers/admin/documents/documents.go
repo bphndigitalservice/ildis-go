@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/models"
+	"app/services/institution"
 	"app/services/search"
 	"app/services/site"
 	"app/services/slug"
@@ -119,16 +120,18 @@ func RenderCreate(r *web.Request, fc FormContext) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	naming, err := site.LoadRegulationNaming(ctx)
+	siteProps, err := site.LoadProps(ctx)
 	if err != nil {
 		return web.Fail(err)
 	}
+	naming := institution.BuildRegulationNaming(siteProps.MemberType, siteProps.Instansi)
 	return inertia.Render("admin/documents/Form", inertia.Props{
-		"document":          nil,
-		"document_types":    types,
-		"lookups":           lookups,
-		"regulation_naming": naming,
-		"form_context":      fc,
+		"document":           nil,
+		"document_types":     types,
+		"lookups":            lookups,
+		"regulation_naming":  naming,
+		"form_context":       fc,
+		"default_initiative": strings.TrimSpace(siteProps.Instansi),
 	})
 }
 
@@ -169,7 +172,7 @@ func HandleStore(r *web.Request, redirects StoreRedirects, guard TypeGuard) *web
 		return invalid
 	}
 	now := time.Now()
-	userID := currentUserID(r)
+	userID := models.CurrentUserID(r)
 
 	doc := models.Document{
 		DocumentTypeCode: in.DocumentTypeCode,
@@ -200,7 +203,7 @@ func HandleStore(r *web.Request, redirects StoreRedirects, guard TypeGuard) *web
 		if err := model.Create(txCtx, &doc); err != nil {
 			return err
 		}
-		if err := saveTypeDetails(txCtx, doc, in); err != nil {
+		if err := saveTypeDetails(txCtx, doc, in, userID); err != nil {
 			return err
 		}
 		if err := storeDocumentFile(txCtx, doc, in.File, in.AttachmentTitle, userID, now); err != nil {
@@ -296,6 +299,12 @@ func RenderEdit(r *web.Request, fc FormContext, guard TypeGuard) *web.Response {
 	if legalStatusName == "" && reg.LastStatus != nil {
 		legalStatusName = *reg.LastStatus
 	}
+	if reg.InitiatorID != nil {
+		if initiator, err := model.Find[models.Initiator](ctx, *reg.InitiatorID); err == nil {
+			name := initiator.Name
+			reg.Initiative = &name
+		}
+	}
 
 	return inertia.Render("admin/documents/Form", inertia.Props{
 		"document":              doc,
@@ -354,7 +363,7 @@ func HandleUpdate(r *web.Request, redirectEditFmt string, guard TypeGuard) *web.
 	}
 
 	now := time.Now()
-	userID := currentUserID(r)
+	userID := models.CurrentUserID(r)
 	doc.DocumentTypeCode = in.DocumentTypeCode
 	doc.DocumentTypeID = typeID
 	doc.Title = strings.TrimSpace(in.Title)
@@ -384,7 +393,7 @@ func HandleUpdate(r *web.Request, redirectEditFmt string, guard TypeGuard) *web.
 			}
 			doc.Slug = &uniqueSlug
 		}
-		if err := saveTypeDetails(txCtx, doc, in); err != nil {
+		if err := saveTypeDetails(txCtx, doc, in, userID); err != nil {
 			return err
 		}
 		if in.File != nil {
@@ -423,7 +432,7 @@ func HandleDestroy(r *web.Request, redirectTo, flashMsg string, guard TypeGuard)
 		return abort
 	}
 	ctx := r.Context()
-	userID := currentUserID(r)
+	userID := models.CurrentUserID(r)
 
 	if err := db.Transaction(ctx, func(txCtx context.Context) error {
 		if err := model.Delete(txCtx, &doc); err != nil {
@@ -470,7 +479,7 @@ func HandleTogglePublish(r *web.Request, redirectTo string, guard TypeGuard) *we
 	}
 	ctx := r.Context()
 	now := time.Now()
-	userID := currentUserID(r)
+	userID := models.CurrentUserID(r)
 	doc.IsPublished = !doc.IsPublished
 	doc.UpdatedBy = userID
 	doc.UpdatedAt = &now
@@ -531,7 +540,7 @@ func HandleStoreAttachment(r *web.Request, redirectEditFmt string, guard TypeGua
 	}
 
 	now := time.Now()
-	if err := storeDocumentFile(ctx, doc, form.File, form.Title, currentUserID(r), now); err != nil {
+	if err := storeDocumentFile(ctx, doc, form.File, form.Title, models.CurrentUserID(r), now); err != nil {
 		return web.Fail(err)
 	}
 

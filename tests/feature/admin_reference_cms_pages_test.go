@@ -45,11 +45,15 @@ func TestAdminReferenceNamesHaveTheirOwnPages(t *testing.T) {
 	if err := model.Create(ctx, &models.Initiator{Name: "Asisten Uji"}); err != nil {
 		t.Fatal(err)
 	}
+	if err := model.Create(ctx, &models.LegalField{Name: "Hukum Uji", IsIntegrated: true}); err != nil {
+		t.Fatal(err)
+	}
 
 	for resource, name := range map[string]string{
-		"languages":  "Aceh Uji",
-		"publishers": "Aneka Uji",
-		"initiators": "Asisten Uji",
+		"languages":    "Aceh Uji",
+		"publishers":   "Aneka Uji",
+		"initiators":   "Asisten Uji",
+		"legal-fields": "Hukum Uji",
 	} {
 		client.ActingAs(&adminUser).Get("/admin/reference/"+resource).
 			AssertOK().
@@ -90,10 +94,11 @@ func TestAdminLegalFieldsCanBeCreatedAndDeleted(t *testing.T) {
 	tests.AssignRole(t, client, &adminUser, "superadmin")
 
 	client.ActingAs(&adminUser).Post("/admin/reference/legal-fields", url.Values{
-		"name": {"Hukum Agraria"},
+		"name":   {"Hukum Agraria"},
+		"status": {"Publish"},
 	}).AssertRedirect("/admin/reference/legal-fields")
 
-	client.AssertDatabaseHas("legal_fields", db.Values{"name": "Hukum Agraria"})
+	client.AssertDatabaseHas("legal_fields", db.Values{"name": "Hukum Agraria", "status": "Publish"})
 
 	item, err := model.Query[models.LegalField]().WhereEq("name", "Hukum Agraria").First(ctx)
 	if err != nil {

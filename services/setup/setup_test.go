@@ -114,6 +114,14 @@ func TestCompleteFreshSeedsAdminSettingsAndRegulationTypes(t *testing.T) {
 	if names["PERATURAN WALIKOTA"] || names["PERATURAN GUBERNUR"] {
 		t.Errorf("unexpected unrelated regulation type seeded: %v", names)
 	}
+
+	initiator, err := model.Query[models.Initiator]().WhereEq("name", "JDIH Pemerintah Kabupaten Bogor").First(ctx)
+	if err != nil {
+		t.Fatalf("expected institution initiator: %v", err)
+	}
+	if initiator.Status == nil || *initiator.Status != "Publish" {
+		t.Fatalf("expected institution initiator status Publish, got %#v", initiator.Status)
+	}
 }
 
 func TestCompleteFreshConcurrent(t *testing.T) {

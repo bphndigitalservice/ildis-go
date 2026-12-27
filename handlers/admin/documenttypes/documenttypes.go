@@ -137,7 +137,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	now := time.Now()
-	userID := currentUserID(r)
+	userID := models.CurrentUserID(r)
 	item := models.DocumentType{
 		Code:         strings.TrimSpace(in.Code),
 		ParentID:     in.ParentID,
@@ -215,7 +215,7 @@ func Update(r *web.Request) *web.Response {
 	item.Name = strings.TrimSpace(in.Name)
 	item.Abbreviation = strings.TrimSpace(in.Abbreviation)
 	item.Status = optStr(in.Status)
-	item.UpdatedBy = currentUserID(r)
+	item.UpdatedBy = models.CurrentUserID(r)
 	item.UpdatedAt = &now
 
 	if err := model.Save(r.Context(), item); err != nil {
@@ -320,15 +320,6 @@ func documentTypeInUse(r *web.Request, id int64) (bool, error) {
 		return false, err
 	}
 	return docCount > 0, nil
-}
-
-func currentUserID(r *web.Request) *int64 {
-	u := models.CurrentUser(r)
-	if u == nil {
-		return nil
-	}
-	id := u.ID
-	return &id
 }
 
 func optStr(s string) *string {

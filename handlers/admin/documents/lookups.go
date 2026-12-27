@@ -156,12 +156,3 @@ func typeBelongsToRoot(r *web.Request, item models.DocumentType, rootID int64) b
 	}
 	return false
 }
-
-func currentUserID(r *web.Request) *int64 {
-	u := models.CurrentUser(r)
-	if u == nil {
-		return nil
-	}
-	id := u.ID
-	return &id
-}

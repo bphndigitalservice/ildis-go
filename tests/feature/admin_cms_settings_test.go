@@ -79,6 +79,7 @@ func TestAdminCmsSettingsSaveTextAndRejectInvalidLink(t *testing.T) {
 	}).AssertRedirect("/admin/cms/settings/profil")
 
 	client.AssertDatabaseHas("site_settings", db.Values{"key": "instansi", "value": "JDIH Kota"})
+	client.AssertDatabaseHas("initiators", db.Values{"name": "JDIH Kota"})
 	client.AssertDatabaseHas("site_settings", db.Values{"key": "facebook", "value": "https://facebook.com/jdih"})
 	client.AssertDatabaseHas("site_settings", db.Values{"key": "ios", "value": "#"})
 	client.AssertDatabaseHas("site_settings", db.Values{"key": "kontak-email-footer", "value": "humas@jdih.test"})

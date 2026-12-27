@@ -70,6 +70,15 @@ func CurrentUser(ctx context.Context) *User {
 	return auth.User[User](ctx)
 }
 
+func CurrentUserID(ctx context.Context) *int64 {
+	u := CurrentUser(ctx)
+	if u == nil {
+		return nil
+	}
+	id := u.ID
+	return &id
+}
+
 type Users struct {
 	auth.ModelUsers[User]
 }

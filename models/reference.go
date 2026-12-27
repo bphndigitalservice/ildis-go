@@ -238,3 +238,57 @@ type LegalStatus struct {
 	CreatedAt *time.Time `json:"created_at"`
 	UpdatedAt *time.Time `json:"updated_at"`
 }
+
+type NamedReference interface {
+	RefID() int64
+	ApplyNamed(name string, status *string, userID *int64, now time.Time, creating bool)
+}
+
+func (m *Language) RefID() int64 { return m.ID }
+func (m *Language) ApplyNamed(name string, status *string, userID *int64, now time.Time, creating bool) {
+	m.Name = name
+	m.Status = status
+	m.UpdatedBy = userID
+	m.UpdatedAt = &now
+	if creating {
+		m.CreatedBy = userID
+		m.CreatedAt = &now
+	}
+}
+
+func (m *Publisher) RefID() int64 { return m.ID }
+func (m *Publisher) ApplyNamed(name string, status *string, userID *int64, now time.Time, creating bool) {
+	m.Name = name
+	m.Status = status
+	m.UpdatedBy = userID
+	m.UpdatedAt = &now
+	if creating {
+		m.CreatedBy = userID
+		m.CreatedAt = &now
+	}
+}
+
+func (m *Initiator) RefID() int64 { return m.ID }
+func (m *Initiator) ApplyNamed(name string, status *string, userID *int64, now time.Time, creating bool) {
+	m.Name = name
+	m.Status = status
+	m.UpdatedBy = userID
+	m.UpdatedAt = &now
+	if creating {
+		m.CreatedBy = userID
+		m.CreatedAt = &now
+	}
+}
+
+func (m *LegalField) RefID() int64 { return m.ID }
+func (m *LegalField) ApplyNamed(name string, status *string, userID *int64, now time.Time, creating bool) {
+	m.Name = name
+	m.Status = status
+	m.UpdatedBy = userID
+	m.UpdatedAt = &now
+	if creating {
+		m.IsIntegrated = true
+		m.CreatedBy = userID
+		m.CreatedAt = &now
+	}
+}

@@ -113,6 +113,7 @@ export default function DocumentFormPage({
     document_types = [],
     lookups = emptyLookups,
     regulation_naming = emptyRegulationNaming,
+    default_initiative = '',
     form_context,
 }: {
     document?: DocumentData | null;
@@ -150,6 +151,7 @@ export default function DocumentFormPage({
     document_types?: DocumentTypeOption[];
     lookups?: DocumentLookups;
     regulation_naming?: RegulationNaming;
+    default_initiative?: string;
     form_context?: FormContext | null;
 }) {
     const isEdit = Boolean(document);
@@ -178,7 +180,7 @@ export default function DocumentFormPage({
             enacted_date: dateValue(regulation?.enacted_date),
             promulgated_date: dateValue(regulation?.promulgated_date),
             signatory: regulation?.signatory ?? '',
-            initiative: regulation?.initiative ?? '',
+            initiative: regulation?.initiative ?? (isEdit ? '' : default_initiative),
             source: document?.source ?? '',
             language_id: document?.language_id ?? 0,
             legal_field_id: document?.legal_field_id ?? 0,
@@ -543,8 +545,8 @@ export default function DocumentFormPage({
                     <AlertDialogHeader>
                         <AlertDialogTitle>Tinggalkan halaman ini?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Ada perubahan dokumen yang belum disimpan. Jika Anda keluar sekarang, perubahan tersebut akan
-                            hilang.
+                            Ada perubahan dokumen yang belum disimpan. Jika Anda keluar sekarang, perubahan tersebut
+                            akan hilang.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

@@ -62,6 +62,7 @@ func TestFreshSetupWizardCreatesSuperadminSeedsDataAndLocksSetup(t *testing.T) {
 	client.AssertDatabaseHas("users", db.Values{"username": "adminbogor"})
 	client.AssertDatabaseHas("site_settings", db.Values{"key": "member_type", "value": "regency_government"})
 	client.AssertDatabaseHas("site_settings", db.Values{"key": "instansi", "value": "JDIH Pemerintah Kabupaten Bogor"})
+	client.AssertDatabaseHas("initiators", db.Values{"name": "JDIH Pemerintah Kabupaten Bogor", "status": "Publish"})
 	client.AssertDatabaseHas("site_settings", db.Values{"key": "website", "value": "https://jdih.bogorkab.go.id"})
 
 	// Now authenticated as superadmin, /admin works and /setup is locked.

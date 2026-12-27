@@ -75,6 +75,7 @@ function RegulationDetailsFields({ data, errors, idPrefix, regionItems, onChange
                     <Input
                         id={`${idPrefix}-initiative`}
                         type="text"
+                        placeholder="Nama instansi pemrakarsa"
                         value={data.initiative}
                         onChange={(e) => onChange({ initiative: e.target.value })}
                     />
