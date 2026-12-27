@@ -1,6 +1,8 @@
 package models
 
 import (
+	"slices"
+	"strings"
 	"time"
 
 	"go.laravel.com/model"
@@ -214,6 +216,7 @@ type DocumentRelation struct {
 	TargetTitle      *string    `json:"target_title"`
 	RelationStatus   *string    `json:"relation_status"`
 	Note             *string    `json:"note"`
+	ContextDetail    *string    `json:"context_detail"`
 	IsIntegrated     bool       `json:"is_integrated"`
 	SortOrder        *int32     `json:"sort_order"`
 	CreatedBy        *int64     `json:"created_by"`
@@ -262,4 +265,162 @@ type ActivityLog struct {
 	UpdatedBy   *int64     `json:"updated_by"`
 	CreatedAt   *time.Time `json:"created_at"`
 	UpdatedAt   *time.Time `json:"updated_at"`
+}
+
+const (
+	DocumentRelationTypeMengingat      = "MENGINGAT"
+	DocumentRelationTypeMemperhatikan  = "MEMPERHATIKAN"
+	DocumentRelationTypeMendelegasikan = "MENDELEGASIKAN"
+	DocumentRelationTypeMengevaluasi   = "MENGEVALUASI"
+	DocumentRelationTypeMenguji        = "MENGUJI"
+	DocumentRelationTypeMelandasi      = "MELANDASI"
+)
+
+type DocumentRelationTypeOption struct {
+	Value       string `json:"value"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Color       string `json:"color"`
+}
+
+var documentRelationTypeOptions = []DocumentRelationTypeOption{
+	{
+		Value:       DocumentRelationTypeMengingat,
+		Label:       "Mengingat",
+		Description: "Dokumen A menjadikan Dokumen B sebagai dasar hukum pembentukannya (biasanya merujuk ke peraturan yang hierarkinya lebih tinggi).",
+		Color:       "success",
+	},
+	{
+		Value:       DocumentRelationTypeMemperhatikan,
+		Label:       "Memperhatikan",
+		Description: "Dokumen A memperhatikan Dokumen B (biasanya untuk naskah dinas, surat edaran, atau dokumen persetujuan).",
+		Color:       "info",
+	},
+	{
+		Value:       DocumentRelationTypeMendelegasikan,
+		Label:       "Mendelegasikan",
+		Description: "Dokumen A secara eksplisit memerintahkan pembentukan Dokumen B (seringkali mapping saat aturan turunannya belum ada, sebagai placeholder target prolegnas/propemperda).",
+		Color:       "warning",
+	},
+	{
+		Value:       DocumentRelationTypeMengevaluasi,
+		Label:       "Mengevaluasi",
+		Description: "Dokumen A (Laporan Anev / Kajian) mengevaluasi Dokumen B (Peraturan).",
+		Color:       "primary",
+	},
+	{
+		Value:       DocumentRelationTypeMenguji,
+		Label:       "Menguji",
+		Description: "Dokumen A (Putusan MK/MA) melakukan judicial review terhadap Dokumen B.",
+		Color:       "danger",
+	},
+	{
+		Value:       DocumentRelationTypeMelandasi,
+		Label:       "Melandasi",
+		Description: "Dokumen A (Naskah Akademik) menjadi landasan sosiologis/filosofis pembentukan Dokumen B (RUU/Raperda).",
+		Color:       "gray",
+	},
+}
+
+func DocumentRelationTypeOptions() []DocumentRelationTypeOption {
+	return slices.Clone(documentRelationTypeOptions)
+}
+
+func IsValidDocumentRelationType(value string) bool {
+	for _, opt := range documentRelationTypeOptions {
+		if opt.Value == value {
+			return true
+		}
+	}
+
+	return false
+}
+
+func DocumentRelationTypeLabel(value string) string {
+	for _, opt := range documentRelationTypeOptions {
+		if opt.Value == value {
+			return opt.Label
+		}
+	}
+	switch value {
+	case "document":
+		return "Dokumen Terkait"
+	case "regulation":
+		return "Peraturan Terkait"
+	default:
+		return value
+	}
+}
+
+const (
+	DocumentChangeTypeMencabut         = "Mencabut"
+	DocumentChangeTypeDicabutDengan    = "Dicabut Dengan"
+	DocumentChangeTypeMenetapkan       = "Menetapkan"
+	DocumentChangeTypeDitetapkanDengan = "Ditetapkan Dengan"
+	DocumentChangeTypeMengubah         = "Mengubah"
+	DocumentChangeTypeDiubahDengan     = "Diubah Dengan"
+	DocumentChangeTypeMencabutSebagian = "Mencabut Sebagian"
+	DocumentChangeTypeDicabutSebagian  = "Dicabut Sebagian"
+)
+
+type DocumentChangeTypeOption struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+	Color string `json:"color"`
+}
+
+var documentChangeTypeOptions = []DocumentChangeTypeOption{
+	{Value: DocumentChangeTypeMencabut, Label: DocumentChangeTypeMencabut, Color: "danger"},
+	{Value: DocumentChangeTypeDicabutDengan, Label: DocumentChangeTypeDicabutDengan, Color: "warning"},
+	{Value: DocumentChangeTypeMenetapkan, Label: DocumentChangeTypeMenetapkan, Color: "success"},
+	{Value: DocumentChangeTypeDitetapkanDengan, Label: DocumentChangeTypeDitetapkanDengan, Color: "info"},
+	{Value: DocumentChangeTypeMengubah, Label: DocumentChangeTypeMengubah, Color: "primary"},
+	{Value: DocumentChangeTypeDiubahDengan, Label: DocumentChangeTypeDiubahDengan, Color: "gray"},
+	{Value: DocumentChangeTypeMencabutSebagian, Label: DocumentChangeTypeMencabutSebagian, Color: "secondary"},
+	{Value: DocumentChangeTypeDicabutSebagian, Label: DocumentChangeTypeDicabutSebagian, Color: "dark"},
+}
+
+var documentChangeTypeAliases = map[string]string{
+	"mencabut":          DocumentChangeTypeMencabut,
+	"dicabut":           DocumentChangeTypeDicabutDengan,
+	"dicabut dengan":    DocumentChangeTypeDicabutDengan,
+	"menetapkan":        DocumentChangeTypeMenetapkan,
+	"ditetapkan":        DocumentChangeTypeDitetapkanDengan,
+	"ditetapkan dengan": DocumentChangeTypeDitetapkanDengan,
+	"mengubah":          DocumentChangeTypeMengubah,
+	"diubah":            DocumentChangeTypeDiubahDengan,
+	"diubah dengan":     DocumentChangeTypeDiubahDengan,
+	"mencabut sebagian": DocumentChangeTypeMencabutSebagian,
+	"dicabut sebagian":  DocumentChangeTypeDicabutSebagian,
+}
+
+var documentChangeTypeInverses = map[string]string{
+	DocumentChangeTypeMencabut:         DocumentChangeTypeDicabutDengan,
+	DocumentChangeTypeDicabutDengan:    DocumentChangeTypeMencabut,
+	DocumentChangeTypeMenetapkan:       DocumentChangeTypeDitetapkanDengan,
+	DocumentChangeTypeDitetapkanDengan: DocumentChangeTypeMenetapkan,
+	DocumentChangeTypeMengubah:         DocumentChangeTypeDiubahDengan,
+	DocumentChangeTypeDiubahDengan:     DocumentChangeTypeMengubah,
+	DocumentChangeTypeMencabutSebagian: DocumentChangeTypeDicabutSebagian,
+	DocumentChangeTypeDicabutSebagian:  DocumentChangeTypeMencabutSebagian,
+}
+
+func DocumentChangeTypeOptions() []DocumentChangeTypeOption {
+	return slices.Clone(documentChangeTypeOptions)
+}
+
+func NormalizeDocumentChangeType(value string) (canonical string, ok bool) {
+	canonical, ok = documentChangeTypeAliases[strings.ToLower(strings.TrimSpace(value))]
+
+	return canonical, ok
+}
+
+func InverseDocumentChangeType(value string) (inverse string, ok bool) {
+	canonical, ok := NormalizeDocumentChangeType(value)
+	if !ok {
+		return "", false
+	}
+	inverse, ok = documentChangeTypeInverses[canonical]
+
+	return inverse, ok
 }
