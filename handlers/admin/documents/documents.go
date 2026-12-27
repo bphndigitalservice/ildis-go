@@ -75,6 +75,7 @@ type FormContext struct {
 	BackLabel             string `json:"back_label"`
 	SubmitURL             string `json:"submit_url"`
 	AttachmentsBaseURL    string `json:"attachments_base_url"`
+	RelationsBaseURL      string `json:"relations_base_url"`
 	CreateTitle           string `json:"create_title"`
 	DefaultTypeCode       int16  `json:"default_type_code"`
 	DefaultDocumentTypeID int64  `json:"default_document_type_id"`
@@ -89,6 +90,7 @@ func defaultFormContext() FormContext {
 		BackLabel:          "Dokumen Hukum",
 		SubmitURL:          "/admin/documents",
 		AttachmentsBaseURL: "/admin/documents",
+		RelationsBaseURL:   "/admin/documents",
 		CreateTitle:        "Tambah Dokumen",
 		DefaultTypeCode:    models.DocumentTypeRegulation,
 	}
@@ -245,6 +247,10 @@ func RenderEdit(r *web.Request, fc FormContext, guard TypeGuard) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	relations, err := LoadDocumentRelations(ctx, doc.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
 
 	publisherName := ""
 	if doc.PublisherID != nil {
@@ -269,18 +275,21 @@ func RenderEdit(r *web.Request, fc FormContext, guard TypeGuard) *web.Response {
 	}
 
 	return inertia.Render("admin/documents/Form", inertia.Props{
-		"document":            doc,
-		"regulation":          reg,
-		"publication":         pub,
-		"court_decision":      court,
-		"publisher_name":      publisherName,
-		"classification_name": classificationName,
-		"legal_status_name":   legalStatusName,
-		"attachments":         attachments,
-		"document_types":      types,
-		"lookups":             lookups,
-		"regulation_naming":   naming,
-		"form_context":        fc,
+		"document":              doc,
+		"regulation":            reg,
+		"publication":           pub,
+		"court_decision":        court,
+		"publisher_name":        publisherName,
+		"classification_name":   classificationName,
+		"legal_status_name":     legalStatusName,
+		"attachments":           attachments,
+		"document_relations":    relations,
+		"relation_type_options": models.DocumentRelationTypeOptions(),
+		"change_type_options":   models.DocumentChangeTypeOptions(),
+		"document_types":        types,
+		"lookups":               lookups,
+		"regulation_naming":     naming,
+		"form_context":          fc,
 	})
 }
 

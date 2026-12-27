@@ -105,6 +105,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 			docs.Delete("/{id}", admindocs.Destroy).Name("admin.documents.destroy")
 			docs.Post("/{id}/attachments", admindocs.StoreAttachment).Name("admin.documents.attachments.store")
 			docs.Delete("/{id}/attachments/{attachmentId}", admindocs.DestroyAttachment).Name("admin.documents.attachments.destroy")
+			docs.Get("/{id}/relation-targets", admindocs.SearchRelationTargets).Name("admin.documents.relation_targets")
+			docs.Post("/{id}/relations", admindocs.StoreRelation).Name("admin.documents.relations.store")
+			docs.Put("/{id}/relations/{relationId}", admindocs.UpdateRelation).Name("admin.documents.relations.update")
+			docs.Delete("/{id}/relations/{relationId}", admindocs.DestroyRelation).Name("admin.documents.relations.destroy")
+			docs.Post("/{id}/relations/bulk-delete", admindocs.BulkDestroyRelations).Name("admin.documents.relations.bulk_destroy")
 		})
 
 		admin.Prefix("/legislation").Middleware(appauth.RequirePermission("legislation.manage")).Group(func(leg *routing.Router) {
@@ -117,6 +122,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 			leg.Delete("/documents/{id}", adminlegdocs.Destroy).Name("admin.legislation.documents.destroy")
 			leg.Post("/documents/{id}/attachments", adminlegdocs.StoreAttachment).Name("admin.legislation.documents.attachments.store")
 			leg.Delete("/documents/{id}/attachments/{attachmentId}", adminlegdocs.DestroyAttachment).Name("admin.legislation.documents.attachments.destroy")
+			leg.Get("/documents/{id}/relation-targets", adminlegdocs.SearchRelationTargets).Name("admin.legislation.documents.relation_targets")
+			leg.Post("/documents/{id}/relations", adminlegdocs.StoreRelation).Name("admin.legislation.documents.relations.store")
+			leg.Put("/documents/{id}/relations/{relationId}", adminlegdocs.UpdateRelation).Name("admin.legislation.documents.relations.update")
+			leg.Delete("/documents/{id}/relations/{relationId}", adminlegdocs.DestroyRelation).Name("admin.legislation.documents.relations.destroy")
+			leg.Post("/documents/{id}/relations/bulk-delete", adminlegdocs.BulkDestroyRelations).Name("admin.legislation.documents.relations.bulk_destroy")
 			leg.Post("", adminleg.Store).Name("admin.legislation.store")
 			leg.Delete("/{id}", adminleg.Destroy).Name("admin.legislation.destroy")
 		})

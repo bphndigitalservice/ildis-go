@@ -43,6 +43,7 @@ func Create(r *web.Request) *web.Response {
 		BackLabel:             "Dokumen Pembentukan PUU",
 		SubmitURL:             submitURL,
 		AttachmentsBaseURL:    "/admin/legislation/documents",
+		RelationsBaseURL:      "/admin/legislation/documents",
 		CreateTitle:           createTitle,
 		DefaultTypeCode:       defaultCode,
 		DefaultDocumentTypeID: defaultTypeID,
@@ -71,6 +72,7 @@ func Edit(r *web.Request) *web.Response {
 		BackLabel:          "Dokumen Pembentukan PUU",
 		SubmitURL:          "/admin/legislation/documents",
 		AttachmentsBaseURL: "/admin/legislation/documents",
+		RelationsBaseURL:   "/admin/legislation/documents",
 		CreateTitle:        "Tambah Dokumen Pembentukan PUU",
 		DefaultTypeCode:    models.DocumentTypeMonograph,
 	}, legsvc.IsLegislationTypeID)
@@ -94,6 +96,26 @@ func StoreAttachment(r *web.Request) *web.Response {
 
 func DestroyAttachment(r *web.Request) *web.Response {
 	return admindocs.HandleDestroyAttachment(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
+}
+
+func SearchRelationTargets(r *web.Request) *web.Response {
+	return admindocs.HandleSearchRelationTargets(r, legsvc.IsLegislationTypeID)
+}
+
+func StoreRelation(r *web.Request) *web.Response {
+	return admindocs.HandleStoreRelation(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
+}
+
+func UpdateRelation(r *web.Request) *web.Response {
+	return admindocs.HandleUpdateRelation(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
+}
+
+func DestroyRelation(r *web.Request) *web.Response {
+	return admindocs.HandleDestroyRelation(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
+}
+
+func BulkDestroyRelations(r *web.Request) *web.Response {
+	return admindocs.HandleBulkDestroyRelations(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
 }
 
 func safeLegislationRedirect(r *web.Request) string {
