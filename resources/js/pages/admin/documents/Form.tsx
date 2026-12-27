@@ -4,6 +4,16 @@ import { type FormEvent, useState } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { ConfirmDelete } from '@/components/ConfirmDelete';
 import {
+    DocumentRelationsTab,
+    type DocumentRelationItem,
+    type RelationTypeOption,
+} from '@/components/documents/DocumentRelationsTab';
+import {
+    DocumentStatusesTab,
+    type ChangeTypeOption,
+    type DocumentStatusItem,
+} from '@/components/documents/DocumentStatusesTab';
+import {
     DocumentFormFields,
     emptyDocumentForm,
     emptyLookups,
@@ -12,11 +22,13 @@ import {
     type DocumentTypeOption,
     type RegulationNaming,
 } from '@/components/DocumentFormFields';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { documentPath } from '@/lib/document-types';
 
 interface DocumentData {
@@ -47,6 +59,7 @@ interface FormContext {
     back_label?: string;
     submit_url?: string;
     attachments_base_url?: string;
+    relations_base_url?: string;
     create_title?: string;
     default_type_code?: number;
     default_document_type_id?: number;
@@ -65,6 +78,10 @@ export default function DocumentFormPage({
     classification_name = '',
     legal_status_name = '',
     attachments = [],
+    document_relations = [],
+    document_statuses = [],
+    relation_type_options = [],
+    change_type_options = [],
     document_types = [],
     lookups = emptyLookups,
     regulation_naming = emptyRegulationNaming,
@@ -98,6 +115,10 @@ export default function DocumentFormPage({
     classification_name?: string;
     legal_status_name?: string;
     attachments?: Attachment[];
+    document_relations?: DocumentRelationItem[];
+    document_statuses?: DocumentStatusItem[];
+    relation_type_options?: RelationTypeOption[];
+    change_type_options?: ChangeTypeOption[];
     document_types?: DocumentTypeOption[];
     lookups?: DocumentLookups;
     regulation_naming?: RegulationNaming;
@@ -108,6 +129,7 @@ export default function DocumentFormPage({
     const backLabel = form_context?.back_label || 'Dokumen Hukum';
     const createSubmitUrl = form_context?.submit_url || '/admin/documents';
     const attachmentsBaseUrl = form_context?.attachments_base_url || '/admin/documents';
+    const relationsBaseUrl = form_context?.relations_base_url || attachmentsBaseUrl;
     const createTitle = form_context?.create_title || 'Tambah Dokumen';
     const [pendingAttachment, setPendingAttachment] = useState<Attachment | null>(null);
     const [deletingAttachment, setDeletingAttachment] = useState(false);
@@ -183,6 +205,111 @@ export default function DocumentFormPage({
         onChange: (patch: Partial<typeof form.data>) => form.setData({ ...form.data, ...patch }),
     };
 
+    const detailGrid = (
+        <div className={isEdit ? 'grid grid-cols-1 gap-6 lg:grid-cols-3' : 'flex flex-col gap-6'}>
+            <form
+                id="document-form"
+                noValidate
+                onSubmit={submitDocument}
+                className={isEdit ? 'flex flex-col gap-6 lg:col-span-2' : 'flex flex-col gap-6'}
+            >
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Data Utama</CardTitle>
+                        <CardDescription>Tipe, identitas, dan metadata dokumen.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <DocumentFormFields {...fieldProps} part="meta" />
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Data Dokumen</CardTitle>
+                        <CardDescription>File PDF dokumen hukum wajib diunggah.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <DocumentFormFields {...fieldProps} part="files" />
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Publikasi</CardTitle>
+                        <CardDescription>
+                            Draft tidak tampil di portal. Publikasikan hanya jika berkas boleh diunduh publik.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <DocumentFormFields {...fieldProps} part="publish" />
+                    </CardContent>
+                </Card>
+            </form>
+
+            {isEdit && document ? (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Lampiran</CardTitle>
+                        <CardDescription>Tambah berkas tanpa menghapus file wajib.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="flex flex-col gap-4">
+                            <form noValidate onSubmit={submitAttachment}>
+                                <FieldGroup>
+                                    <Field>
+                                        <FieldLabel htmlFor="attachment_title">Judul lampiran</FieldLabel>
+                                        <Input
+                                            id="attachment_title"
+                                            type="text"
+                                            placeholder="Judul lampiran"
+                                            value={uploadForm.data.title}
+                                            onChange={(e) => uploadForm.setData('title', e.target.value)}
+                                        />
+                                    </Field>
+                                    <Field>
+                                        <FieldLabel htmlFor="attachment_file">Berkas</FieldLabel>
+                                        <Input
+                                            id="attachment_file"
+                                            type="file"
+                                            accept="application/pdf,.pdf"
+                                            onChange={(e) => uploadForm.setData('file', e.target.files?.[0] ?? null)}
+                                        />
+                                    </Field>
+                                    <Button type="submit" size="sm" disabled={uploadForm.processing}>
+                                        {uploadForm.processing ? <Spinner data-icon="inline-start" /> : null}
+                                        Unggah Lampiran
+                                    </Button>
+                                </FieldGroup>
+                            </form>
+
+                            {attachments.length > 0 ? (
+                                <ul className="flex flex-col gap-2 text-sm">
+                                    {attachments.map((att) => (
+                                        <li key={att.id} className="flex items-center justify-between gap-2">
+                                            <span className="truncate">{att.title}</span>
+                                            <Button
+                                                type="button"
+                                                variant="destructive"
+                                                size="sm"
+                                                onClick={() => setPendingAttachment(att)}
+                                            >
+                                                Hapus
+                                            </Button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <p className="text-sm text-muted-foreground">
+                                    Belum ada lampiran. File dokumen hukum wajib diunggah.
+                                </p>
+                            )}
+                        </div>
+                    </CardContent>
+                </Card>
+            ) : null}
+        </div>
+    );
+
     return (
         <AdminLayout
             title={isEdit ? `Edit: ${document?.title ?? 'Dokumen'}` : createTitle}
@@ -214,110 +341,51 @@ export default function DocumentFormPage({
                 </>
             }
         >
-            <div className={isEdit ? 'grid grid-cols-1 gap-6 lg:grid-cols-3' : 'flex flex-col gap-6'}>
-                <form
-                    id="document-form"
-                    noValidate
-                    onSubmit={submitDocument}
-                    className={isEdit ? 'flex flex-col gap-6 lg:col-span-2' : 'flex flex-col gap-6'}
-                >
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Data Utama</CardTitle>
-                            <CardDescription>Tipe, identitas, dan metadata dokumen.</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <DocumentFormFields {...fieldProps} part="meta" />
-                        </CardContent>
-                    </Card>
+            {isEdit && document ? (
+                <Tabs defaultValue="detail" className="gap-6">
+                    <TabsList variant="line">
+                        <TabsTrigger value="detail">Detail Dokumen</TabsTrigger>
+                        <TabsTrigger value="relations">
+                            Relasi Dokumen
+                            {document_relations.length > 0 ? (
+                                <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                                    {document_relations.length}
+                                </Badge>
+                            ) : null}
+                        </TabsTrigger>
+                        <TabsTrigger value="statuses">
+                            Relasi Perubahan
+                            {document_statuses.length > 0 ? (
+                                <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                                    {document_statuses.length}
+                                </Badge>
+                            ) : null}
+                        </TabsTrigger>
+                    </TabsList>
 
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Data Dokumen</CardTitle>
-                            <CardDescription>File PDF dokumen hukum wajib diunggah.</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <DocumentFormFields {...fieldProps} part="files" />
-                        </CardContent>
-                    </Card>
+                    <TabsContent value="detail">{detailGrid}</TabsContent>
 
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Publikasi</CardTitle>
-                            <CardDescription>
-                                Draft tidak tampil di portal. Publikasikan hanya jika berkas boleh diunduh publik.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <DocumentFormFields {...fieldProps} part="publish" />
-                        </CardContent>
-                    </Card>
-                </form>
+                    <TabsContent value="relations">
+                        <DocumentRelationsTab
+                            documentId={document.id}
+                            relationsBaseUrl={relationsBaseUrl}
+                            relations={document_relations}
+                            relationTypeOptions={relation_type_options}
+                        />
+                    </TabsContent>
 
-                {isEdit && document ? (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Lampiran</CardTitle>
-                            <CardDescription>Tambah berkas tanpa menghapus file wajib.</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="flex flex-col gap-4">
-                                <form noValidate onSubmit={submitAttachment}>
-                                    <FieldGroup>
-                                        <Field>
-                                            <FieldLabel htmlFor="attachment_title">Judul lampiran</FieldLabel>
-                                            <Input
-                                                id="attachment_title"
-                                                type="text"
-                                                placeholder="Judul lampiran"
-                                                value={uploadForm.data.title}
-                                                onChange={(e) => uploadForm.setData('title', e.target.value)}
-                                            />
-                                        </Field>
-                                        <Field>
-                                            <FieldLabel htmlFor="attachment_file">Berkas</FieldLabel>
-                                            <Input
-                                                id="attachment_file"
-                                                type="file"
-                                                accept="application/pdf,.pdf"
-                                                onChange={(e) =>
-                                                    uploadForm.setData('file', e.target.files?.[0] ?? null)
-                                                }
-                                            />
-                                        </Field>
-                                        <Button type="submit" size="sm" disabled={uploadForm.processing}>
-                                            {uploadForm.processing ? <Spinner data-icon="inline-start" /> : null}
-                                            Unggah Lampiran
-                                        </Button>
-                                    </FieldGroup>
-                                </form>
-
-                                {attachments.length > 0 ? (
-                                    <ul className="flex flex-col gap-2 text-sm">
-                                        {attachments.map((att) => (
-                                            <li key={att.id} className="flex items-center justify-between gap-2">
-                                                <span className="truncate">{att.title}</span>
-                                                <Button
-                                                    type="button"
-                                                    variant="destructive"
-                                                    size="sm"
-                                                    onClick={() => setPendingAttachment(att)}
-                                                >
-                                                    Hapus
-                                                </Button>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                ) : (
-                                    <p className="text-sm text-muted-foreground">
-                                        Belum ada lampiran. File dokumen hukum wajib diunggah.
-                                    </p>
-                                )}
-                            </div>
-                        </CardContent>
-                    </Card>
-                ) : null}
-            </div>
+                    <TabsContent value="statuses">
+                        <DocumentStatusesTab
+                            documentId={document.id}
+                            relationsBaseUrl={relationsBaseUrl}
+                            statuses={document_statuses}
+                            changeTypeOptions={change_type_options}
+                        />
+                    </TabsContent>
+                </Tabs>
+            ) : (
+                detailGrid
+            )}
 
             <ConfirmDelete
                 open={pendingAttachment !== null}

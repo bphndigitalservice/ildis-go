@@ -93,6 +93,7 @@ interface RelationItem {
     relation_type: string;
     target_title?: string | null;
     relation_status?: string | null;
+    context_detail?: string | null;
     note?: string | null;
 }
 
@@ -304,21 +305,26 @@ export default function DocumentShow({
                         {relations.length > 0 ? (
                             <DetailSection title="Dokumen terkait">
                                 <ul className="flex flex-col divide-y divide-border border-y border-border">
-                                    {relations.map((item) => (
-                                        <li key={item.id} className="flex flex-col gap-1 py-3 text-sm">
-                                            {clean(item.relation_status) ? (
-                                                <div>
-                                                    <Badge variant="outline">{item.relation_status}</Badge>
-                                                </div>
-                                            ) : null}
-                                            {clean(item.target_title) ? (
-                                                <p className="font-medium break-words">{item.target_title}</p>
-                                            ) : null}
-                                            {clean(item.note) ? (
-                                                <p className="text-muted-foreground whitespace-pre-line">{item.note}</p>
-                                            ) : null}
-                                        </li>
-                                    ))}
+                                    {relations.map((item) => {
+                                        const detail = clean(item.context_detail) || clean(item.note);
+                                        return (
+                                            <li key={item.id} className="flex flex-col gap-1 py-3 text-sm">
+                                                {clean(item.relation_status) ? (
+                                                    <div>
+                                                        <Badge variant="outline">{item.relation_status}</Badge>
+                                                    </div>
+                                                ) : null}
+                                                {clean(item.target_title) ? (
+                                                    <p className="font-medium break-words">{item.target_title}</p>
+                                                ) : null}
+                                                {detail ? (
+                                                    <p className="text-muted-foreground whitespace-pre-line">
+                                                        {detail}
+                                                    </p>
+                                                ) : null}
+                                            </li>
+                                        );
+                                    })}
                                 </ul>
                             </DetailSection>
                         ) : null}
