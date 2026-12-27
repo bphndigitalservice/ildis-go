@@ -532,6 +532,29 @@ export default function DocumentFormPage({
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+
+            <AlertDialog
+                open={leaveDialogOpen}
+                onOpenChange={(open) => {
+                    if (!open) cancelNavigation();
+                }}
+            >
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Tinggalkan halaman ini?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Ada perubahan dokumen yang belum disimpan. Jika Anda keluar sekarang, perubahan tersebut akan
+                            hilang.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Tetap di Halaman</AlertDialogCancel>
+                        <AlertDialogAction variant="destructive" onClick={confirmNavigation}>
+                            Tinggalkan
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AdminLayout>
     );
 }
