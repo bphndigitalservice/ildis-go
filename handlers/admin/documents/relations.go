@@ -43,9 +43,12 @@ type relationRow struct {
 }
 
 type relationTargetItem struct {
-	ID          int64  `json:"id"`
-	Title       string `json:"title"`
-	IsPublished bool   `json:"is_published"`
+	ID               int64   `json:"id"`
+	Title            string  `json:"title"`
+	IsPublished      bool    `json:"is_published"`
+	DocumentTypeCode int16   `json:"document_type_code"`
+	PublicationYear  *string `json:"publication_year"`
+	RegulationNumber *string `json:"regulation_number"`
 }
 
 type relationForm struct {
@@ -132,24 +135,26 @@ func HandleSearchRelationTargets(r *web.Request, guard TypeGuard) *web.Response 
 	)
 	if q == "" {
 		items, err = db.Select[relationTargetItem](ctx, `
-			SELECT id, title, is_published
-			FROM documents
-			WHERE is_published = true
-				AND id <> ?
-			ORDER BY id DESC
+			SELECT d.id, d.title, d.is_published, d.document_type_code, d.publication_year, dr.regulation_number
+			FROM documents d
+			LEFT JOIN document_regulations dr ON dr.document_id = d.id
+			WHERE d.is_published = true
+				AND d.id <> ?
+			ORDER BY d.id DESC
 			LIMIT 20
 		`, doc.ID)
 	} else {
 		pattern := "%" + likeEscaper.Replace(q) + "%"
 		items, err = db.Select[relationTargetItem](ctx, `
-			SELECT id, title, is_published
-			FROM documents
-			WHERE is_published = true
-				AND id <> ?
-				AND (title ILIKE ? ESCAPE '\' OR CAST(id AS TEXT) ILIKE ? ESCAPE '\')
-			ORDER BY id DESC
+			SELECT d.id, d.title, d.is_published, d.document_type_code, d.publication_year, dr.regulation_number
+			FROM documents d
+			LEFT JOIN document_regulations dr ON dr.document_id = d.id
+			WHERE d.is_published = true
+				AND d.id <> ?
+				AND (d.title ILIKE ? ESCAPE '\' OR CAST(d.id AS TEXT) ILIKE ? ESCAPE '\' OR COALESCE(dr.regulation_number, '') ILIKE ? ESCAPE '\')
+			ORDER BY d.id DESC
 			LIMIT 20
-		`, doc.ID, pattern, pattern)
+		`, doc.ID, pattern, pattern, pattern)
 	}
 	if err != nil {
 		return web.Fail(err)

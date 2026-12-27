@@ -204,8 +204,8 @@ export function DocumentStatusesTab({
                                     />
                                 </TableHead>
                                 <TableHead>Jenis Perubahan</TableHead>
-                                <TableHead>Judul</TableHead>
-                                <TableHead>Remarks</TableHead>
+                                <TableHead>Dokumen Terkait</TableHead>
+                                <TableHead>Catatan</TableHead>
                                 <TableHead className="text-right">Aksi</TableHead>
                             </TableRow>
                         </TableHeader>
@@ -233,10 +233,17 @@ export function DocumentStatusesTab({
                                             </Badge>
                                         </TableCell>
                                         <TableCell className="max-w-md whitespace-normal">
-                                            <span className="line-clamp-2 font-medium">{item.target_title || '-'}</span>
+                                            <span
+                                                className="line-clamp-2 font-medium"
+                                                title={item.target_title || undefined}
+                                            >
+                                                {item.target_title || '-'}
+                                            </span>
                                         </TableCell>
                                         <TableCell className="max-w-xs whitespace-normal text-muted-foreground">
-                                            <span className="line-clamp-2">{item.note || '-'}</span>
+                                            <span className="line-clamp-2" title={item.note || undefined}>
+                                                {item.note || '-'}
+                                            </span>
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <div className="flex items-center justify-end gap-1">
@@ -245,7 +252,7 @@ export function DocumentStatusesTab({
                                                     variant="ghost"
                                                     size="icon-sm"
                                                     title="Edit relasi perubahan"
-                                                    aria-label="Edit relasi perubahan"
+                                                    aria-label={`Edit relasi perubahan ${item.target_title || item.id}`}
                                                     onClick={() => openEditModal(item)}
                                                 >
                                                     <PencilSimpleIcon />
@@ -255,7 +262,7 @@ export function DocumentStatusesTab({
                                                     variant="ghost"
                                                     size="icon-sm"
                                                     title="Hapus relasi perubahan"
-                                                    aria-label="Hapus relasi perubahan"
+                                                    aria-label={`Hapus relasi perubahan ${item.target_title || item.id}`}
                                                     onClick={() => setPendingDelete(item)}
                                                 >
                                                     <TrashIcon className="text-destructive" />
@@ -285,56 +292,58 @@ export function DocumentStatusesTab({
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+                    <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
                         <FieldGroup>
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <Field data-invalid={Boolean(form.errors.regulation_status) || undefined}>
-                                    <FieldLabel htmlFor="regulation_status">Jenis Perubahan</FieldLabel>
-                                    <Select
-                                        value={form.data.regulation_status}
-                                        items={changeTypeItems}
-                                        onValueChange={(val) => {
-                                            if (val) form.setData('regulation_status', val);
-                                        }}
+                            <Field data-invalid={Boolean(form.errors.regulation_status) || undefined}>
+                                <FieldLabel htmlFor="regulation_status">Jenis Perubahan (wajib)</FieldLabel>
+                                <Select
+                                    value={form.data.regulation_status}
+                                    items={changeTypeItems}
+                                    onValueChange={(val) => {
+                                        if (val) form.setData('regulation_status', val);
+                                    }}
+                                >
+                                    <SelectTrigger
+                                        id="regulation_status"
+                                        className="w-full"
+                                        aria-invalid={Boolean(form.errors.regulation_status) || undefined}
                                     >
-                                        <SelectTrigger id="regulation_status" className="w-full">
-                                            <SelectValue placeholder="Pilih jenis perubahan" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {changeTypeOptions.map((opt) => (
-                                                <SelectItem key={opt.value} value={opt.value}>
-                                                    {opt.label}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    <FieldError>{form.errors.regulation_status}</FieldError>
-                                </Field>
+                                        <SelectValue placeholder="Pilih jenis perubahan" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {changeTypeOptions.map((opt) => (
+                                            <SelectItem key={opt.value} value={opt.value}>
+                                                {opt.label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <FieldError>{form.errors.regulation_status}</FieldError>
+                            </Field>
 
-                                <Field data-invalid={Boolean(form.errors.target_document_id) || undefined}>
-                                    <FieldLabel htmlFor="status_target_document">Dokumen Tujuan</FieldLabel>
-                                    <PublishedDocumentCombobox
-                                        id="status_target_document"
-                                        documentId={documentId}
-                                        relationsBaseUrl={relationsBaseUrl}
-                                        value={form.data.target_document_id}
-                                        initialLabel={editingTitle}
-                                        invalid={Boolean(form.errors.target_document_id)}
-                                        onChange={(targetId, title) => {
-                                            setEditingTitle(title);
-                                            form.setData('target_document_id', targetId);
-                                        }}
-                                    />
-                                    <FieldError>{form.errors.target_document_id}</FieldError>
-                                </Field>
-                            </div>
+                            <Field data-invalid={Boolean(form.errors.target_document_id) || undefined}>
+                                <FieldLabel htmlFor="status_target_document">Dokumen Tujuan (wajib)</FieldLabel>
+                                <PublishedDocumentCombobox
+                                    id="status_target_document"
+                                    documentId={documentId}
+                                    relationsBaseUrl={relationsBaseUrl}
+                                    value={form.data.target_document_id}
+                                    initialLabel={editingTitle}
+                                    invalid={Boolean(form.errors.target_document_id)}
+                                    onSelect={(targetId, title) => {
+                                        setEditingTitle(title);
+                                        form.setData('target_document_id', targetId);
+                                    }}
+                                />
+                                <FieldError>{form.errors.target_document_id}</FieldError>
+                            </Field>
 
                             <Field data-invalid={Boolean(form.errors.note) || undefined}>
-                                <FieldLabel htmlFor="status_note">Remarks</FieldLabel>
+                                <FieldLabel htmlFor="status_note">Catatan</FieldLabel>
                                 <Textarea
                                     id="status_note"
                                     rows={3}
-                                    placeholder="Catatan atau keterangan perubahan..."
+                                    placeholder="Pasal atau keterangan perubahan..."
                                     value={form.data.note}
                                     onChange={(e) => form.setData('note', e.target.value)}
                                 />

@@ -258,12 +258,17 @@ export function DocumentRelationsTab({
                                             )}
                                         </TableCell>
                                         <TableCell className="max-w-xs whitespace-normal">
-                                            <span className="line-clamp-2 font-medium">
+                                            <span
+                                                className="line-clamp-2 font-medium"
+                                                title={item.related_document_title || undefined}
+                                            >
                                                 {item.related_document_title || '-'}
                                             </span>
                                         </TableCell>
                                         <TableCell className="max-w-xs whitespace-normal text-muted-foreground">
-                                            <span className="line-clamp-2">{item.context_detail || '-'}</span>
+                                            <span className="line-clamp-2" title={item.context_detail || undefined}>
+                                                {item.context_detail || '-'}
+                                            </span>
                                         </TableCell>
                                         <TableCell className="text-muted-foreground">
                                             {formatDateTime(item.created_at)}
@@ -276,7 +281,7 @@ export function DocumentRelationsTab({
                                                     size="icon-sm"
                                                     disabled={editDisabled}
                                                     title={editTooltip}
-                                                    aria-label={editTooltip}
+                                                    aria-label={`${editTooltip}: ${item.related_document_title || item.id}`}
                                                     onClick={() => openEditModal(item)}
                                                 >
                                                     <PencilSimpleIcon />
@@ -286,7 +291,7 @@ export function DocumentRelationsTab({
                                                     variant="ghost"
                                                     size="icon-sm"
                                                     title="Hapus relasi"
-                                                    aria-label="Hapus relasi"
+                                                    aria-label={`Hapus relasi ${item.related_document_title || item.id}`}
                                                     onClick={() => setPendingDelete(item)}
                                                 >
                                                     <TrashIcon className="text-destructive" />
@@ -316,52 +321,54 @@ export function DocumentRelationsTab({
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+                    <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
                         <FieldGroup>
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <Field data-invalid={Boolean(form.errors.relation_type) || undefined}>
-                                    <FieldLabel htmlFor="relation_type">Jenis Relasi</FieldLabel>
-                                    <Select
-                                        value={form.data.relation_type}
-                                        items={relationItems}
-                                        onValueChange={(val) => {
-                                            if (val) form.setData('relation_type', val);
-                                        }}
+                            <Field data-invalid={Boolean(form.errors.relation_type) || undefined}>
+                                <FieldLabel htmlFor="relation_type">Jenis Relasi (wajib)</FieldLabel>
+                                <Select
+                                    value={form.data.relation_type}
+                                    items={relationItems}
+                                    onValueChange={(val) => {
+                                        if (val) form.setData('relation_type', val);
+                                    }}
+                                >
+                                    <SelectTrigger
+                                        id="relation_type"
+                                        className="w-full"
+                                        aria-invalid={Boolean(form.errors.relation_type) || undefined}
                                     >
-                                        <SelectTrigger id="relation_type" className="w-full">
-                                            <SelectValue placeholder="Pilih jenis relasi" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {relationTypeOptions.map((opt) => (
-                                                <SelectItem key={opt.value} value={opt.value}>
-                                                    {opt.label}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    {selectedOption?.description ? (
-                                        <FieldDescription>{selectedOption.description}</FieldDescription>
-                                    ) : null}
-                                    <FieldError>{form.errors.relation_type}</FieldError>
-                                </Field>
+                                        <SelectValue placeholder="Pilih jenis relasi" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {relationTypeOptions.map((opt) => (
+                                            <SelectItem key={opt.value} value={opt.value}>
+                                                {opt.label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                {selectedOption?.description ? (
+                                    <FieldDescription>{selectedOption.description}</FieldDescription>
+                                ) : null}
+                                <FieldError>{form.errors.relation_type}</FieldError>
+                            </Field>
 
-                                <Field data-invalid={Boolean(form.errors.target_document_id) || undefined}>
-                                    <FieldLabel htmlFor="relation_target_document">Dokumen Tujuan</FieldLabel>
-                                    <PublishedDocumentCombobox
-                                        id="relation_target_document"
-                                        documentId={documentId}
-                                        relationsBaseUrl={relationsBaseUrl}
-                                        value={form.data.target_document_id}
-                                        initialLabel={editingTitle}
-                                        invalid={Boolean(form.errors.target_document_id)}
-                                        onChange={(targetId, title) => {
-                                            setEditingTitle(title);
-                                            form.setData('target_document_id', targetId);
-                                        }}
-                                    />
-                                    <FieldError>{form.errors.target_document_id}</FieldError>
-                                </Field>
-                            </div>
+                            <Field data-invalid={Boolean(form.errors.target_document_id) || undefined}>
+                                <FieldLabel htmlFor="relation_target_document">Dokumen Tujuan (wajib)</FieldLabel>
+                                <PublishedDocumentCombobox
+                                    id="relation_target_document"
+                                    documentId={documentId}
+                                    relationsBaseUrl={relationsBaseUrl}
+                                    value={form.data.target_document_id}
+                                    initialLabel={editingTitle}
+                                    invalid={Boolean(form.errors.target_document_id)}
+                                    onSelect={(targetId, title) => {
+                                        setEditingTitle(title);
+                                        form.setData('target_document_id', targetId);
+                                    }}
+                                />
+                                <FieldError>{form.errors.target_document_id}</FieldError>
+                            </Field>
 
                             <Field data-invalid={Boolean(form.errors.context_detail) || undefined}>
                                 <FieldLabel htmlFor="relation_context_detail">Detail / Pasal / Catatan</FieldLabel>

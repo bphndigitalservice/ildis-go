@@ -62,17 +62,18 @@ export function DocumentFileDrop({
                 onDrop={handleDrop}
             >
                 <input
-                    {...getInputProps({ id, required: required && !selected && !existingFileName })}
+                    {...getInputProps({ id: `${id}-input`, required: required && !selected && !existingFileName })}
                     className="sr-only"
                     tabIndex={-1}
-                    aria-invalid={invalid ? true : undefined}
-                    aria-describedby={describedBy}
+                    aria-hidden="true"
                 />
                 <Button
+                    id={id}
                     type="button"
                     variant="outline"
                     className="h-11 md:h-7"
                     aria-label={label ? `${pickLabel}: ${label}` : undefined}
+                    aria-invalid={invalid ? true : undefined}
                     aria-describedby={describedBy}
                     onClick={openFileDialog}
                 >
@@ -97,7 +98,7 @@ export function DocumentFileDrop({
                                 variant="outline"
                                 size="icon-sm"
                                 className="absolute -end-2 -top-2 rounded-full"
-                                aria-label="Hapus berkas"
+                                aria-label={label ? `Hapus ${label}` : 'Hapus berkas'}
                                 onClick={() => removeFile(selected.id)}
                             >
                                 <XIcon aria-hidden />
@@ -105,7 +106,7 @@ export function DocumentFileDrop({
                         </div>
                     ) : (
                         <p className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
-                            {existingFileName || hint}
+                            {existingFileName ? `Berkas saat ini: ${existingFileName}` : hint}
                         </p>
                     )}
                 </div>
@@ -115,6 +116,7 @@ export function DocumentFileDrop({
                     </p>
                 ) : null}
             </div>
+            {selected || existingFileName ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
             {errors.length > 0 ? (
                 <Alert variant="destructive">
                     <CircleAlertIcon />

@@ -57,6 +57,7 @@ type DocumentForm struct {
 	CoverFile           *web.Upload `json:"cover_file"`
 	IsPublished         bool        `json:"is_published"`
 	IsFeatured          bool        `json:"is_featured"`
+	AfterSave           string      `json:"after_save"`
 }
 
 func (f *DocumentForm) Rules() validation.Rules {
@@ -218,7 +219,17 @@ func HandleStore(r *web.Request, redirectTo string, guard TypeGuard) *web.Respon
 	}
 
 	inertia.Flash(r, "toast", documentSaveFlash(in.IsPublished))
-	return web.Redirect(redirectTo)
+	switch strings.TrimSpace(in.AfterSave) {
+	case "edit":
+		if strings.HasPrefix(redirectTo, "/admin/legislation") {
+			return web.Redirect(fmt.Sprintf("/admin/legislation/documents/%d/edit", doc.ID))
+		}
+		return web.Redirect(fmt.Sprintf("/admin/documents/%d/edit", doc.ID))
+	case "new":
+		return web.Redirect(redirectTo + "/create")
+	default:
+		return web.Redirect(redirectTo)
+	}
 }
 
 func Edit(r *web.Request) *web.Response {
@@ -459,6 +470,18 @@ func StoreAttachment(r *web.Request) *web.Response {
 	return HandleStoreAttachment(r, "/admin/documents/%d/edit", nil)
 }
 
+type AttachmentUploadForm struct {
+	Title string      `json:"title"`
+	File  *web.Upload `json:"file"`
+}
+
+func (f *AttachmentUploadForm) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Title, rule.Max(255)),
+		rule.Field(&f.File, rule.Required, rule.Extensions("pdf"), rule.Max(16384)),
+	)
+}
+
 func HandleStoreAttachment(r *web.Request, redirectEditFmt string, guard TypeGuard) *web.Response {
 	doc, abort := findGuardedDocument(r, guard)
 	if abort != nil {
@@ -466,15 +489,12 @@ func HandleStoreAttachment(r *web.Request, redirectEditFmt string, guard TypeGua
 	}
 	ctx := r.Context()
 
-	var form struct {
-		Title string      `json:"title"`
-		File  *web.Upload `json:"file"`
-	}
-	if err := r.BindInto(&form); err != nil {
+	form, err := r.Validate[AttachmentUploadForm]()
+	if err != nil {
 		return web.Fail(err)
 	}
 	if form.File == nil {
-		return web.Abortf(http.StatusUnprocessableEntity, "Attachment file is required")
+		return web.Invalid("file", "Pilih berkas PDF lampiran terlebih dahulu.")
 	}
 
 	now := time.Now()
