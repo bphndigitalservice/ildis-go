@@ -7,6 +7,7 @@ import { LazyImage } from '@/components/LazyImage';
 import { type NewsCoverPayload } from '@/components/NewsCover';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -71,13 +72,13 @@ export default function NewsForm({ item }: { item?: NewsItem | null }) {
                         <FieldGroup>
                             <Field data-invalid={form.errors.published_date ? true : undefined}>
                                 <FieldLabel htmlFor="published_date">Tanggal</FieldLabel>
-                                <Input
+                                <DatePicker
                                     id="published_date"
-                                    type="date"
                                     required
                                     value={form.data.published_date}
-                                    onChange={(e) => form.setData('published_date', e.target.value)}
-                                    aria-invalid={form.errors.published_date ? true : undefined}
+                                    placeholder="Pilih tanggal berita"
+                                    invalid={Boolean(form.errors.published_date)}
+                                    onChange={(value) => form.setData('published_date', value)}
                                 />
                                 {form.errors.published_date ? (
                                     <FieldError>{form.errors.published_date}</FieldError>

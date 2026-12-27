@@ -29,6 +29,16 @@ import {
     type RegulationNaming,
 } from '@/components/documents/form/types';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -233,7 +243,7 @@ export default function DocumentFormPage({
         [isEdit, document, attachmentsBaseUrl, createSubmitUrl, form],
     );
 
-    useUnsavedFormGuard({
+    const { leaveDialogOpen, cancelNavigation, confirmNavigation } = useUnsavedFormGuard({
         isDirty: form.isDirty,
         submittingRef,
         shortcutEnabled: activeTab === 'detail' && !form.processing,
@@ -499,6 +509,29 @@ export default function DocumentFormPage({
             ) : (
                 detailGrid
             )}
+
+            <AlertDialog
+                open={leaveDialogOpen}
+                onOpenChange={(open) => {
+                    if (!open) cancelNavigation();
+                }}
+            >
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Tinggalkan halaman ini?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Ada perubahan dokumen yang belum disimpan. Jika Anda keluar sekarang, perubahan tersebut
+                            akan hilang.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Tetap di Halaman</AlertDialogCancel>
+                        <AlertDialogAction variant="destructive" onClick={confirmNavigation}>
+                            Tinggalkan
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AdminLayout>
     );
 }

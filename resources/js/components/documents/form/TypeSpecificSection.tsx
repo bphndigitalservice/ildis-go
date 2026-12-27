@@ -6,6 +6,7 @@ import {
     type DocumentFormData,
     type DocumentFormErrors,
 } from '@/components/documents/form/types';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -27,23 +28,23 @@ function RegulationDetailsFields({ data, errors, idPrefix, regionItems, onChange
                         Tanggal Penetapan
                         <RequiredMark />
                     </FieldLabel>
-                    <Input
+                    <DatePicker
                         id={`${idPrefix}-enacted_date`}
-                        type="date"
                         required
                         value={data.enacted_date}
-                        onChange={(e) => onChange({ enacted_date: e.target.value })}
-                        aria-invalid={errors.enacted_date ? true : undefined}
+                        placeholder="Pilih tanggal penetapan"
+                        invalid={Boolean(errors.enacted_date)}
+                        onChange={(value) => onChange({ enacted_date: value })}
                     />
                     {errors.enacted_date ? <FieldError>{errors.enacted_date}</FieldError> : null}
                 </Field>
                 <Field>
                     <FieldLabel htmlFor={`${idPrefix}-promulgated_date`}>Tanggal Pengundangan</FieldLabel>
-                    <Input
+                    <DatePicker
                         id={`${idPrefix}-promulgated_date`}
-                        type="date"
                         value={data.promulgated_date}
-                        onChange={(e) => onChange({ promulgated_date: e.target.value })}
+                        placeholder="Pilih tanggal pengundangan"
+                        onChange={(value) => onChange({ promulgated_date: value })}
                     />
                 </Field>
             </div>
@@ -136,13 +137,13 @@ function CourtDecisionDetailsFields({ data, errors, idPrefix, regionItems, onCha
                         Tanggal Putusan
                         <RequiredMark />
                     </FieldLabel>
-                    <Input
+                    <DatePicker
                         id={`${idPrefix}-enacted_date`}
-                        type="date"
                         required
                         value={data.enacted_date}
-                        onChange={(e) => onChange({ enacted_date: e.target.value })}
-                        aria-invalid={errors.enacted_date ? true : undefined}
+                        placeholder="Pilih tanggal putusan"
+                        invalid={Boolean(errors.enacted_date)}
+                        onChange={(value) => onChange({ enacted_date: value })}
                     />
                     {errors.enacted_date ? <FieldError>{errors.enacted_date}</FieldError> : null}
                 </Field>
@@ -325,11 +326,11 @@ function ArticleDetailsFields({ data, errors, idPrefix, onChange }: Omit<Section
             </Field>
             <Field>
                 <FieldLabel htmlFor={`${idPrefix}-enacted_date`}>Tanggal Artikel</FieldLabel>
-                <Input
+                <DatePicker
                     id={`${idPrefix}-enacted_date`}
-                    type="date"
                     value={data.enacted_date}
-                    onChange={(e) => onChange({ enacted_date: e.target.value })}
+                    placeholder="Pilih tanggal artikel"
+                    onChange={(value) => onChange({ enacted_date: value })}
                 />
             </Field>
         </div>

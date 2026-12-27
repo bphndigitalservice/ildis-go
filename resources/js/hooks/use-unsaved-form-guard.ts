@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { type RefObject, useEffect } from 'react';
+import { type RefObject, useCallback, useEffect, useState } from 'react';
 
 export function useUnsavedFormGuard({
     isDirty,
@@ -12,6 +12,8 @@ export function useUnsavedFormGuard({
     shortcutEnabled: boolean;
     onSaveShortcut: () => void;
 }) {
+    const [pendingUrl, setPendingUrl] = useState<string | null>(null);
+
     useEffect(() => {
         const handleBeforeUnload = (e: BeforeUnloadEvent) => {
             if (isDirty && !submittingRef.current) {
@@ -23,9 +25,8 @@ export function useUnsavedFormGuard({
         const removeRouterGuard = router.on('before', (event) => {
             if (submittingRef.current || !isDirty) return;
             if (event.detail.visit.method !== 'get') return;
-            if (!window.confirm('Ada perubahan dokumen yang belum disimpan. Yakin ingin meninggalkan halaman ini?')) {
-                event.preventDefault();
-            }
+            event.preventDefault();
+            setPendingUrl(event.detail.visit.url.href);
         });
         return () => {
             window.removeEventListener('beforeunload', handleBeforeUnload);
@@ -45,4 +46,26 @@ export function useUnsavedFormGuard({
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [shortcutEnabled, onSaveShortcut]);
+
+    const cancelNavigation = useCallback(() => {
+        setPendingUrl(null);
+    }, []);
+
+    const confirmNavigation = useCallback(() => {
+        if (!pendingUrl) return;
+        const target = pendingUrl;
+        submittingRef.current = true;
+        setPendingUrl(null);
+        router.visit(target, {
+            onFinish: () => {
+                submittingRef.current = false;
+            },
+        });
+    }, [pendingUrl, submittingRef]);
+
+    return {
+        leaveDialogOpen: pendingUrl !== null,
+        cancelNavigation,
+        confirmNavigation,
+    };
 }
