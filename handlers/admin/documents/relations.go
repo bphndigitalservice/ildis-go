@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
+	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
 	"app/models"
@@ -117,8 +118,40 @@ func LoadDocumentRelations(ctx context.Context, docID int64) ([]DocumentRelation
 	return items, nil
 }
 
-func SearchRelationTargets(r *web.Request) *web.Response {
-	return HandleSearchRelationTargets(r, nil)
+type RelationScope struct {
+	RedirectEditFmt string
+	Guard           TypeGuard
+}
+
+// Register mounts all relation and change-history endpoints on a route group.
+func (s RelationScope) Register(group *routing.Router, pathPrefix, namePrefix string) {
+	group.Get(pathPrefix+"/{id}/relation-targets", func(r *web.Request) *web.Response {
+		return HandleSearchRelationTargets(r, s.Guard)
+	}).Name(namePrefix + ".relation_targets")
+	group.Post(pathPrefix+"/{id}/relations", func(r *web.Request) *web.Response {
+		return HandleStoreRelation(r, s.RedirectEditFmt, s.Guard)
+	}).Name(namePrefix + ".relations.store")
+	group.Put(pathPrefix+"/{id}/relations/{relationId}", func(r *web.Request) *web.Response {
+		return HandleUpdateRelation(r, s.RedirectEditFmt, s.Guard)
+	}).Name(namePrefix + ".relations.update")
+	group.Delete(pathPrefix+"/{id}/relations/{relationId}", func(r *web.Request) *web.Response {
+		return HandleDestroyRelation(r, s.RedirectEditFmt, s.Guard)
+	}).Name(namePrefix + ".relations.destroy")
+	group.Post(pathPrefix+"/{id}/relations/bulk-delete", func(r *web.Request) *web.Response {
+		return HandleBulkDestroyRelations(r, s.RedirectEditFmt, s.Guard)
+	}).Name(namePrefix + ".relations.bulk_destroy")
+	group.Post(pathPrefix+"/{id}/statuses", func(r *web.Request) *web.Response {
+		return HandleStoreStatus(r, s.RedirectEditFmt, s.Guard)
+	}).Name(namePrefix + ".statuses.store")
+	group.Put(pathPrefix+"/{id}/statuses/{statusId}", func(r *web.Request) *web.Response {
+		return HandleUpdateStatus(r, s.RedirectEditFmt, s.Guard)
+	}).Name(namePrefix + ".statuses.update")
+	group.Delete(pathPrefix+"/{id}/statuses/{statusId}", func(r *web.Request) *web.Response {
+		return HandleDestroyStatus(r, s.RedirectEditFmt, s.Guard)
+	}).Name(namePrefix + ".statuses.destroy")
+	group.Post(pathPrefix+"/{id}/statuses/bulk-delete", func(r *web.Request) *web.Response {
+		return HandleBulkDestroyStatuses(r, s.RedirectEditFmt, s.Guard)
+	}).Name(namePrefix + ".statuses.bulk_destroy")
 }
 
 func HandleSearchRelationTargets(r *web.Request, guard TypeGuard) *web.Response {
@@ -165,46 +198,14 @@ func HandleSearchRelationTargets(r *web.Request, guard TypeGuard) *web.Response 
 	return web.JSON(map[string]any{"items": items})
 }
 
-func StoreRelation(r *web.Request) *web.Response {
-	return HandleStoreRelation(r, "/admin/documents/%d/edit", nil)
-}
-
 func HandleStoreRelation(r *web.Request, redirectPattern string, guard TypeGuard) *web.Response {
 	doc, abort := findGuardedDocument(r, guard)
 	if abort != nil {
 		return abort
 	}
-	var form relationForm
-	if err := r.BindInto(&form); err != nil {
-		return web.Fail(err)
-	}
-	relType := strings.TrimSpace(form.RelationType)
-	if !models.IsValidDocumentRelationType(relType) {
-		return web.Invalid("relation_type", "Jenis relasi tidak valid.")
-	}
-	if form.TargetDocumentID <= 0 {
-		return web.Invalid("target_document_id", "Dokumen tujuan wajib dipilih.")
-	}
-	if form.TargetDocumentID == doc.ID {
-		return web.Invalid("target_document_id", "Dokumen tidak dapat berelasi dengan dirinya sendiri.")
-	}
-
-	ctx := r.Context()
-	target, err := model.Find[models.Document](ctx, form.TargetDocumentID)
-	if err != nil {
-		return web.Invalid("target_document_id", "Dokumen tujuan tidak ditemukan.")
-	}
-
-	dupCount, err := model.Query[models.DocumentRelation]().
-		WhereEq("source_document_id", doc.ID).
-		WhereEq("target_document_id", target.ID).
-		WhereEq("relation_type", relType).
-		Count(ctx)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if dupCount > 0 {
-		return web.Invalid("target_document_id", "Relasi dokumen dengan tujuan dan jenis relasi yang sama sudah ada.")
+	form, relType, target, invalidResp := validateRelationForm(r, doc.ID, 0)
+	if invalidResp != nil {
+		return invalidResp
 	}
 
 	now := time.Now()
@@ -224,16 +225,12 @@ func HandleStoreRelation(r *web.Request, redirectPattern string, guard TypeGuard
 		CreatedAt:        &now,
 		UpdatedAt:        &now,
 	}
-	if err := model.Create(ctx, &rel); err != nil {
+	if err := model.Create(r.Context(), &rel); err != nil {
 		return web.Fail(err)
 	}
 
 	inertia.Flash(r, "toast", "Relasi dokumen ditambahkan.")
 	return web.Redirect(fmt.Sprintf(redirectPattern, doc.ID))
-}
-
-func UpdateRelation(r *web.Request) *web.Response {
-	return HandleUpdateRelation(r, "/admin/documents/%d/edit", nil)
 }
 
 func HandleUpdateRelation(r *web.Request, redirectPattern string, guard TypeGuard) *web.Response {
@@ -247,10 +244,7 @@ func HandleUpdateRelation(r *web.Request, redirectPattern string, guard TypeGuar
 	}
 	ctx := r.Context()
 	rel, err := model.Find[models.DocumentRelation](ctx, relID)
-	if err != nil {
-		return web.Abort(http.StatusNotFound)
-	}
-	if !relationBelongsToDocument(rel, doc.ID) {
+	if err != nil || !relationBelongsToDocument(rel, doc.ID) {
 		return web.Abort(http.StatusNotFound)
 	}
 	if rel.SourceDocumentID != doc.ID {
@@ -260,39 +254,9 @@ func HandleUpdateRelation(r *web.Request, redirectPattern string, guard TypeGuar
 		return web.Invalid("relation_type", "Relasi lama tidak dapat diedit.")
 	}
 
-	var form relationForm
-	if err := r.BindInto(&form); err != nil {
-		return web.Fail(err)
-	}
-	relType := strings.TrimSpace(form.RelationType)
-	if !models.IsValidDocumentRelationType(relType) {
-		return web.Invalid("relation_type", "Jenis relasi tidak valid.")
-	}
-	if form.TargetDocumentID <= 0 {
-		return web.Invalid("target_document_id", "Dokumen tujuan wajib dipilih.")
-	}
-	if form.TargetDocumentID == doc.ID {
-		return web.Invalid("target_document_id", "Dokumen tidak dapat berelasi dengan dirinya sendiri.")
-	}
-
-	target, err := model.Find[models.Document](ctx, form.TargetDocumentID)
-	if err != nil {
-		return web.Invalid("target_document_id", "Dokumen tujuan tidak ditemukan.")
-	}
-
-	type countRow struct {
-		Total int64 `db:"total"`
-	}
-	dup, err := db.SelectOne[countRow](ctx, `
-		SELECT COUNT(*) AS total
-		FROM document_relations
-		WHERE source_document_id = ? AND target_document_id = ? AND relation_type = ? AND id <> ?
-	`, doc.ID, target.ID, relType, rel.ID)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if dup.Total > 0 {
-		return web.Invalid("target_document_id", "Relasi dokumen dengan tujuan dan jenis relasi yang sama sudah ada.")
+	form, relType, target, invalidResp := validateRelationForm(r, doc.ID, rel.ID)
+	if invalidResp != nil {
+		return invalidResp
 	}
 
 	now := time.Now()
@@ -311,10 +275,6 @@ func HandleUpdateRelation(r *web.Request, redirectPattern string, guard TypeGuar
 
 	inertia.Flash(r, "toast", "Relasi dokumen diperbarui.")
 	return web.Redirect(fmt.Sprintf(redirectPattern, doc.ID))
-}
-
-func DestroyRelation(r *web.Request) *web.Response {
-	return HandleDestroyRelation(r, "/admin/documents/%d/edit", nil)
 }
 
 func HandleDestroyRelation(r *web.Request, redirectPattern string, guard TypeGuard) *web.Response {
@@ -339,38 +299,24 @@ func HandleDestroyRelation(r *web.Request, redirectPattern string, guard TypeGua
 	return web.Redirect(fmt.Sprintf(redirectPattern, doc.ID))
 }
 
-func BulkDestroyRelations(r *web.Request) *web.Response {
-	return HandleBulkDestroyRelations(r, "/admin/documents/%d/edit", nil)
-}
-
 func HandleBulkDestroyRelations(r *web.Request, redirectPattern string, guard TypeGuard) *web.Response {
 	doc, abort := findGuardedDocument(r, guard)
 	if abort != nil {
 		return abort
 	}
-	var form struct {
-		IDs []int64 `json:"ids"`
-	}
-	if err := r.BindInto(&form); err != nil {
+	ids, err := bindPositiveIDs(r)
+	if err != nil {
 		return web.Fail(err)
 	}
-	if len(form.IDs) == 0 {
-		return web.Redirect(fmt.Sprintf(redirectPattern, doc.ID))
-	}
-
-	placeholders := make([]string, 0, len(form.IDs))
-	args := make([]any, 0, len(form.IDs)+2)
-	args = append(args, doc.ID, doc.ID)
-	for _, id := range form.IDs {
-		if id > 0 {
-			placeholders = append(placeholders, "?")
+	if len(ids) > 0 {
+		args := make([]any, 0, len(ids)+2)
+		args = append(args, doc.ID, doc.ID)
+		for _, id := range ids {
 			args = append(args, id)
 		}
-	}
-	if len(placeholders) > 0 {
 		query := fmt.Sprintf(
 			`DELETE FROM document_relations WHERE (source_document_id = ? OR target_document_id = ?) AND id IN (%s)`,
-			strings.Join(placeholders, ", "),
+			sqlPlaceholders(len(ids)),
 		)
 		if _, err := db.Exec(r.Context(), query, args...); err != nil {
 			return web.Fail(err)
@@ -379,6 +325,69 @@ func HandleBulkDestroyRelations(r *web.Request, redirectPattern string, guard Ty
 	}
 
 	return web.Redirect(fmt.Sprintf(redirectPattern, doc.ID))
+}
+
+func validateRelationForm(r *web.Request, docID, excludeID int64) (relationForm, string, models.Document, *web.Response) {
+	var form relationForm
+	if err := r.BindInto(&form); err != nil {
+		return form, "", models.Document{}, web.Fail(err)
+	}
+	relType := strings.TrimSpace(form.RelationType)
+	if !models.IsValidDocumentRelationType(relType) {
+		return form, "", models.Document{}, web.Invalid("relation_type", "Jenis relasi tidak valid.")
+	}
+	if form.TargetDocumentID <= 0 {
+		return form, "", models.Document{}, web.Invalid("target_document_id", "Dokumen tujuan wajib dipilih.")
+	}
+	if form.TargetDocumentID == docID {
+		return form, "", models.Document{}, web.Invalid("target_document_id", "Dokumen tidak dapat berelasi dengan dirinya sendiri.")
+	}
+
+	ctx := r.Context()
+	target, err := model.Find[models.Document](ctx, form.TargetDocumentID)
+	if err != nil {
+		return form, "", models.Document{}, web.Invalid("target_document_id", "Dokumen tujuan tidak ditemukan.")
+	}
+
+	type countRow struct {
+		Total int64 `db:"total"`
+	}
+	dup, err := db.SelectOne[countRow](ctx, `
+		SELECT COUNT(*) AS total
+		FROM document_relations
+		WHERE source_document_id = ? AND target_document_id = ? AND relation_type = ? AND id <> ?
+	`, docID, target.ID, relType, excludeID)
+	if err != nil {
+		return form, "", models.Document{}, web.Fail(err)
+	}
+	if dup.Total > 0 {
+		return form, "", models.Document{}, web.Invalid("target_document_id", "Relasi dokumen dengan tujuan dan jenis relasi yang sama sudah ada.")
+	}
+
+	return form, relType, target, nil
+}
+
+func bindPositiveIDs(r *web.Request) ([]int64, error) {
+	var form struct {
+		IDs []int64 `json:"ids"`
+	}
+	if err := r.BindInto(&form); err != nil {
+		return nil, err
+	}
+	ids := make([]int64, 0, len(form.IDs))
+	for _, id := range form.IDs {
+		if id > 0 {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+func sqlPlaceholders(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return strings.Repeat("?, ", n-1) + "?"
 }
 
 func relationBelongsToDocument(rel models.DocumentRelation, docID int64) bool {

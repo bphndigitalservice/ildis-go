@@ -100,10 +100,6 @@ func LoadDocumentStatuses(ctx context.Context, docID int64) ([]DocumentStatusIte
 	return items, nil
 }
 
-func StoreStatus(r *web.Request) *web.Response {
-	return HandleStoreStatus(r, "/admin/documents/%d/edit", nil)
-}
-
 func HandleStoreStatus(r *web.Request, redirectPattern string, guard TypeGuard) *web.Response {
 	doc, abort := findGuardedDocument(r, guard)
 	if abort != nil {
@@ -146,10 +142,6 @@ func HandleStoreStatus(r *web.Request, redirectPattern string, guard TypeGuard) 
 
 	inertia.Flash(r, "toast", "Relasi perubahan ditambahkan.")
 	return web.Redirect(fmt.Sprintf(redirectPattern, doc.ID))
-}
-
-func UpdateStatus(r *web.Request) *web.Response {
-	return HandleUpdateStatus(r, "/admin/documents/%d/edit", nil)
 }
 
 func HandleUpdateStatus(r *web.Request, redirectPattern string, guard TypeGuard) *web.Response {
@@ -212,10 +204,6 @@ func HandleUpdateStatus(r *web.Request, redirectPattern string, guard TypeGuard)
 	return web.Redirect(fmt.Sprintf(redirectPattern, doc.ID))
 }
 
-func DestroyStatus(r *web.Request) *web.Response {
-	return HandleDestroyStatus(r, "/admin/documents/%d/edit", nil)
-}
-
 func HandleDestroyStatus(r *web.Request, redirectPattern string, guard TypeGuard) *web.Response {
 	doc, abort := findGuardedDocument(r, guard)
 	if abort != nil {
@@ -244,42 +232,29 @@ func HandleDestroyStatus(r *web.Request, redirectPattern string, guard TypeGuard
 	return web.Redirect(fmt.Sprintf(redirectPattern, doc.ID))
 }
 
-func BulkDestroyStatuses(r *web.Request) *web.Response {
-	return HandleBulkDestroyStatuses(r, "/admin/documents/%d/edit", nil)
-}
-
 func HandleBulkDestroyStatuses(r *web.Request, redirectPattern string, guard TypeGuard) *web.Response {
 	doc, abort := findGuardedDocument(r, guard)
 	if abort != nil {
 		return abort
 	}
-	var form struct {
-		IDs []int64 `json:"ids"`
-	}
-	if err := r.BindInto(&form); err != nil {
+	ids, err := bindPositiveIDs(r)
+	if err != nil {
 		return web.Fail(err)
 	}
-	if len(form.IDs) == 0 {
+	if len(ids) == 0 {
 		return web.Redirect(fmt.Sprintf(redirectPattern, doc.ID))
 	}
 
-	placeholders := make([]string, 0, len(form.IDs))
-	args := make([]any, 0, len(form.IDs)+1)
+	args := make([]any, 0, len(ids)+1)
 	args = append(args, doc.ID)
-	for _, id := range form.IDs {
-		if id > 0 {
-			placeholders = append(placeholders, "?")
-			args = append(args, id)
-		}
-	}
-	if len(placeholders) == 0 {
-		return web.Redirect(fmt.Sprintf(redirectPattern, doc.ID))
+	for _, id := range ids {
+		args = append(args, id)
 	}
 
 	ctx := r.Context()
 	query := fmt.Sprintf(
 		`SELECT * FROM document_statuses WHERE document_id = ? AND id IN (%s)`,
-		strings.Join(placeholders, ", "),
+		sqlPlaceholders(len(ids)),
 	)
 	rows, err := db.Select[models.DocumentStatus](ctx, query, args...)
 	if err != nil {

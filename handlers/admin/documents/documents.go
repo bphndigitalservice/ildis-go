@@ -131,11 +131,21 @@ func RenderCreate(r *web.Request, fc FormContext) *web.Response {
 	})
 }
 
-func Store(r *web.Request) *web.Response {
-	return HandleStore(r, "/admin/documents", nil)
+type StoreRedirects struct {
+	Index   string
+	EditFmt string
+	Create  string
 }
 
-func HandleStore(r *web.Request, redirectTo string, guard TypeGuard) *web.Response {
+func Store(r *web.Request) *web.Response {
+	return HandleStore(r, StoreRedirects{
+		Index:   "/admin/documents",
+		EditFmt: "/admin/documents/%d/edit",
+		Create:  "/admin/documents/create",
+	}, nil)
+}
+
+func HandleStore(r *web.Request, redirects StoreRedirects, guard TypeGuard) *web.Response {
 	in, err := r.Validate[DocumentForm]()
 	if err != nil {
 		return web.Fail(err)
@@ -221,14 +231,11 @@ func HandleStore(r *web.Request, redirectTo string, guard TypeGuard) *web.Respon
 	inertia.Flash(r, "toast", documentSaveFlash(in.IsPublished))
 	switch strings.TrimSpace(in.AfterSave) {
 	case "edit":
-		if strings.HasPrefix(redirectTo, "/admin/legislation") {
-			return web.Redirect(fmt.Sprintf("/admin/legislation/documents/%d/edit", doc.ID))
-		}
-		return web.Redirect(fmt.Sprintf("/admin/documents/%d/edit", doc.ID))
+		return web.Redirect(fmt.Sprintf(redirects.EditFmt, doc.ID))
 	case "new":
-		return web.Redirect(redirectTo + "/create")
+		return web.Redirect(redirects.Create)
 	default:
-		return web.Redirect(redirectTo)
+		return web.Redirect(redirects.Index)
 	}
 }
 

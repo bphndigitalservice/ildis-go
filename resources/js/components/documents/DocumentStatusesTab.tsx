@@ -4,6 +4,7 @@ import { type FormEvent, useMemo, useState } from 'react';
 
 import { ConfirmDelete } from '@/components/ConfirmDelete';
 import { PublishedDocumentCombobox } from '@/components/documents/PublishedDocumentCombobox';
+import { BulkSelectionBar, RELATION_BADGE_CLASSES, useBulkSelection } from '@/components/documents/relation-shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,17 +39,6 @@ export interface ChangeTypeOption {
     color: string;
 }
 
-const CHANGE_COLOR_CLASSES: Record<string, string> = {
-    danger: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300',
-    warning: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
-    success: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-    info: 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300',
-    primary: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300',
-    gray: 'border-border bg-muted text-muted-foreground',
-    secondary: 'border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-300',
-    dark: 'border-zinc-500/40 bg-zinc-500/15 text-zinc-800 dark:text-zinc-200',
-};
-
 export function DocumentStatusesTab({
     documentId,
     relationsBaseUrl,
@@ -60,7 +50,6 @@ export function DocumentStatusesTab({
     statuses: DocumentStatusItem[];
     changeTypeOptions: ChangeTypeOption[];
 }) {
-    const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<DocumentStatusItem | null>(null);
     const [editingTitle, setEditingTitle] = useState('');
@@ -111,11 +100,7 @@ export function DocumentStatusesTab({
     }
 
     const visibleIds = useMemo(() => statuses.map((s) => s.id), [statuses]);
-    const validSelectedIds = useMemo(
-        () => selectedIds.filter((id) => visibleIds.includes(id)),
-        [selectedIds, visibleIds],
-    );
-    const allSelected = visibleIds.length > 0 && validSelectedIds.length === visibleIds.length;
+    const { validSelectedIds, allSelected, toggleAll, toggleOne, clearSelection } = useBulkSelection(visibleIds);
 
     function openCreateModal() {
         setEditing(null);
@@ -156,14 +141,6 @@ export function DocumentStatusesTab({
         }
     }
 
-    function toggleAll(checked: boolean) {
-        setSelectedIds(checked ? visibleIds : []);
-    }
-
-    function toggleOne(id: number, checked: boolean) {
-        setSelectedIds((prev) => (checked ? [...new Set([...prev, id])] : prev.filter((item) => item !== id)));
-    }
-
     return (
         <Card>
             <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -180,15 +157,11 @@ export function DocumentStatusesTab({
             </CardHeader>
 
             <CardContent className="flex flex-col gap-4">
-                {validSelectedIds.length > 0 ? (
-                    <div className="flex items-center justify-between gap-4 border border-border bg-muted/40 px-3 py-2 text-xs">
-                        <span>{validSelectedIds.length} relasi perubahan dipilih</span>
-                        <Button type="button" variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
-                            <TrashIcon data-icon="inline-start" />
-                            Hapus Terpilih
-                        </Button>
-                    </div>
-                ) : null}
+                <BulkSelectionBar
+                    count={validSelectedIds.length}
+                    label="relasi perubahan"
+                    onDelete={() => setBulkDeleteOpen(true)}
+                />
 
                 {statuses.length === 0 ? (
                     <p className="py-8 text-center text-sm text-muted-foreground">Belum ada relasi perubahan.</p>
@@ -226,7 +199,8 @@ export function DocumentStatusesTab({
                                             <Badge
                                                 variant="outline"
                                                 className={
-                                                    CHANGE_COLOR_CLASSES[color ?? 'gray'] ?? CHANGE_COLOR_CLASSES.gray
+                                                    RELATION_BADGE_CLASSES[color ?? 'gray'] ??
+                                                    RELATION_BADGE_CLASSES.gray
                                                 }
                                             >
                                                 {item.regulation_status || '-'}
@@ -409,7 +383,7 @@ export function DocumentStatusesTab({
                         { ids: validSelectedIds },
                         {
                             preserveScroll: true,
-                            onSuccess: () => setSelectedIds([]),
+                            onSuccess: () => clearSelection(),
                             onFinish: () => {
                                 setDeleting(false);
                                 setBulkDeleteOpen(false);

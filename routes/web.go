@@ -28,6 +28,7 @@ import (
 	pubpages "app/handlers/public/pages"
 	appsetup "app/handlers/setup"
 	"app/models"
+	legsvc "app/services/legislation"
 	"app/services/visitor"
 )
 
@@ -105,15 +106,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 			docs.Delete("/{id}", admindocs.Destroy).Name("admin.documents.destroy")
 			docs.Post("/{id}/attachments", admindocs.StoreAttachment).Name("admin.documents.attachments.store")
 			docs.Delete("/{id}/attachments/{attachmentId}", admindocs.DestroyAttachment).Name("admin.documents.attachments.destroy")
-			docs.Get("/{id}/relation-targets", admindocs.SearchRelationTargets).Name("admin.documents.relation_targets")
-			docs.Post("/{id}/relations", admindocs.StoreRelation).Name("admin.documents.relations.store")
-			docs.Put("/{id}/relations/{relationId}", admindocs.UpdateRelation).Name("admin.documents.relations.update")
-			docs.Delete("/{id}/relations/{relationId}", admindocs.DestroyRelation).Name("admin.documents.relations.destroy")
-			docs.Post("/{id}/relations/bulk-delete", admindocs.BulkDestroyRelations).Name("admin.documents.relations.bulk_destroy")
-			docs.Post("/{id}/statuses", admindocs.StoreStatus).Name("admin.documents.statuses.store")
-			docs.Put("/{id}/statuses/{statusId}", admindocs.UpdateStatus).Name("admin.documents.statuses.update")
-			docs.Delete("/{id}/statuses/{statusId}", admindocs.DestroyStatus).Name("admin.documents.statuses.destroy")
-			docs.Post("/{id}/statuses/bulk-delete", admindocs.BulkDestroyStatuses).Name("admin.documents.statuses.bulk_destroy")
+			admindocs.RelationScope{
+				RedirectEditFmt: "/admin/documents/%d/edit",
+			}.Register(docs, "", "admin.documents")
 		})
 
 		admin.Prefix("/legislation").Middleware(appauth.RequirePermission("legislation.manage")).Group(func(leg *routing.Router) {
@@ -126,15 +121,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 			leg.Delete("/documents/{id}", adminlegdocs.Destroy).Name("admin.legislation.documents.destroy")
 			leg.Post("/documents/{id}/attachments", adminlegdocs.StoreAttachment).Name("admin.legislation.documents.attachments.store")
 			leg.Delete("/documents/{id}/attachments/{attachmentId}", adminlegdocs.DestroyAttachment).Name("admin.legislation.documents.attachments.destroy")
-			leg.Get("/documents/{id}/relation-targets", adminlegdocs.SearchRelationTargets).Name("admin.legislation.documents.relation_targets")
-			leg.Post("/documents/{id}/relations", adminlegdocs.StoreRelation).Name("admin.legislation.documents.relations.store")
-			leg.Put("/documents/{id}/relations/{relationId}", adminlegdocs.UpdateRelation).Name("admin.legislation.documents.relations.update")
-			leg.Delete("/documents/{id}/relations/{relationId}", adminlegdocs.DestroyRelation).Name("admin.legislation.documents.relations.destroy")
-			leg.Post("/documents/{id}/relations/bulk-delete", adminlegdocs.BulkDestroyRelations).Name("admin.legislation.documents.relations.bulk_destroy")
-			leg.Post("/documents/{id}/statuses", adminlegdocs.StoreStatus).Name("admin.legislation.documents.statuses.store")
-			leg.Put("/documents/{id}/statuses/{statusId}", adminlegdocs.UpdateStatus).Name("admin.legislation.documents.statuses.update")
-			leg.Delete("/documents/{id}/statuses/{statusId}", adminlegdocs.DestroyStatus).Name("admin.legislation.documents.statuses.destroy")
-			leg.Post("/documents/{id}/statuses/bulk-delete", adminlegdocs.BulkDestroyStatuses).Name("admin.legislation.documents.statuses.bulk_destroy")
+			admindocs.RelationScope{
+				RedirectEditFmt: "/admin/legislation/documents/%d/edit",
+				Guard:           legsvc.IsLegislationTypeID,
+			}.Register(leg, "/documents", "admin.legislation.documents")
 			leg.Post("", adminleg.Store).Name("admin.legislation.store")
 			leg.Delete("/{id}", adminleg.Destroy).Name("admin.legislation.destroy")
 		})

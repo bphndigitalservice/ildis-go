@@ -53,11 +53,18 @@ func Create(r *web.Request) *web.Response {
 func Store(r *web.Request) *web.Response {
 	q := typeQuery{}
 	_ = r.QueryInto(&q)
-	redirectTo := "/admin/legislation"
+	indexURL := "/admin/legislation"
+	createURL := "/admin/legislation/create"
 	if q.TypeID > 0 {
-		redirectTo = "/admin/legislation?type_id=" + strconv.FormatInt(q.TypeID, 10)
+		qs := "?type_id=" + strconv.FormatInt(q.TypeID, 10)
+		indexURL += qs
+		createURL += qs
 	}
-	return admindocs.HandleStore(r, redirectTo, legsvc.IsLegislationTypeID)
+	return admindocs.HandleStore(r, admindocs.StoreRedirects{
+		Index:   indexURL,
+		EditFmt: "/admin/legislation/documents/%d/edit",
+		Create:  createURL,
+	}, legsvc.IsLegislationTypeID)
 }
 
 func Edit(r *web.Request) *web.Response {
@@ -96,42 +103,6 @@ func StoreAttachment(r *web.Request) *web.Response {
 
 func DestroyAttachment(r *web.Request) *web.Response {
 	return admindocs.HandleDestroyAttachment(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
-}
-
-func SearchRelationTargets(r *web.Request) *web.Response {
-	return admindocs.HandleSearchRelationTargets(r, legsvc.IsLegislationTypeID)
-}
-
-func StoreRelation(r *web.Request) *web.Response {
-	return admindocs.HandleStoreRelation(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
-}
-
-func UpdateRelation(r *web.Request) *web.Response {
-	return admindocs.HandleUpdateRelation(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
-}
-
-func DestroyRelation(r *web.Request) *web.Response {
-	return admindocs.HandleDestroyRelation(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
-}
-
-func BulkDestroyRelations(r *web.Request) *web.Response {
-	return admindocs.HandleBulkDestroyRelations(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
-}
-
-func StoreStatus(r *web.Request) *web.Response {
-	return admindocs.HandleStoreStatus(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
-}
-
-func UpdateStatus(r *web.Request) *web.Response {
-	return admindocs.HandleUpdateStatus(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
-}
-
-func DestroyStatus(r *web.Request) *web.Response {
-	return admindocs.HandleDestroyStatus(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
-}
-
-func BulkDestroyStatuses(r *web.Request) *web.Response {
-	return admindocs.HandleBulkDestroyStatuses(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
 }
 
 func safeLegislationRedirect(r *web.Request) string {
