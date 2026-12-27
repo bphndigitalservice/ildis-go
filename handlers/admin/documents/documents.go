@@ -251,6 +251,10 @@ func RenderEdit(r *web.Request, fc FormContext, guard TypeGuard) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	statuses, err := LoadDocumentStatuses(ctx, doc.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
 
 	publisherName := ""
 	if doc.PublisherID != nil {
@@ -284,6 +288,7 @@ func RenderEdit(r *web.Request, fc FormContext, guard TypeGuard) *web.Response {
 		"legal_status_name":     legalStatusName,
 		"attachments":           attachments,
 		"document_relations":    relations,
+		"document_statuses":     statuses,
 		"relation_type_options": models.DocumentRelationTypeOptions(),
 		"change_type_options":   models.DocumentChangeTypeOptions(),
 		"document_types":        types,

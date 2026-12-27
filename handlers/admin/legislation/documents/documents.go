@@ -118,6 +118,22 @@ func BulkDestroyRelations(r *web.Request) *web.Response {
 	return admindocs.HandleBulkDestroyRelations(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
 }
 
+func StoreStatus(r *web.Request) *web.Response {
+	return admindocs.HandleStoreStatus(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
+}
+
+func UpdateStatus(r *web.Request) *web.Response {
+	return admindocs.HandleUpdateStatus(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
+}
+
+func DestroyStatus(r *web.Request) *web.Response {
+	return admindocs.HandleDestroyStatus(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
+}
+
+func BulkDestroyStatuses(r *web.Request) *web.Response {
+	return admindocs.HandleBulkDestroyStatuses(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
+}
+
 func safeLegislationRedirect(r *web.Request) string {
 	ref := strings.TrimSpace(r.Header.Get("Referer"))
 	if ref == "" {
