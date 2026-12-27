@@ -1,11 +1,15 @@
 package documenttypes
 
 import (
+	"context"
+	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -21,6 +25,7 @@ type DocumentTypeForm struct {
 	Name         string `json:"name"`
 	Abbreviation string `json:"abbreviation"`
 	Status       string `json:"status"`
+	ReturnTo     string `json:"return_to"`
 }
 
 func (f *DocumentTypeForm) Rules() validation.Rules {
@@ -33,13 +38,46 @@ func (f *DocumentTypeForm) Rules() validation.Rules {
 }
 
 type DocumentTypeFilters struct {
-	Q       string `json:"q"`
-	PerPage int    `json:"per_page"`
+	Q        string `json:"q"`
+	ParentID string `json:"parent_id"`
+	Status   string `json:"status"`
+}
+
+type documentTypeItem struct {
+	ID               int64    `json:"id"`
+	Code             string   `json:"code"`
+	ParentID         *int64   `json:"parent_id"`
+	ParentName       string   `json:"parent_name"`
+	Name             string   `json:"name"`
+	Abbreviation     string   `json:"abbreviation"`
+	Status           *string  `json:"status"`
+	Depth            int      `json:"depth"`
+	Path             []string `json:"path"`
+	ChildrenCount    int      `json:"children_count"`
+	DescendantsCount int      `json:"descendants_count"`
+	DocumentsCount   int      `json:"documents_count"`
+}
+
+type documentTypeSummary struct {
+	Total       int `json:"total"`
+	RootCount   int `json:"root_count"`
+	SubCount    int `json:"sub_count"`
+	Published   int `json:"published"`
+	Unpublished int `json:"unpublished"`
 }
 
 type parentOption struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID       int64  `json:"id"`
+	ParentID *int64 `json:"parent_id"`
+	Code     string `json:"code"`
+	Name     string `json:"name"`
+	Depth    int    `json:"depth"`
+	Path     string `json:"path"`
+}
+
+type typeDocCount struct {
+	DocumentTypeID int64 `db:"document_type_id"`
+	Count          int   `db:"count"`
 }
 
 type legacyTypeQuery struct {
@@ -71,59 +109,46 @@ func redirectLegacyType(r *web.Request, suffix string) *web.Response {
 }
 
 func Index(r *web.Request) *web.Response {
+	ctx := r.Context()
 	filters := DocumentTypeFilters{}
 	if err := r.QueryInto(&filters); err != nil {
 		return web.Fail(err)
 	}
 	filters.Q = strings.TrimSpace(filters.Q)
+	filters.ParentID = strings.TrimSpace(filters.ParentID)
+	filters.Status = strings.TrimSpace(filters.Status)
 
-	query := model.Query[models.DocumentType]()
-	if filters.Q != "" {
-		q := filters.Q
-		query = query.WhereGroup(func(b *model.Builder[models.DocumentType]) *model.Builder[models.DocumentType] {
-			return b.WhereContains("name", q).
-				OrWhereLike("code", "%"+q+"%", false).
-				OrWhereLike("abbreviation", "%"+q+"%", false)
-		})
-	}
-
-	perPage := 20
-	if filters.PerPage >= 5 && filters.PerPage <= 100 {
-		perPage = filters.PerPage
-	}
-
-	page, err := query.OrderByDesc("id").Paginate(r, r.Page(perPage))
+	all, err := model.Query[models.DocumentType]().OrderBy("name").Get(ctx)
 	if err != nil {
 		return web.Fail(err)
 	}
-	page = page.WithQueryString()
 
-	parents, err := parentNames(r)
+	docCounts, err := loadDocumentCounts(ctx)
 	if err != nil {
 		return web.Fail(err)
 	}
-	parentOptionsList, err := parentOptions(r, 0)
-	if err != nil {
-		return web.Fail(err)
-	}
+
+	items := buildHierarchyItems(all, docCounts)
+	summary := buildSummary(items)
+	parentOptionsList := buildParentOptions(all, 0)
 
 	return inertia.Render("admin/document-types/Index", inertia.Props{
-		"document_types": page,
-		"parents":        parents,
+		"document_types": items,
+		"summary":        summary,
 		"parent_options": parentOptionsList,
 		"filters":        filters,
 	})
 }
 
 func Create(r *web.Request) *web.Response {
-	parents, err := parentOptions(r, 0)
+	all, err := model.Query[models.DocumentType]().OrderBy("name").Get(r.Context())
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	return inertia.Render("admin/document-types/Form", inertia.Props{
 		"document_type": nil,
-		"parents":       parents,
+		"parents":       buildParentOptions(all, 0),
 	})
 }
 
@@ -155,26 +180,65 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	inertia.Flash(r, "toast", "Tipe dokumen berhasil ditambahkan")
+	if strings.TrimSpace(in.ReturnTo) == "index" {
+		return web.Redirect("/admin/document-types")
+	}
+	if strings.TrimSpace(in.ReturnTo) == "parent" && item.ParentID != nil {
+		return web.Redirect("/admin/document-types/" + strconv.FormatInt(*item.ParentID, 10))
+	}
 	return web.Redirect("/admin/document-types/" + strconv.FormatInt(item.ID, 10))
 }
 
 func Show(r *web.Request) *web.Response {
+	ctx := r.Context()
 	item, resp := findType(r)
 	if resp != nil {
 		return resp
 	}
 
+	all, err := model.Query[models.DocumentType]().OrderBy("name").Get(ctx)
+	if err != nil {
+		return web.Fail(err)
+	}
+	docCounts, err := loadDocumentCounts(ctx)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	byID := make(map[int64]models.DocumentType, len(all))
+	for _, dt := range all {
+		byID[dt.ID] = dt
+	}
+
 	var parent *models.DocumentType
 	if item.ParentID != nil {
-		found, findErr := model.Find[models.DocumentType](r.Context(), *item.ParentID)
-		if findErr == nil {
+		if found, ok := byID[*item.ParentID]; ok {
 			parent = &found
 		}
 	}
 
+	ancestors := buildAncestors(byID, item.ParentID)
+	allItems := buildHierarchyItems(all, docCounts)
+	children := make([]documentTypeItem, 0)
+	for _, entry := range allItems {
+		if entry.ParentID != nil && *entry.ParentID == item.ID {
+			children = append(children, entry)
+		}
+	}
+
+	createdByName := resolveUserName(ctx, item.CreatedBy)
+	updatedByName := resolveUserName(ctx, item.UpdatedBy)
+
 	return inertia.Render("admin/document-types/Show", inertia.Props{
-		"document_type": item,
-		"parent":        parent,
+		"document_type":   item,
+		"parent":          parent,
+		"ancestors":       ancestors,
+		"children":        children,
+		"children_count":  len(children),
+		"documents_count": docCounts[item.ID],
+		"created_by_name": createdByName,
+		"updated_by_name": updatedByName,
+		"parent_options":  buildParentOptions(all, 0),
 	})
 }
 
@@ -184,14 +248,14 @@ func Edit(r *web.Request) *web.Response {
 		return resp
 	}
 
-	parents, err := parentOptions(r, item.ID)
+	all, err := model.Query[models.DocumentType]().OrderBy("name").Get(r.Context())
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	return inertia.Render("admin/document-types/Form", inertia.Props{
 		"document_type": item,
-		"parents":       parents,
+		"parents":       buildParentOptions(all, item.ID),
 	})
 }
 
@@ -223,6 +287,9 @@ func Update(r *web.Request) *web.Response {
 	}
 
 	inertia.Flash(r, "toast", "Tipe dokumen berhasil diubah")
+	if strings.TrimSpace(in.ReturnTo) == "index" {
+		return web.Redirect("/admin/document-types")
+	}
 	return web.Redirect("/admin/document-types/" + strconv.FormatInt(item.ID, 10))
 }
 
@@ -232,17 +299,17 @@ func Destroy(r *web.Request) *web.Response {
 		return resp
 	}
 
-	inUse, err := documentTypeInUse(r, item.ID)
+	childCount, docCount, err := documentTypeUsage(r, item.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if inUse {
-		inertia.Flash(r, "error", "Data Tipe Dokumen Tidak Dapat Dihapus Karena Dipakai Modul Lain")
+	if childCount > 0 || docCount > 0 {
+		inertia.Flash(r, "error", formatDeleteBlockedMessage(childCount, docCount))
 		return web.Redirect("/admin/document-types")
 	}
 
 	if err := model.Delete(r.Context(), item); err != nil {
-		inertia.Flash(r, "error", "Data Tipe Dokumen Tidak Dapat Dihapus Karena Dipakai Modul Lain")
+		inertia.Flash(r, "error", "Tipe dokumen tidak dapat dihapus karena masih digunakan oleh data lain.")
 		return web.Redirect("/admin/document-types")
 	}
 
@@ -262,32 +329,239 @@ func findType(r *web.Request) (*models.DocumentType, *web.Response) {
 	return &item, nil
 }
 
-func parentOptions(r *web.Request, excludeID int64) ([]parentOption, error) {
-	query := model.Query[models.DocumentType]().OrderBy("name")
-	if excludeID > 0 {
-		query = query.WhereNe("id", excludeID)
-	}
-	items, err := query.Get(r.Context())
+func loadDocumentCounts(ctx context.Context) (map[int64]int, error) {
+	rows, err := db.Select[typeDocCount](
+		ctx,
+		"SELECT document_type_id, COUNT(*) AS count FROM documents WHERE document_type_id IS NOT NULL GROUP BY document_type_id",
+	)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]parentOption, 0, len(items))
-	for _, item := range items {
-		out = append(out, parentOption{ID: item.ID, Name: item.Name})
+	out := make(map[int64]int, len(rows))
+	for _, row := range rows {
+		out[row.DocumentTypeID] = row.Count
 	}
 	return out, nil
 }
 
-func parentNames(r *web.Request) (map[string]string, error) {
-	items, err := model.Query[models.DocumentType]().Get(r.Context())
-	if err != nil {
-		return nil, err
+func buildHierarchyItems(all []models.DocumentType, docCounts map[int64]int) []documentTypeItem {
+	byID := make(map[int64]models.DocumentType, len(all))
+	for _, dt := range all {
+		byID[dt.ID] = dt
 	}
-	out := make(map[string]string, len(items))
+
+	childrenMap := make(map[int64][]models.DocumentType)
+	for _, dt := range all {
+		var parentKey int64
+		if dt.ParentID != nil && *dt.ParentID > 0 {
+			if _, ok := byID[*dt.ParentID]; ok && *dt.ParentID != dt.ID {
+				parentKey = *dt.ParentID
+			}
+		}
+		childrenMap[parentKey] = append(childrenMap[parentKey], dt)
+	}
+
+	for key := range childrenMap {
+		sort.Slice(childrenMap[key], func(i, j int) bool {
+			a, b := strings.ToLower(childrenMap[key][i].Name), strings.ToLower(childrenMap[key][j].Name)
+			if a != b {
+				return a < b
+			}
+			return childrenMap[key][i].ID < childrenMap[key][j].ID
+		})
+	}
+
+	descendantCounts := make(map[int64]int, len(all))
+	var countDescendants func(id int64, stack map[int64]bool) int
+	countDescendants = func(id int64, stack map[int64]bool) int {
+		if v, ok := descendantCounts[id]; ok {
+			return v
+		}
+		if stack[id] {
+			return 0
+		}
+		stack[id] = true
+		total := 0
+		for _, child := range childrenMap[id] {
+			total += 1 + countDescendants(child.ID, stack)
+		}
+		delete(stack, id)
+		descendantCounts[id] = total
+		return total
+	}
+	for _, dt := range all {
+		countDescendants(dt.ID, make(map[int64]bool))
+	}
+
+	out := make([]documentTypeItem, 0, len(all))
+	visited := make(map[int64]bool, len(all))
+
+	var walk func(parentID int64, depth int, path []string)
+	walk = func(parentID int64, depth int, path []string) {
+		for _, dt := range childrenMap[parentID] {
+			if visited[dt.ID] {
+				continue
+			}
+			visited[dt.ID] = true
+
+			parentName := ""
+			if dt.ParentID != nil {
+				if p, ok := byID[*dt.ParentID]; ok {
+					parentName = p.Name
+				}
+			}
+
+			pathCopy := make([]string, len(path))
+			copy(pathCopy, path)
+
+			out = append(out, documentTypeItem{
+				ID:               dt.ID,
+				Code:             dt.Code,
+				ParentID:         dt.ParentID,
+				ParentName:       parentName,
+				Name:             dt.Name,
+				Abbreviation:     dt.Abbreviation,
+				Status:           dt.Status,
+				Depth:            depth,
+				Path:             pathCopy,
+				ChildrenCount:    len(childrenMap[dt.ID]),
+				DescendantsCount: descendantCounts[dt.ID],
+				DocumentsCount:   docCounts[dt.ID],
+			})
+
+			nextPath := append(pathCopy, dt.Name)
+			walk(dt.ID, depth+1, nextPath)
+		}
+	}
+
+	walk(0, 0, nil)
+
+	for _, dt := range all {
+		if visited[dt.ID] {
+			continue
+		}
+		visited[dt.ID] = true
+		parentName := ""
+		if dt.ParentID != nil {
+			if p, ok := byID[*dt.ParentID]; ok {
+				parentName = p.Name
+			}
+		}
+		out = append(out, documentTypeItem{
+			ID:               dt.ID,
+			Code:             dt.Code,
+			ParentID:         dt.ParentID,
+			ParentName:       parentName,
+			Name:             dt.Name,
+			Abbreviation:     dt.Abbreviation,
+			Status:           dt.Status,
+			Depth:            0,
+			Path:             nil,
+			ChildrenCount:    len(childrenMap[dt.ID]),
+			DescendantsCount: descendantCounts[dt.ID],
+			DocumentsCount:   docCounts[dt.ID],
+		})
+	}
+
+	return out
+}
+
+func buildSummary(items []documentTypeItem) documentTypeSummary {
+	s := documentTypeSummary{Total: len(items)}
 	for _, item := range items {
-		out[strconv.FormatInt(item.ID, 10)] = item.Name
+		if item.ParentID == nil {
+			s.RootCount++
+		} else {
+			s.SubCount++
+		}
+		if item.Status != nil && *item.Status == "Publish" {
+			s.Published++
+		} else {
+			s.Unpublished++
+		}
 	}
-	return out, nil
+	return s
+}
+
+func buildParentOptions(all []models.DocumentType, excludeID int64) []parentOption {
+	excluded := make(map[int64]bool)
+	if excludeID > 0 {
+		childrenByParent := make(map[int64][]int64)
+		for _, dt := range all {
+			if dt.ParentID != nil && *dt.ParentID > 0 {
+				childrenByParent[*dt.ParentID] = append(childrenByParent[*dt.ParentID], dt.ID)
+			}
+		}
+		queue := []int64{excludeID}
+		for len(queue) > 0 {
+			curr := queue[0]
+			queue = queue[1:]
+			if excluded[curr] {
+				continue
+			}
+			excluded[curr] = true
+			queue = append(queue, childrenByParent[curr]...)
+		}
+	}
+
+	ordered := buildHierarchyItems(all, nil)
+	out := make([]parentOption, 0, len(ordered))
+	for _, item := range ordered {
+		if excluded[item.ID] {
+			continue
+		}
+		pathLabel := item.Name
+		if len(item.Path) > 0 {
+			pathLabel = strings.Join(append(append([]string{}, item.Path...), item.Name), " / ")
+		}
+		out = append(out, parentOption{
+			ID:       item.ID,
+			ParentID: item.ParentID,
+			Code:     item.Code,
+			Name:     item.Name,
+			Depth:    item.Depth,
+			Path:     pathLabel,
+		})
+	}
+	return out
+}
+
+func buildAncestors(byID map[int64]models.DocumentType, parentID *int64) []parentOption {
+	chain := make([]parentOption, 0)
+	visited := make(map[int64]bool)
+	curr := parentID
+	for curr != nil && *curr > 0 && !visited[*curr] {
+		visited[*curr] = true
+		p, ok := byID[*curr]
+		if !ok {
+			break
+		}
+		chain = append(chain, parentOption{
+			ID:       p.ID,
+			ParentID: p.ParentID,
+			Code:     p.Code,
+			Name:     p.Name,
+		})
+		curr = p.ParentID
+	}
+	for i, j := 0, len(chain)-1; i < j; i, j = i+1, j-1 {
+		chain[i], chain[j] = chain[j], chain[i]
+	}
+	return chain
+}
+
+func resolveUserName(ctx context.Context, userID *int64) string {
+	if userID == nil || *userID <= 0 {
+		return ""
+	}
+	user, err := model.Find[models.User](ctx, *userID)
+	if err != nil {
+		return ""
+	}
+	if strings.TrimSpace(user.Name) != "" {
+		return user.Name
+	}
+	return user.Username
 }
 
 func normalizeParent(r *web.Request, in *DocumentTypeForm, selfID int64) *web.Response {
@@ -300,26 +574,74 @@ func normalizeParent(r *web.Request, in *DocumentTypeForm, selfID int64) *web.Re
 	if selfID > 0 && *in.ParentID == selfID {
 		return web.Invalid("parent_id", "Tipe dokumen tidak boleh menjadi induk dirinya sendiri.")
 	}
-	if _, err := model.Find[models.DocumentType](r.Context(), *in.ParentID); err != nil {
+
+	all, err := model.Query[models.DocumentType]().Get(r.Context())
+	if err != nil {
+		return web.Fail(err)
+	}
+	byID := make(map[int64]models.DocumentType, len(all))
+	for _, dt := range all {
+		byID[dt.ID] = dt
+	}
+
+	target, ok := byID[*in.ParentID]
+	if !ok {
 		return web.Invalid("parent_id", "Induk tipe dokumen tidak ditemukan.")
 	}
+
+	if selfID > 0 {
+		visited := map[int64]bool{target.ID: true}
+		curr := target.ParentID
+		for curr != nil && *curr > 0 {
+			if *curr == selfID {
+				return web.Invalid("parent_id", "Induk yang dipilih akan membentuk hierarki melingkar.")
+			}
+			if visited[*curr] {
+				break
+			}
+			visited[*curr] = true
+			next, exists := byID[*curr]
+			if !exists {
+				break
+			}
+			curr = next.ParentID
+		}
+	}
+
 	return nil
 }
 
-func documentTypeInUse(r *web.Request, id int64) (bool, error) {
+func documentTypeUsage(r *web.Request, id int64) (int, int, error) {
 	childCount, err := model.Query[models.DocumentType]().WhereEq("parent_id", id).Count(r.Context())
 	if err != nil {
-		return false, err
+		return 0, 0, err
 	}
-	if childCount > 0 {
-		return true, nil
-	}
-
 	docCount, err := model.Query[models.Document]().WhereEq("document_type_id", id).Count(r.Context())
 	if err != nil {
-		return false, err
+		return 0, 0, err
 	}
-	return docCount > 0, nil
+	return childCount, docCount, nil
+}
+
+func formatDeleteBlockedMessage(childCount, docCount int) string {
+	switch {
+	case childCount > 0 && docCount > 0:
+		return fmt.Sprintf(
+			"Tipe dokumen tidak dapat dihapus karena masih memiliki %d sub-tipe dan %d dokumen terkait.",
+			childCount,
+			docCount,
+		)
+	case childCount > 0:
+		return fmt.Sprintf(
+			"Tipe dokumen tidak dapat dihapus karena masih memiliki %d sub-tipe. Pindahkan atau hapus sub-tipe terlebih dahulu.",
+			childCount,
+		)
+	default:
+		return fmt.Sprintf(
+			"Tipe dokumen tidak dapat dihapus karena masih digunakan oleh %d dokumen.",
+			docCount,
+		)
+	}
 }
 
 func optStr(s string) *string {

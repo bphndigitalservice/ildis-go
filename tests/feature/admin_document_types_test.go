@@ -147,8 +147,11 @@ func TestAdminDocumentTypesCrudSearchAndDeleteGuard(t *testing.T) {
 		AssertOK().
 		AssertInertia("admin/document-types/Index").
 		AssertProp("filters.q", "UUD").
-		AssertProp("document_types.total", float64(1)).
-		AssertProp("document_types.data.0.name", "Undang-Undang Dasar")
+		AssertProp("summary.total", float64(2)).
+		AssertProp("document_types.0.name", "Peraturan Perundang-undangan").
+		AssertProp("document_types.0.children_count", float64(1)).
+		AssertProp("document_types.1.name", "Undang-Undang Dasar").
+		AssertProp("document_types.1.depth", float64(1))
 
 	doc := models.Document{
 		DocumentTypeCode: models.DocumentTypeRegulation,
@@ -196,6 +199,41 @@ func TestAdminDocumentTypesRejectSelfParentAndChildDelete(t *testing.T) {
 		"abbreviation": {"MH"},
 		"status":       {"Publish"},
 	}).AssertInvalid("parent_id")
+
+	grandchild := models.DocumentType{Code: "BUKU-REF", ParentID: &child.ID, Name: "Buku Referensi", Abbreviation: "BR", IsIntegrated: true}
+	if err := model.Create(ctx, &grandchild); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&adminUser).Put(fmt.Sprintf("/admin/document-types/%d", root.ID), url.Values{
+		"code":         {"MONOGRAFI"},
+		"parent_id":    {fmt.Sprintf("%d", child.ID)},
+		"name":         {"Monografi Hukum"},
+		"abbreviation": {"MH"},
+		"status":       {"Publish"},
+	}).AssertInvalid("parent_id")
+
+	client.ActingAs(&adminUser).Put(fmt.Sprintf("/admin/document-types/%d", root.ID), url.Values{
+		"code":         {"MONOGRAFI"},
+		"parent_id":    {fmt.Sprintf("%d", grandchild.ID)},
+		"name":         {"Monografi Hukum"},
+		"abbreviation": {"MH"},
+		"status":       {"Publish"},
+	}).AssertInvalid("parent_id")
+
+	client.ActingAs(&adminUser).Post("/admin/document-types", url.Values{
+		"code":         {"JURNAL"},
+		"parent_id":    {fmt.Sprintf("%d", root.ID)},
+		"name":         {"Jurnal Hukum"},
+		"abbreviation": {"JH"},
+		"status":       {"Publish"},
+		"return_to":    {"index"},
+	}).AssertRedirect("/admin/document-types")
+
+	client.ActingAs(&adminUser).Get(fmt.Sprintf("/admin/document-types/%d", root.ID)).
+		AssertOK().
+		AssertInertia("admin/document-types/Show").
+		AssertProp("children_count", float64(2))
 
 	client.ActingAs(&adminUser).Delete(fmt.Sprintf("/admin/document-types/%d", root.ID)).
 		AssertRedirect("/admin/document-types")
