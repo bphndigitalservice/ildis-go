@@ -363,7 +363,9 @@ export default function DocumentFormPage({
                         </TabsTrigger>
                     </TabsList>
 
-                    <TabsContent value="detail">{detailGrid}</TabsContent>
+                    <TabsContent value="detail" keepMounted>
+                        {detailGrid}
+                    </TabsContent>
 
                     <TabsContent value="relations">
                         <DocumentRelationsTab

@@ -77,10 +77,33 @@ export function DocumentStatusesTab({
     const colorByStatus = useMemo(() => {
         const map = new Map<string, string>();
         for (const opt of changeTypeOptions) {
-            map.set(opt.value, opt.color);
+            map.set(opt.value.toLowerCase(), opt.color);
+            map.set(opt.label.toLowerCase(), opt.color);
         }
         return map;
     }, [changeTypeOptions]);
+
+    function resolveCanonicalStatus(raw: string): string {
+        const trimmed = raw.trim();
+        if (!trimmed) return changeTypeOptions[0]?.value ?? 'Mencabut';
+        const lower = trimmed.toLowerCase();
+        const direct = changeTypeOptions.find(
+            (opt) => opt.value.toLowerCase() === lower || opt.label.toLowerCase() === lower,
+        );
+        if (direct) return direct.value;
+
+        const aliasMap: Record<string, string> = {
+            dicabut: 'Dicabut Dengan',
+            ditetapkan: 'Ditetapkan Dengan',
+            diubah: 'Diubah Dengan',
+        };
+        const aliased = aliasMap[lower];
+        if (aliased) {
+            const matched = changeTypeOptions.find((opt) => opt.value.toLowerCase() === aliased.toLowerCase());
+            if (matched) return matched.value;
+        }
+        return trimmed;
+    }
 
     const visibleIds = useMemo(() => statuses.map((s) => s.id), [statuses]);
     const validSelectedIds = useMemo(
@@ -106,7 +129,7 @@ export function DocumentStatusesTab({
         setEditingTitle(item.target_title);
         form.clearErrors();
         form.setData({
-            regulation_status: item.regulation_status || (changeTypeOptions[0]?.value ?? 'Mencabut'),
+            regulation_status: resolveCanonicalStatus(item.regulation_status),
             target_document_id: item.target_document_id ?? 0,
             note: item.note ?? '',
         });
@@ -183,7 +206,8 @@ export function DocumentStatusesTab({
                         </TableHeader>
                         <TableBody>
                             {statuses.map((item) => {
-                                const color = colorByStatus.get(item.regulation_status);
+                                const canonicalStatus = resolveCanonicalStatus(item.regulation_status);
+                                const color = colorByStatus.get(canonicalStatus.toLowerCase());
                                 return (
                                     <TableRow key={item.id}>
                                         <TableCell>
