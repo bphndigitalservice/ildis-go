@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -413,7 +414,7 @@ func HandleUpdate(r *web.Request, redirectEditFmt string, guard TypeGuard) *web.
 }
 
 func Destroy(r *web.Request) *web.Response {
-	return HandleDestroy(r, "/admin/documents", "Dokumen dihapus. Halaman dan berkas tidak lagi tersedia.", nil)
+	return HandleDestroy(r, SafeRedirect(r, "/admin/documents"), "Dokumen dihapus. Halaman dan berkas tidak lagi tersedia.", nil)
 }
 
 func HandleDestroy(r *web.Request, redirectTo, flashMsg string, guard TypeGuard) *web.Response {
@@ -435,6 +436,31 @@ func HandleDestroy(r *web.Request, redirectTo, flashMsg string, guard TypeGuard)
 
 	inertia.Flash(r, "toast", flashMsg)
 	return web.Redirect(redirectTo)
+}
+
+func TogglePublish(r *web.Request) *web.Response {
+	return HandleTogglePublish(r, SafeRedirect(r, "/admin/documents"), nil)
+}
+
+func SafeRedirect(r *web.Request, fallbackPrefix string) string {
+	ref := strings.TrimSpace(r.Header.Get("Referer"))
+	if ref == "" {
+		return fallbackPrefix
+	}
+	parsed, err := url.Parse(ref)
+	if err != nil {
+		return fallbackPrefix
+	}
+	if parsed.Host != "" && !strings.EqualFold(parsed.Host, r.Host) {
+		return fallbackPrefix
+	}
+	if parsed.Path != fallbackPrefix && !strings.HasPrefix(parsed.Path, fallbackPrefix+"/") {
+		return fallbackPrefix
+	}
+	if parsed.RawQuery != "" {
+		return parsed.Path + "?" + parsed.RawQuery
+	}
+	return parsed.Path
 }
 
 func HandleTogglePublish(r *web.Request, redirectTo string, guard TypeGuard) *web.Response {

@@ -64,6 +64,12 @@ func TestAdminDocumentsIndexPaginatesSearchesNomorAndFlashes(t *testing.T) {
 		AssertInertia("admin/documents/Index").
 		AssertProp("filters.status", "draft")
 
+	client.ActingAs(&adminUser).Get("/admin/documents?sort=title_asc").
+		AssertOK().
+		AssertInertia("admin/documents/Index").
+		AssertProp("filters.sort", "title_asc").
+		AssertProp("documents.data.0.title", "Dokumen Katalog 01")
+
 	client.ActingAs(&adminUser).Upload("/admin/documents", url.Values{
 		"document_type_code": {"1"},
 		"title":              {"Peraturan Uji Flash Draft"},
@@ -78,4 +84,19 @@ func TestAdminDocumentsIndexPaginatesSearchesNomorAndFlashes(t *testing.T) {
 	}).AssertRedirect("/admin/documents").
 		AssertInertia("admin/documents/Index").
 		AssertFlash("toast", "Dokumen disimpan sebagai Draft. Berkas belum tampil di portal publik.")
+
+	client.ActingAs(&adminUser).Get("/admin/documents?year=2026").
+		AssertOK().
+		AssertInertia("admin/documents/Index").
+		AssertPropCount("documents.data", 1).
+		AssertProp("documents.data.0.legal_status", "Berlaku").
+		AssertProp("documents.data.0.attachment_count", 1)
+
+	createdDoc, err := model.Query[models.Document]().WhereEq("title", "Peraturan Uji Flash Draft").First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.ActingAs(&adminUser).Post(fmt.Sprintf("/admin/documents/%d/toggle-publish", createdDoc.ID), url.Values{}).
+		AssertRedirect("/admin/documents").
+		AssertFlash("toast", "Dokumen berhasil diverifikasi dan dipublikasikan")
 }

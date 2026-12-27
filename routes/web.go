@@ -103,6 +103,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 			docs.Post("", admindocs.Store).Name("admin.documents.store")
 			docs.Get("/{id}/edit", admindocs.Edit).Name("admin.documents.edit")
 			docs.Put("/{id}", admindocs.Update).Name("admin.documents.update")
+			docs.Post("/{id}/toggle-publish", admindocs.TogglePublish).Name("admin.documents.toggle")
 			docs.Delete("/{id}", admindocs.Destroy).Name("admin.documents.destroy")
 			docs.Post("/{id}/attachments", admindocs.StoreAttachment).Name("admin.documents.attachments.store")
 			docs.Delete("/{id}/attachments/{attachmentId}", admindocs.DestroyAttachment).Name("admin.documents.attachments.destroy")

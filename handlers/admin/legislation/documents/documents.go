@@ -1,7 +1,6 @@
 package documents
 
 import (
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -90,11 +89,11 @@ func Update(r *web.Request) *web.Response {
 }
 
 func TogglePublish(r *web.Request) *web.Response {
-	return admindocs.HandleTogglePublish(r, safeLegislationRedirect(r), legsvc.IsLegislationTypeID)
+	return admindocs.HandleTogglePublish(r, admindocs.SafeRedirect(r, "/admin/legislation"), legsvc.IsLegislationTypeID)
 }
 
 func Destroy(r *web.Request) *web.Response {
-	return admindocs.HandleDestroy(r, safeLegislationRedirect(r), "Dokumen pembentukan PUU berhasil dihapus", legsvc.IsLegislationTypeID)
+	return admindocs.HandleDestroy(r, admindocs.SafeRedirect(r, "/admin/legislation"), "Dokumen pembentukan PUU berhasil dihapus", legsvc.IsLegislationTypeID)
 }
 
 func StoreAttachment(r *web.Request) *web.Response {
@@ -103,25 +102,4 @@ func StoreAttachment(r *web.Request) *web.Response {
 
 func DestroyAttachment(r *web.Request) *web.Response {
 	return admindocs.HandleDestroyAttachment(r, "/admin/legislation/documents/%d/edit", legsvc.IsLegislationTypeID)
-}
-
-func safeLegislationRedirect(r *web.Request) string {
-	ref := strings.TrimSpace(r.Header.Get("Referer"))
-	if ref == "" {
-		return "/admin/legislation"
-	}
-	parsed, err := url.Parse(ref)
-	if err != nil {
-		return "/admin/legislation"
-	}
-	if parsed.Host != "" && !strings.EqualFold(parsed.Host, r.Host) {
-		return "/admin/legislation"
-	}
-	if !strings.HasPrefix(parsed.Path, "/admin/legislation") {
-		return "/admin/legislation"
-	}
-	if parsed.RawQuery != "" {
-		return parsed.Path + "?" + parsed.RawQuery
-	}
-	return parsed.Path
 }
