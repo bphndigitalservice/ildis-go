@@ -2,13 +2,14 @@ package documents
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -171,7 +172,7 @@ func HandleStore(r *web.Request, redirects StoreRedirects, guard TypeGuard) *web
 	if invalid := validateLegacyFields(in, true); invalid != nil {
 		return invalid
 	}
-	now := time.Now()
+	now := date.Now(ctx)
 	userID := models.CurrentUserID(r)
 
 	doc := models.Document{
@@ -193,6 +194,7 @@ func HandleStore(r *web.Request, redirects StoreRedirects, guard TypeGuard) *web
 		UpdatedAt:        &now,
 	}
 
+	var uploadedKeys []string
 	if err := db.Transaction(ctx, func(txCtx context.Context) error {
 		if err := applyPublisher(txCtx, &doc, in.Publisher); err != nil {
 			return err
@@ -206,13 +208,25 @@ func HandleStore(r *web.Request, redirects StoreRedirects, guard TypeGuard) *web
 		if err := saveTypeDetails(txCtx, doc, in, userID); err != nil {
 			return err
 		}
-		if err := storeDocumentFile(txCtx, doc, in.File, in.AttachmentTitle, userID, now); err != nil {
+		docKey, err := storeDocumentFile(txCtx, doc, in.File, in.AttachmentTitle, userID, now)
+		if docKey != "" {
+			uploadedKeys = append(uploadedKeys, docKey)
+		}
+		if err != nil {
 			return err
 		}
-		if err := storeAbstractFile(txCtx, &doc, in.AbstractFile, userID, now); err != nil {
+		absKey, err := storeAbstractFile(txCtx, &doc, in.AbstractFile, userID, now)
+		if absKey != "" {
+			uploadedKeys = append(uploadedKeys, absKey)
+		}
+		if err != nil {
 			return err
 		}
-		if err := storeCoverFile(txCtx, &doc, in.CoverFile); err != nil {
+		coverKey, err := storeCoverFile(txCtx, &doc, in.CoverFile)
+		if coverKey != "" {
+			uploadedKeys = append(uploadedKeys, coverKey)
+		}
+		if err != nil {
 			return err
 		}
 		baseSlug := slug.Build(doc.Title, "", in.RegulationNumber, in.PublicationYear, slug.DefaultMaxLen)
@@ -229,6 +243,7 @@ func HandleStore(r *web.Request, redirects StoreRedirects, guard TypeGuard) *web
 		}
 		return logActivity(txCtx, &doc.ID, "documents", "create", fmt.Sprintf("Created document #%d: %s", doc.ID, doc.Title), userID)
 	}); err != nil {
+		cleanupUploadedKeys(ctx, uploadedKeys)
 		return web.Fail(err)
 	}
 
@@ -253,10 +268,22 @@ func RenderEdit(r *web.Request, fc FormContext, guard TypeGuard) *web.Response {
 		return abort
 	}
 	ctx := r.Context()
-	reg, _ := db.SelectOne[models.DocumentRegulation](ctx, `SELECT * FROM document_regulations WHERE document_id = ?`, doc.ID)
-	pub, _ := db.SelectOne[models.DocumentPublication](ctx, `SELECT * FROM document_publications WHERE document_id = ?`, doc.ID)
-	court, _ := db.SelectOne[models.DocumentCourtDecision](ctx, `SELECT * FROM document_court_decisions WHERE document_id = ?`, doc.ID)
-	attachments, _ := model.Query[models.DocumentAttachment]().WhereEq("document_id", doc.ID).OrderBy("id").Get(ctx)
+	reg, err := db.SelectOne[models.DocumentRegulation](ctx, `SELECT * FROM document_regulations WHERE document_id = ?`, doc.ID)
+	if err != nil && !db.IsNotFound(err) {
+		return web.Fail(err)
+	}
+	pub, err := db.SelectOne[models.DocumentPublication](ctx, `SELECT * FROM document_publications WHERE document_id = ?`, doc.ID)
+	if err != nil && !db.IsNotFound(err) {
+		return web.Fail(err)
+	}
+	court, err := db.SelectOne[models.DocumentCourtDecision](ctx, `SELECT * FROM document_court_decisions WHERE document_id = ?`, doc.ID)
+	if err != nil && !db.IsNotFound(err) {
+		return web.Fail(err)
+	}
+	attachments, err := model.Query[models.DocumentAttachment]().WhereEq("document_id", doc.ID).OrderBy("id").Get(ctx)
+	if err != nil {
+		return web.Fail(err)
+	}
 	types, err := documentTypeOptions(ctx)
 	if err != nil {
 		return web.Fail(err)
@@ -362,7 +389,7 @@ func HandleUpdate(r *web.Request, redirectEditFmt string, guard TypeGuard) *web.
 		return invalid
 	}
 
-	now := time.Now()
+	now := date.Now(ctx)
 	userID := models.CurrentUserID(r)
 	doc.DocumentTypeCode = in.DocumentTypeCode
 	doc.DocumentTypeID = typeID
@@ -378,6 +405,7 @@ func HandleUpdate(r *web.Request, redirectEditFmt string, guard TypeGuard) *web.
 	doc.UpdatedBy = userID
 	doc.UpdatedAt = &now
 
+	var uploadedKeys []string
 	if err := db.Transaction(ctx, func(txCtx context.Context) error {
 		if err := applyPublisher(txCtx, &doc, in.Publisher); err != nil {
 			return err
@@ -397,14 +425,26 @@ func HandleUpdate(r *web.Request, redirectEditFmt string, guard TypeGuard) *web.
 			return err
 		}
 		if in.File != nil {
-			if err := storeDocumentFile(txCtx, doc, in.File, in.AttachmentTitle, userID, now); err != nil {
+			docKey, err := storeDocumentFile(txCtx, doc, in.File, in.AttachmentTitle, userID, now)
+			if docKey != "" {
+				uploadedKeys = append(uploadedKeys, docKey)
+			}
+			if err != nil {
 				return err
 			}
 		}
-		if err := storeAbstractFile(txCtx, &doc, in.AbstractFile, userID, now); err != nil {
+		absKey, err := storeAbstractFile(txCtx, &doc, in.AbstractFile, userID, now)
+		if absKey != "" {
+			uploadedKeys = append(uploadedKeys, absKey)
+		}
+		if err != nil {
 			return err
 		}
-		if err := storeCoverFile(txCtx, &doc, in.CoverFile); err != nil {
+		coverKey, err := storeCoverFile(txCtx, &doc, in.CoverFile)
+		if coverKey != "" {
+			uploadedKeys = append(uploadedKeys, coverKey)
+		}
+		if err != nil {
 			return err
 		}
 		if err := model.Save(txCtx, &doc); err != nil {
@@ -415,6 +455,7 @@ func HandleUpdate(r *web.Request, redirectEditFmt string, guard TypeGuard) *web.
 		}
 		return logActivity(txCtx, &doc.ID, "documents", "update", fmt.Sprintf("Updated document #%d", doc.ID), userID)
 	}); err != nil {
+		cleanupUploadedKeys(ctx, uploadedKeys)
 		return web.Fail(err)
 	}
 
@@ -478,7 +519,7 @@ func HandleTogglePublish(r *web.Request, redirectTo string, guard TypeGuard) *we
 		return abort
 	}
 	ctx := r.Context()
-	now := time.Now()
+	now := date.Now(ctx)
 	userID := models.CurrentUserID(r)
 	doc.IsPublished = !doc.IsPublished
 	doc.UpdatedBy = userID
@@ -539,14 +580,22 @@ func HandleStoreAttachment(r *web.Request, redirectEditFmt string, guard TypeGua
 		return web.Invalid("file", "Pilih berkas PDF lampiran terlebih dahulu.")
 	}
 
-	now := time.Now()
-	if err := storeDocumentFile(ctx, doc, form.File, form.Title, models.CurrentUserID(r), now); err != nil {
+	now := date.Now(ctx)
+	var uploadedKey string
+	if err := db.Transaction(ctx, func(txCtx context.Context) error {
+		var err error
+		uploadedKey, err = storeDocumentFile(txCtx, doc, form.File, form.Title, models.CurrentUserID(r), now)
+		return err
+	}); err != nil {
+		cleanupUploadedKeys(ctx, []string{uploadedKey})
 		return web.Fail(err)
 	}
 
 	inertia.Flash(r, "toast", "Lampiran diunggah.")
 	return web.Redirect(fmt.Sprintf(redirectEditFmt, doc.ID))
 }
+
+var errLastAttachment = errors.New("last attachment")
 
 func DestroyAttachment(r *web.Request) *web.Response {
 	return HandleDestroyAttachment(r, "/admin/documents/%d/edit", nil)
@@ -567,18 +616,27 @@ func HandleDestroyAttachment(r *web.Request, redirectEditFmt string, guard TypeG
 	if err != nil || att.DocumentID != doc.ID {
 		return web.Abort(http.StatusNotFound)
 	}
-	count, err := model.Query[models.DocumentAttachment]().WhereEq("document_id", doc.ID).Count(ctx)
-	if err != nil {
+
+	if err := db.Transaction(ctx, func(txCtx context.Context) error {
+		if _, err := db.Exec(txCtx, `SELECT id FROM documents WHERE id = ? FOR UPDATE`, doc.ID); err != nil {
+			return err
+		}
+		count, err := model.Query[models.DocumentAttachment]().WhereEq("document_id", doc.ID).Count(txCtx)
+		if err != nil {
+			return err
+		}
+		if count <= 1 {
+			return errLastAttachment
+		}
+		return model.Delete(txCtx, &att)
+	}); err != nil {
+		if errors.Is(err, errLastAttachment) {
+			return web.Invalid("file", "File dokumen hukum wajib ada.")
+		}
 		return web.Fail(err)
-	}
-	if count <= 1 {
-		return web.Invalid("file", "File dokumen hukum wajib ada.")
 	}
 	if att.FilePath != nil && *att.FilePath != "" {
 		_ = appstorage.Delete(ctx, "", *att.FilePath)
-	}
-	if err := model.Delete(ctx, &att); err != nil {
-		return web.Fail(err)
 	}
 
 	inertia.Flash(r, "toast", "Lampiran dihapus.")

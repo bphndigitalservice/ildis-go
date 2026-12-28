@@ -27,6 +27,7 @@ import (
 	"app/routes"
 	"app/services"
 	"app/services/legislation"
+	"app/services/newscover"
 	"app/services/site"
 	"app/services/visitor"
 )
@@ -59,21 +60,21 @@ func Options() laravel.Options {
 			}),
 			medialibrary.New(func(cfg *medialibrary.Config) {
 				cfg.Disk = "local"
-				cfg.MaxFileSize = 10 << 20
+				cfg.MaxFileSize = newscover.MaxFileSize
 				cfg.QueueConversions = false
 				cfg.Profiles["news"] = medialibrary.StaticProfile{
 					MediaCollections: []medialibrary.Collection{{
-						Name:             "cover",
+						Name:             newscover.Collection,
 						Disk:             "local",
 						OnlyKeepLatest:   1,
-						AcceptsMIMETypes: []string{"image/jpeg", "image/png", "image/webp"},
+						AcceptsMIMETypes: newscover.AllowedMIMETypes,
 					}},
 					MediaConversions: []medialibrary.Conversion{{
-						Name:        "thumb",
+						Name:        newscover.Thumb,
 						Width:       800,
 						Height:      450,
 						Fit:         "crop",
-						Collections: []string{"cover"},
+						Collections: []string{newscover.Collection},
 					}},
 				}
 			}),
@@ -110,14 +111,15 @@ func share(r *web.Request) (inertia.Props, error) {
 		"site": siteProps,
 	}
 
-	isAdminOrAuth := strings.HasPrefix(r.URL.Path, "/admin") || r.URL.Path == "/login"
+	isSetup := strings.HasPrefix(r.URL.Path, "/setup")
+	isAdminOrAuth := strings.HasPrefix(r.URL.Path, "/admin") || r.URL.Path == "/login" || isSetup
 	if !isAdminOrAuth {
 		props["visitor"] = inertia.Func(func(ctx context.Context) (any, error) {
 			return visitor.LoadSiteSummary(ctx, date.Now(r))
 		})
 	}
 
-	if r.URL.Path != "/login" {
+	if r.URL.Path != "/login" && !isSetup {
 		props["legislationTypes"] = inertia.Func(func(ctx context.Context) (any, error) {
 			return legislation.LoadNavTypes(ctx)
 		})

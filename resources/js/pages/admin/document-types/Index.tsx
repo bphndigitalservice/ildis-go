@@ -27,6 +27,8 @@ import { type DocumentTypeNode, DocumentTypeStatusBadge, type DocumentTypeSummar
 const STATUS_FILTER_OPTIONS = [
     { label: 'Semua status', value: 'all' },
     { label: 'Master', value: 'master' },
+    { label: 'Publik', value: 'Publish' },
+    { label: 'Tidak Publik', value: 'Tidak Publish' },
 ];
 
 export default function DocumentTypesIndex({

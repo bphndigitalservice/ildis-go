@@ -5,6 +5,7 @@ export interface DocumentTypeOption {
     parent_id?: number | null;
     code?: string;
     name: string;
+    root_type_code?: number;
 }
 
 export interface NamedOption {
@@ -162,16 +163,8 @@ export function childrenOf(types: DocumentTypeOption[], parentId: number): Docum
     return types.filter((type) => type.parent_id === parentId);
 }
 
-const ROOTS_BY_CODE: Record<number, number[]> = {
-    1: [1, 2, 3, 102, 1102, 1294],
-    2: [4],
-    3: [5, 1109],
-    4: [6],
-};
-
 export function rootsForCode(types: DocumentTypeOption[], code: number): number[] {
-    const allowed = new Set(ROOTS_BY_CODE[code] ?? []);
-    return types.filter((type) => type.parent_id == null && allowed.has(type.id)).map((type) => type.id);
+    return types.filter((type) => type.parent_id == null && type.root_type_code === code).map((type) => type.id);
 }
 
 export function jenisOptionsForCode(types: DocumentTypeOption[], code: number): DocumentTypeOption[] {

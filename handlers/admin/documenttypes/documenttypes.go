@@ -108,7 +108,7 @@ func Index(r *web.Request) *web.Response {
 
 	items := buildHierarchyItems(all, docCounts)
 	summary := buildSummary(items)
-	parentOptionsList := buildParentOptions(all, 0)
+	parentOptionsList := buildParentOptions(items)
 
 	return inertia.Render("admin/document-types/Index", inertia.Props{
 		"document_types": items,
@@ -175,7 +175,7 @@ func Show(r *web.Request) *web.Response {
 		"documents_count": docCounts[item.ID],
 		"created_by_name": createdByName,
 		"updated_by_name": updatedByName,
-		"parent_options":  buildParentOptions(all, 0),
+		"parent_options":  buildParentOptions(allItems),
 	})
 }
 
@@ -364,33 +364,9 @@ func isCatalogStatus(status *string) bool {
 	return *status == "master" || *status == "Publish"
 }
 
-func buildParentOptions(all []models.DocumentType, excludeID int64) []parentOption {
-	excluded := make(map[int64]bool)
-	if excludeID > 0 {
-		childrenByParent := make(map[int64][]int64)
-		for _, dt := range all {
-			if dt.ParentID != nil && *dt.ParentID > 0 {
-				childrenByParent[*dt.ParentID] = append(childrenByParent[*dt.ParentID], dt.ID)
-			}
-		}
-		queue := []int64{excludeID}
-		for len(queue) > 0 {
-			curr := queue[0]
-			queue = queue[1:]
-			if excluded[curr] {
-				continue
-			}
-			excluded[curr] = true
-			queue = append(queue, childrenByParent[curr]...)
-		}
-	}
-
-	ordered := buildHierarchyItems(all, nil)
+func buildParentOptions(ordered []documentTypeItem) []parentOption {
 	out := make([]parentOption, 0, len(ordered))
 	for _, item := range ordered {
-		if excluded[item.ID] {
-			continue
-		}
 		pathLabel := item.Name
 		if len(item.Path) > 0 {
 			pathLabel = strings.Join(append(append([]string{}, item.Path...), item.Name), " / ")

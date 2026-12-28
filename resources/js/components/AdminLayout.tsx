@@ -541,7 +541,7 @@ function AdminFlash() {
         if (error) {
             toast.add({ type: 'error', description: error });
         }
-    }, [toastMessage, error]);
+    }, [flash, toastMessage, error]);
 
     return null;
 }

@@ -2,14 +2,13 @@ package documents
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -111,7 +110,7 @@ func HandleStoreStatus(r *web.Request, redirectPattern string, guard TypeGuard) 
 	}
 
 	ctx := r.Context()
-	now := time.Now()
+	now := date.Now(ctx)
 	userID := models.CurrentUserID(r)
 	notePtr := optStr(form.Note)
 	targetTitle := target.Title
@@ -171,7 +170,7 @@ func HandleUpdateStatus(r *web.Request, redirectPattern string, guard TypeGuard)
 		oldCanonical, _ = models.NormalizeDocumentChangeType(*oldRawStatus)
 	}
 
-	now := time.Now()
+	now := date.Now(ctx)
 	userID := models.CurrentUserID(r)
 	notePtr := optStr(form.Note)
 	targetTitle := target.Title
@@ -256,15 +255,14 @@ func HandleBulkDestroyStatuses(r *web.Request, redirectPattern string, guard Typ
 		`SELECT * FROM document_statuses WHERE document_id = ? AND id IN (%s)`,
 		sqlPlaceholders(len(ids)),
 	)
-	rows, err := db.Select[models.DocumentStatus](ctx, query, args...)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if len(rows) == 0 {
-		return web.Redirect(fmt.Sprintf(redirectPattern, doc.ID))
-	}
 
+	deleted := 0
 	if err := db.Transaction(ctx, func(txCtx context.Context) error {
+		rows, err := db.Select[models.DocumentStatus](txCtx, query, args...)
+		if err != nil {
+			return err
+		}
+		deleted = len(rows)
 		for i := range rows {
 			if err := model.Delete(txCtx, &rows[i]); err != nil {
 				return err
@@ -276,6 +274,9 @@ func HandleBulkDestroyStatuses(r *web.Request, redirectPattern string, guard Typ
 		return nil
 	}); err != nil {
 		return web.Fail(err)
+	}
+	if deleted == 0 {
+		return web.Redirect(fmt.Sprintf(redirectPattern, doc.ID))
 	}
 
 	inertia.Flash(r, "toast", "Relasi perubahan terpilih dihapus.")
@@ -419,13 +420,15 @@ func applyRevokeStatus(ctx context.Context, docID, targetDocID int64, canonical 
 		return nil
 	}
 
-	now := time.Now()
-	ls, err := db.SelectOne[models.LegalStatus](ctx, `SELECT * FROM legal_statuses WHERE LOWER(name) = 'tidak berlaku' LIMIT 1`)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	now := date.Now(ctx)
+	legalStatusID, err := findOrCreateNamed[models.LegalStatus](ctx, "Tidak Berlaku", func(n string, ts time.Time) models.LegalStatus {
+		return models.LegalStatus{Name: n, CreatedAt: &ts, UpdatedAt: &ts}
+	})
+	if err != nil {
 		return err
 	}
-	if err == nil {
-		if _, err := db.Exec(ctx, `UPDATE documents SET legal_status_id = ?, updated_by = ?, updated_at = ? WHERE id = ?`, ls.ID, userID, now, revokedDocID); err != nil {
+	if legalStatusID != nil {
+		if _, err := db.Exec(ctx, `UPDATE documents SET legal_status_id = ?, updated_by = ?, updated_at = ? WHERE id = ?`, *legalStatusID, userID, now, revokedDocID); err != nil {
 			return err
 		}
 	}

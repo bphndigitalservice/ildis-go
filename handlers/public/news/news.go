@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
@@ -49,7 +50,10 @@ func Index(r *web.Request) *web.Response {
 func Show(r *web.Request) *web.Response {
 	item, err := models.FindPublishedNews(r, r.PathValue("slug"))
 	if err != nil {
-		return web.Abort(http.StatusNotFound)
+		if db.IsNotFound(err) {
+			return web.Abort(http.StatusNotFound)
+		}
+		return web.Fail(err)
 	}
 
 	row, err := publicNewsItem(r, item)

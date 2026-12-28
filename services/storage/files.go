@@ -6,10 +6,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"mime"
 	"net/url"
 	"path"
-	"path/filepath"
 	"strings"
 
 	"go.laravel.com/db"
@@ -89,26 +87,6 @@ func Put(ctx context.Context, diskName, key string, r io.Reader, _ string) error
 	return Disk(ctx, diskName).WriteStream(ctx, clean, r)
 }
 
-func Open(ctx context.Context, diskName, key string) (io.ReadCloser, string, error) {
-	clean, err := SafeKey("", key)
-	if err != nil {
-		return nil, "", err
-	}
-
-	d := Disk(ctx, diskName)
-	f, err := d.ReadStream(ctx, clean)
-	if err != nil {
-		return nil, "", err
-	}
-
-	contentType := mime.TypeByExtension(filepath.Ext(clean))
-	if contentType == "" {
-		contentType = "application/octet-stream"
-	}
-
-	return f, contentType, nil
-}
-
 func Exists(ctx context.Context, diskName, key string) (bool, int64, error) {
 	clean, err := SafeKey("", key)
 	if err != nil {
@@ -174,16 +152,12 @@ func ResolveDocumentFileAccess(ctx context.Context, filename string, user *model
 	}
 
 	var publishedIDs []int64
-	hasPublished := false
 	for _, row := range rows {
-		if row.IsPublished {
-			hasPublished = true
-			if !row.IsHidden {
-				publishedIDs = append(publishedIDs, row.ID)
-			}
+		if row.IsPublished && !row.IsHidden {
+			publishedIDs = append(publishedIDs, row.ID)
 		}
 	}
-	if hasPublished {
+	if len(publishedIDs) > 0 {
 		return DocumentFileAccess{
 			Allowed:              true,
 			Found:                true,
@@ -208,10 +182,6 @@ func ResolveDocumentFileAccess(ctx context.Context, filename string, user *model
 		return DocumentFileAccess{Allowed: true, Found: true}, nil
 	}
 
-	if user != nil {
-		ok, err := models.HasAnyPermission(ctx, user, "documents.view", "documents.manage")
-		return DocumentFileAccess{Allowed: ok, Found: false}, err
-	}
 	return DocumentFileAccess{}, nil
 }
 

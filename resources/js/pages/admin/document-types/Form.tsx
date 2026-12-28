@@ -4,23 +4,9 @@ import { AdminLayout } from '@/components/AdminLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
-import { type ParentOption } from './shared';
+import { type DocumentTypeData } from './shared';
 
-interface DocumentTypeData {
-    id: number;
-    code: string;
-    parent_id?: number | null;
-    name: string;
-    abbreviation: string;
-    status?: string | null;
-}
-
-export default function DocumentTypeFormPage({
-    document_type,
-}: {
-    document_type?: DocumentTypeData | null;
-    parents?: ParentOption[];
-}) {
+export default function DocumentTypeFormPage({ document_type }: { document_type?: DocumentTypeData | null }) {
     const isEdit = Boolean(document_type);
 
     return (

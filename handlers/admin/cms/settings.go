@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
@@ -43,6 +44,7 @@ type settingField struct {
 	Group    string
 	SiteKind string
 	Accept   string
+	Required bool
 	Options  []selectOption
 }
 
@@ -61,6 +63,7 @@ type settingFieldProps struct {
 	FileURL  string         `json:"file_url,omitempty"`
 	FileName string         `json:"file_name,omitempty"`
 	Accept   string         `json:"accept,omitempty"`
+	Required bool           `json:"required,omitempty"`
 	Options  []selectOption `json:"options,omitempty"`
 }
 
@@ -84,7 +87,7 @@ var settingGroups = []settingGroup{
 }
 
 var settingFields = []settingField{
-	{Key: "instansi", Label: "Nama instansi", Hint: "Tampil di kepala dan kaki situs.", Kind: kindText, Group: "identitas", SiteKind: "index"},
+	{Key: "instansi", Label: "Nama instansi", Hint: "Tampil di kepala dan kaki situs.", Kind: kindText, Group: "identitas", SiteKind: "index", Required: true},
 	{Key: "member_type", Label: "Jenis anggota JDIHN", Hint: "Menentukan jenis peraturan utama dan awalan judul otomatis.", Kind: kindSelect, Group: "identitas", SiteKind: "index", Options: memberTypeSelectOptions()},
 	{Key: "logo-header", Label: "Logo", Hint: "PNG, JPG, atau WebP. Berkas diperiksa dari isinya, bukan dari nama.", Kind: kindImage, Group: "identitas", SiteKind: "index", Accept: imageAccept},
 	{Key: "deskripsi-footer", Label: "Deskripsi situs", Hint: "Ringkasan singkat tentang JDIH.", Kind: kindTextarea, Group: "identitas", SiteKind: "footer"},
@@ -109,50 +112,86 @@ var settingFields = []settingField{
 	{Key: "ios", Label: "Aplikasi iOS", Hint: "Kosongkan atau isi # jika tautan belum tersedia.", Kind: kindURL, Group: "kanal", SiteKind: "icon"},
 }
 
-type SettingsForm struct {
-	Instansi           string      `json:"instansi"`
-	MemberType         string      `json:"member_type"`
-	LogoHeader         *web.Upload `json:"logo-header"`
-	DeskripsiFooter    string      `json:"deskripsi-footer"`
-	KontakAlamatFooter string      `json:"kontak-alamat-footer"`
-	KontakNomorFooter  string      `json:"kontak-nomor-footer"`
-	KontakEmailFooter  string      `json:"kontak-email-footer"`
-	Website            string      `json:"website"`
-	SekilasSejarah     string      `json:"sekilas-sejarah"`
-	Visi               string      `json:"visi"`
-	Misi               string      `json:"misi"`
-	DasarHukum         string      `json:"dasar-hukum"`
-	Timpengelola       string      `json:"timpengelola"`
-	StrukturJDIH       *web.Upload `json:"strukturjdih"`
-	StrukturBagHukum   *web.Upload `json:"strukturbaghukum"`
-	SOP                *web.Upload `json:"sop"`
-	Facebook           string      `json:"facebook"`
-	Instagram          string      `json:"instagram"`
-	YouTube            string      `json:"youtube"`
-	Video              string      `json:"video"`
-	IKM                string      `json:"ikm"`
-	Android            string      `json:"android"`
-	IOS                string      `json:"ios"`
+type settingEntry struct {
+	key      string
+	value    string
+	siteKind string
 }
 
-func (f *SettingsForm) Rules() validation.Rules {
+type settingUpload struct {
+	key      string
+	file     *web.Upload
+	siteKind string
+}
+
+type IdentitasForm struct {
+	Instansi        string      `json:"instansi"`
+	MemberType      string      `json:"member_type"`
+	LogoHeader      *web.Upload `json:"logo-header"`
+	DeskripsiFooter string      `json:"deskripsi-footer"`
+}
+
+func (f *IdentitasForm) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Instansi, rule.Max(255)),
+		rule.Field(&f.Instansi, rule.Required, rule.Max(255)),
 		rule.Field(&f.MemberType, rule.Max(100), rule.Func(optionalMemberType)),
-		rule.Field(&f.LogoHeader, rule.Image, rule.Max(10240)),
+		rule.Field(&f.LogoHeader, rule.Image, rule.Mimes("png", "jpg", "webp"), rule.Max(10240)),
 		rule.Field(&f.DeskripsiFooter, rule.Max(20000)),
+	)
+}
+
+type KontakForm struct {
+	KontakAlamatFooter string `json:"kontak-alamat-footer"`
+	KontakNomorFooter  string `json:"kontak-nomor-footer"`
+	KontakEmailFooter  string `json:"kontak-email-footer"`
+	Website            string `json:"website"`
+}
+
+func (f *KontakForm) Rules() validation.Rules {
+	return validation.For(f,
 		rule.Field(&f.KontakAlamatFooter, rule.Max(20000)),
 		rule.Field(&f.KontakNomorFooter, rule.Max(100)),
 		rule.Field(&f.KontakEmailFooter, rule.Email, rule.Max(255)),
 		rule.Field(&f.Website, rule.Max(500), rule.Func(optionalHTTPURL)),
+	)
+}
+
+type ProfilForm struct {
+	SekilasSejarah   string      `json:"sekilas-sejarah"`
+	Visi             string      `json:"visi"`
+	Misi             string      `json:"misi"`
+	DasarHukum       string      `json:"dasar-hukum"`
+	Timpengelola     string      `json:"timpengelola"`
+	StrukturJDIH     *web.Upload `json:"strukturjdih"`
+	StrukturBagHukum *web.Upload `json:"strukturbaghukum"`
+	SOP              *web.Upload `json:"sop"`
+}
+
+func (f *ProfilForm) Rules() validation.Rules {
+	return validation.For(f,
 		rule.Field(&f.SekilasSejarah, rule.Max(20000)),
 		rule.Field(&f.Visi, rule.Max(20000)),
 		rule.Field(&f.Misi, rule.Max(20000)),
 		rule.Field(&f.DasarHukum, rule.Max(20000)),
 		rule.Field(&f.Timpengelola, rule.Max(20000)),
-		rule.Field(&f.StrukturJDIH, rule.Image, rule.Max(10240)),
-		rule.Field(&f.StrukturBagHukum, rule.Image, rule.Max(10240)),
+		rule.Field(&f.StrukturJDIH, rule.Image, rule.Mimes("png", "jpg", "webp"), rule.Max(10240)),
+		rule.Field(&f.StrukturBagHukum, rule.Image, rule.Mimes("png", "jpg", "webp"), rule.Max(10240)),
 		rule.Field(&f.SOP, rule.Max(10240), rule.Func(sopFile)),
+	)
+}
+
+type KanalForm struct {
+	Facebook  string `json:"facebook"`
+	Instagram string `json:"instagram"`
+	YouTube   string `json:"youtube"`
+	Video     string `json:"video"`
+	IKM       string `json:"ikm"`
+	Android   string `json:"android"`
+	IOS       string `json:"ios"`
+}
+
+func (f *KanalForm) Rules() validation.Rules {
+	return validation.For(f,
 		rule.Field(&f.Facebook, rule.Max(500), rule.Func(optionalHTTPURL)),
 		rule.Field(&f.Instagram, rule.Max(500), rule.Func(optionalHTTPURL)),
 		rule.Field(&f.YouTube, rule.Max(500), rule.Func(optionalHTTPURL)),
@@ -163,36 +202,63 @@ func (f *SettingsForm) Rules() validation.Rules {
 	)
 }
 
-func (f *SettingsForm) textValues() map[string]string {
-	return map[string]string{
-		"instansi":             strings.TrimSpace(f.Instansi),
-		"member_type":          strings.TrimSpace(f.MemberType),
-		"deskripsi-footer":     strings.TrimSpace(f.DeskripsiFooter),
-		"kontak-alamat-footer": strings.TrimSpace(f.KontakAlamatFooter),
-		"kontak-nomor-footer":  strings.TrimSpace(f.KontakNomorFooter),
-		"kontak-email-footer":  strings.TrimSpace(f.KontakEmailFooter),
-		"website":              strings.TrimSpace(f.Website),
-		"sekilas-sejarah":      strings.TrimSpace(f.SekilasSejarah),
-		"visi":                 strings.TrimSpace(f.Visi),
-		"misi":                 strings.TrimSpace(f.Misi),
-		"dasar-hukum":          strings.TrimSpace(f.DasarHukum),
-		"timpengelola":         strings.TrimSpace(f.Timpengelola),
-		"facebook":             strings.TrimSpace(f.Facebook),
-		"instagram":            strings.TrimSpace(f.Instagram),
-		"youtube":              strings.TrimSpace(f.YouTube),
-		"video":                strings.TrimSpace(f.Video),
-		"ikm":                  strings.TrimSpace(f.IKM),
-		"android":              strings.TrimSpace(f.Android),
-		"ios":                  strings.TrimSpace(f.IOS),
-	}
-}
-
-func (f *SettingsForm) uploads() map[string]*web.Upload {
-	return map[string]*web.Upload{
-		"logo-header":      f.LogoHeader,
-		"strukturjdih":     f.StrukturJDIH,
-		"strukturbaghukum": f.StrukturBagHukum,
-		"sop":              f.SOP,
+func validateSectionForm(r *web.Request, sectionID string) ([]settingEntry, []settingUpload, error) {
+	switch sectionID {
+	case "identitas":
+		in, err := r.Validate[IdentitasForm]()
+		if err != nil {
+			return nil, nil, err
+		}
+		return []settingEntry{
+			{key: "instansi", value: strings.TrimSpace(in.Instansi), siteKind: "index"},
+			{key: "member_type", value: strings.TrimSpace(in.MemberType), siteKind: "index"},
+			{key: "deskripsi-footer", value: strings.TrimSpace(in.DeskripsiFooter), siteKind: "footer"},
+		}, []settingUpload{
+			{key: "logo-header", file: in.LogoHeader, siteKind: "index"},
+		}, nil
+	case "kontak":
+		in, err := r.Validate[KontakForm]()
+		if err != nil {
+			return nil, nil, err
+		}
+		return []settingEntry{
+			{key: "kontak-alamat-footer", value: strings.TrimSpace(in.KontakAlamatFooter), siteKind: "footer"},
+			{key: "kontak-nomor-footer", value: strings.TrimSpace(in.KontakNomorFooter), siteKind: "footer"},
+			{key: "kontak-email-footer", value: strings.TrimSpace(in.KontakEmailFooter), siteKind: "footer"},
+			{key: "website", value: strings.TrimSpace(in.Website), siteKind: "footer"},
+		}, nil, nil
+	case "profil":
+		in, err := r.Validate[ProfilForm]()
+		if err != nil {
+			return nil, nil, err
+		}
+		return []settingEntry{
+			{key: "sekilas-sejarah", value: strings.TrimSpace(in.SekilasSejarah), siteKind: "tentang-kami"},
+			{key: "visi", value: strings.TrimSpace(in.Visi), siteKind: "tentang-kami"},
+			{key: "misi", value: strings.TrimSpace(in.Misi), siteKind: "tentang-kami"},
+			{key: "dasar-hukum", value: strings.TrimSpace(in.DasarHukum), siteKind: "tentang-kami"},
+			{key: "timpengelola", value: strings.TrimSpace(in.Timpengelola), siteKind: "tentang-kami"},
+		}, []settingUpload{
+			{key: "strukturjdih", file: in.StrukturJDIH, siteKind: "tentang-kami"},
+			{key: "strukturbaghukum", file: in.StrukturBagHukum, siteKind: "tentang-kami"},
+			{key: "sop", file: in.SOP, siteKind: "tentang-kami"},
+		}, nil
+	case "kanal":
+		in, err := r.Validate[KanalForm]()
+		if err != nil {
+			return nil, nil, err
+		}
+		return []settingEntry{
+			{key: "facebook", value: strings.TrimSpace(in.Facebook), siteKind: "icon"},
+			{key: "instagram", value: strings.TrimSpace(in.Instagram), siteKind: "icon"},
+			{key: "youtube", value: strings.TrimSpace(in.YouTube), siteKind: "icon"},
+			{key: "video", value: strings.TrimSpace(in.Video), siteKind: "icon"},
+			{key: "ikm", value: strings.TrimSpace(in.IKM), siteKind: "icon"},
+			{key: "android", value: strings.TrimSpace(in.Android), siteKind: "icon"},
+			{key: "ios", value: strings.TrimSpace(in.IOS), siteKind: "icon"},
+		}, nil, nil
+	default:
+		return nil, nil, nil
 	}
 }
 
@@ -230,44 +296,43 @@ func UpdateSetting(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 
-	in, err := r.Validate[SettingsForm]()
+	entries, uploads, err := validateSectionForm(r, section.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if section.ID == "identitas" && strings.TrimSpace(in.Instansi) == "" {
-		return web.Invalid("instansi", "Nama instansi wajib diisi.")
-	}
 
-	ctx := r.Context()
-	for _, field := range settingFields {
-		if field.Group != section.ID || field.Kind == kindImage || field.Kind == kindDocument {
+	uploaded := make([]settingEntry, 0, len(uploads))
+	for _, up := range uploads {
+		if up.file == nil {
 			continue
 		}
-		if err := site.UpsertSetting(ctx, field.Key, in.textValues()[field.Key], field.SiteKind); err != nil {
-			return web.Fail(err)
-		}
-	}
-	if section.ID == "identitas" {
-		if err := site.EnsureInstitutionInitiator(ctx, models.CurrentUserID(r)); err != nil {
-			return web.Fail(err)
-		}
-	}
-
-	for key, upload := range in.uploads() {
-		if upload == nil {
-			continue
-		}
-		field, ok := settingFieldByKey(key)
-		if !ok || field.Group != section.ID {
-			continue
-		}
-		name, err := storeSettingFile(r, key, upload)
+		name, err := storeSettingFile(r, up.key, up.file)
 		if err != nil {
 			return web.Fail(err)
 		}
-		if err := site.UpsertSetting(ctx, field.Key, name, field.SiteKind); err != nil {
-			return web.Fail(err)
+		uploaded = append(uploaded, settingEntry{key: up.key, value: name, siteKind: up.siteKind})
+	}
+
+	actorID := models.CurrentUserID(r)
+	if err := db.Transaction(r.Context(), func(txCtx context.Context) error {
+		for _, entry := range entries {
+			if err := site.UpsertSetting(txCtx, entry.key, entry.value, entry.siteKind); err != nil {
+				return err
+			}
 		}
+		if section.ID == "identitas" {
+			if err := site.EnsureInstitutionInitiator(txCtx, actorID); err != nil {
+				return err
+			}
+		}
+		for _, entry := range uploaded {
+			if err := site.UpsertSetting(txCtx, entry.key, entry.value, entry.siteKind); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return web.Fail(err)
 	}
 
 	inertia.Flash(r, "toast", "Pengaturan disimpan.")
@@ -279,13 +344,14 @@ func groupedSettings(values map[string]string) []settingGroupProps {
 	for _, field := range settingFields {
 		value := values[field.Key]
 		item := settingFieldProps{
-			Key:     field.Key,
-			Label:   field.Label,
-			Hint:    field.Hint,
-			Kind:    string(field.Kind),
-			Value:   value,
-			Accept:  field.Accept,
-			Options: field.Options,
+			Key:      field.Key,
+			Label:    field.Label,
+			Hint:     field.Hint,
+			Kind:     string(field.Kind),
+			Value:    value,
+			Accept:   field.Accept,
+			Required: field.Required,
+			Options:  field.Options,
 		}
 		if field.Kind == kindImage || field.Kind == kindDocument {
 			item.FileName = appstorage.DocumentBaseName(value)
@@ -327,15 +393,6 @@ func storeSettingFile(r *web.Request, key string, upload *web.Upload) (string, e
 	return name, nil
 }
 
-func settingFieldByKey(key string) (settingField, bool) {
-	for _, field := range settingFields {
-		if field.Key == key {
-			return field, true
-		}
-	}
-	return settingField{}, false
-}
-
 func settingGroupByID(id string) (settingGroup, bool) {
 	for _, group := range settingGroups {
 		if group.ID == id {
@@ -369,7 +426,7 @@ func sopFile(_ context.Context, field validation.Field) error {
 		return nil
 	}
 	switch file.ContentType() {
-	case "application/pdf", "image/jpeg", "image/png", "image/gif", "image/bmp", "image/webp":
+	case "application/pdf", "image/jpeg", "image/png", "image/webp":
 		return nil
 	default:
 		return field.Fail("Unggah gambar atau PDF.")

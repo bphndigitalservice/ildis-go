@@ -26,13 +26,15 @@ func Create(r *web.Request) *web.Response {
 	var defaultTypeID int64
 
 	if q.TypeID > 0 {
-		if dt, rootCode, err := legsvc.ResolveRootDocumentTypeCode(r.Context(), q.TypeID); err == nil {
-			defaultTypeID = dt.ID
-			defaultCode = rootCode
-			backHref = "/admin/legislation?type_id=" + strconv.FormatInt(dt.ID, 10)
-			submitURL = "/admin/legislation/documents?type_id=" + strconv.FormatInt(dt.ID, 10)
-			if name := strings.TrimSpace(dt.Name); name != "" {
-				createTitle = "Tambah " + name
+		if allowed, err := legsvc.IsLegislationTypeID(r.Context(), &q.TypeID); err == nil && allowed {
+			if dt, rootCode, err := legsvc.ResolveRootDocumentTypeCode(r.Context(), q.TypeID); err == nil {
+				defaultTypeID = dt.ID
+				defaultCode = rootCode
+				backHref = "/admin/legislation?type_id=" + strconv.FormatInt(dt.ID, 10)
+				submitURL = "/admin/legislation/documents?type_id=" + strconv.FormatInt(dt.ID, 10)
+				if name := strings.TrimSpace(dt.Name); name != "" {
+					createTitle = "Tambah " + name
+				}
 			}
 		}
 	}

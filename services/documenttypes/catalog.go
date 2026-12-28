@@ -1,6 +1,9 @@
 package documenttypes
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 const (
 	InternalProgramTypeID int64 = 2000
@@ -18,7 +21,41 @@ type Entry struct {
 
 func ptr(id int64) *int64 { return &id }
 
+var (
+	catalogEntries     []Entry
+	catalogIDSet       map[int64]struct{}
+	catalogNormNameSet map[string]struct{}
+
+	rootsByPublicCode = map[int16][]int64{
+		1: {1, 2, 3, 102, 1102, 1294},
+		2: {4},
+		3: {5, 1109},
+		4: {6},
+	}
+	publicCodeByRoot map[int64]int16
+)
+
+func init() {
+	catalogEntries = buildCatalog()
+	catalogIDSet = make(map[int64]struct{}, len(catalogEntries))
+	catalogNormNameSet = make(map[string]struct{}, len(catalogEntries))
+	for _, e := range catalogEntries {
+		catalogIDSet[e.ID] = struct{}{}
+		catalogNormNameSet[strings.ToUpper(strings.TrimSpace(e.Name))] = struct{}{}
+	}
+	publicCodeByRoot = make(map[int64]int16, 12)
+	for code, roots := range rootsByPublicCode {
+		for _, rootID := range roots {
+			publicCodeByRoot[rootID] = code
+		}
+	}
+}
+
 func Catalog() []Entry {
+	return catalogEntries
+}
+
+func buildCatalog() []Entry {
 	return []Entry{
 		{ID: 1, Code: "1", Name: "PERATURAN PERUNDANG-UNDANGAN TINGKAT PUSAT", Abbreviation: "PERATURAN PERUNDANG-UNDANGAN TINGKAT PUSAT", Status: "master"},
 		{ID: 2, Code: "2", Name: "PERATURAN PERUNDANG-UNDANGAN TINGKAT DAERAH", Abbreviation: "PERATURAN PERUNDANG-UNDANGAN TINGKAT DAERAH", Status: "master"},
@@ -223,50 +260,22 @@ func InternalProgramType() Entry {
 }
 
 func IsFeedTypeID(id int64) bool {
-	for _, entry := range Catalog() {
-		if entry.ID == id {
-			return true
-		}
-	}
-	return false
+	_, ok := catalogIDSet[id]
+	return ok
 }
 
 func IsFeedTypeName(name string) bool {
-	want := strings.ToUpper(strings.TrimSpace(name))
-	for _, entry := range Catalog() {
-		if strings.ToUpper(entry.Name) == want {
-			return true
-		}
-	}
-	return false
+	_, ok := catalogNormNameSet[strings.ToUpper(strings.TrimSpace(name))]
+	return ok
 }
 
 func PublicCodeForRoot(rootID int64) int16 {
-	switch rootID {
-	case 1, 2, 3, 102, 1102, 1294:
-		return 1
-	case 4:
-		return 2
-	case 5, 1109:
-		return 3
-	case 6:
-		return 4
-	default:
-		return 1
+	if code, ok := publicCodeByRoot[rootID]; ok {
+		return code
 	}
+	return 1
 }
 
 func RootsForPublicCode(code int16) []int64 {
-	switch code {
-	case 1:
-		return []int64{1, 2, 3, 102, 1102, 1294}
-	case 2:
-		return []int64{4}
-	case 3:
-		return []int64{5, 1109}
-	case 4:
-		return []int64{6}
-	default:
-		return nil
-	}
+	return slices.Clone(rootsByPublicCode[code])
 }

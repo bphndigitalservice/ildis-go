@@ -104,44 +104,61 @@ func LoadCluster(ctx context.Context, publishedOnly bool) (Cluster, error) {
 		}
 	}
 
-	countSQL := `
-		SELECT document_type_id, COUNT(*) AS count
-		FROM documents
-		WHERE document_type_id IS NOT NULL
-		GROUP BY document_type_id
-	`
-	if publishedOnly {
-		countSQL = `
-			SELECT document_type_id, COUNT(*) AS count
-			FROM documents
-			WHERE is_published = true
-			  AND is_hidden = false
-			  AND document_type_id IS NOT NULL
-			GROUP BY document_type_id
-		`
-	}
-
-	countRows, err := db.Select[typeDocCount](ctx, countSQL)
-	if err != nil {
-		return Cluster{}, err
-	}
-	countsByID := make(map[int64]int64, len(countRows))
-	for _, row := range countRows {
-		countsByID[row.DocumentTypeID] = row.Count
-	}
-
-	clustered := make([]ClusteredType, 0, len(groupRoots))
 	descendantsByType := make(map[int64][]int64, len(groupRoots))
 	allIDSet := make(map[int64]struct{})
-
 	for _, root := range groupRoots {
 		descIDs := collectDescendants(root.ID, childrenByParent)
 		descendantsByType[root.ID] = descIDs
-
-		var count int64
 		for _, id := range descIDs {
-			count += countsByID[id]
 			allIDSet[id] = struct{}{}
+		}
+	}
+
+	allTypeIDs := make([]int64, 0, len(allIDSet))
+	for id := range allIDSet {
+		allTypeIDs = append(allTypeIDs, id)
+	}
+	slices.Sort(allTypeIDs)
+
+	countsByID := make(map[int64]int64, len(allTypeIDs))
+	if len(allTypeIDs) > 0 {
+		placeholders := make([]string, len(allTypeIDs))
+		args := make([]any, len(allTypeIDs))
+		for i, id := range allTypeIDs {
+			placeholders[i] = "?"
+			args[i] = id
+		}
+		countSQL := `
+			SELECT document_type_id, COUNT(*) AS count
+			FROM documents
+			WHERE document_type_id IN (` + strings.Join(placeholders, ", ") + `)
+			GROUP BY document_type_id
+		`
+		if publishedOnly {
+			countSQL = `
+				SELECT document_type_id, COUNT(*) AS count
+				FROM documents
+				WHERE is_published = true
+				  AND is_hidden = false
+				  AND document_type_id IN (` + strings.Join(placeholders, ", ") + `)
+				GROUP BY document_type_id
+			`
+		}
+
+		countRows, err := db.Select[typeDocCount](ctx, countSQL, args...)
+		if err != nil {
+			return Cluster{}, err
+		}
+		for _, row := range countRows {
+			countsByID[row.DocumentTypeID] = row.Count
+		}
+	}
+
+	clustered := make([]ClusteredType, 0, len(groupRoots))
+	for _, root := range groupRoots {
+		var count int64
+		for _, id := range descendantsByType[root.ID] {
+			count += countsByID[id]
 		}
 
 		slugVal := strconv.FormatInt(root.ID, 10)
@@ -157,13 +174,10 @@ func LoadCluster(ctx context.Context, publishedOnly bool) (Cluster, error) {
 		})
 	}
 
-	allTypeIDs := make([]int64, 0, len(allIDSet))
 	var totalCount int64
-	for id := range allIDSet {
-		allTypeIDs = append(allTypeIDs, id)
+	for _, id := range allTypeIDs {
 		totalCount += countsByID[id]
 	}
-	slices.Sort(allTypeIDs)
 
 	return Cluster{
 		Types:             clustered,

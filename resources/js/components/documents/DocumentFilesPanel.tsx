@@ -1,6 +1,6 @@
 import { router, useForm } from '@inertiajs/react';
 import { DownloadIcon, FileTextIcon, PlusIcon, Trash2Icon } from 'lucide-react';
-import { type FormEvent, type RefObject, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 
 import { ConfirmDelete } from '@/components/ConfirmDelete';
 import { DocumentFileDrop } from '@/components/DocumentFileDrop';
@@ -177,11 +177,9 @@ export function DocumentFilesCard({
 export function AttachmentUploadCard({
     documentId,
     attachmentsBaseUrl,
-    submittingRef,
 }: {
     documentId: number;
     attachmentsBaseUrl: string;
-    submittingRef: RefObject<boolean>;
 }) {
     const [uploadDropKey, setUploadDropKey] = useState(0);
     const uploadForm = useForm<{ title: string; file: File | null }>({
@@ -191,16 +189,12 @@ export function AttachmentUploadCard({
 
     function submitAttachment(e: FormEvent) {
         e.preventDefault();
-        submittingRef.current = true;
         uploadForm.post(`${attachmentsBaseUrl}/${documentId}/attachments`, {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 uploadForm.reset();
                 setUploadDropKey((k) => k + 1);
-            },
-            onFinish: () => {
-                submittingRef.current = false;
             },
         });
     }

@@ -36,6 +36,7 @@ interface SettingField {
     file_url?: string;
     file_name?: string;
     accept?: string;
+    required?: boolean;
     options?: { value: string; label: string }[];
 }
 
@@ -50,7 +51,6 @@ type SettingValue = string | File | null;
 type SettingsFormData = Record<string, SettingValue>;
 
 const fileMaxSize = 10 * 1024 * 1024;
-const requiredKeys: readonly string[] = ['instansi'];
 const settingsBase = '/admin/cms/settings';
 
 const inputProps: Partial<Record<SettingKind, ComponentProps<typeof Input>>> = {
@@ -129,10 +129,7 @@ function SettingsSection({ groups = [], section }: { groups?: SettingGroup[]; se
     }
 
     return (
-        <AdminLayout
-            title="Pengaturan"
-            description="Kelola identitas, kontak, halaman profil, dan kanal resmi situs."
-        >
+        <AdminLayout title="Pengaturan" description="Kelola identitas, kontak, halaman profil, dan kanal resmi situs.">
             <div className="grid items-start gap-6 lg:grid-cols-[13.5rem_minmax(0,40rem)] lg:gap-10">
                 <nav aria-label="Bagian pengaturan" className="flex flex-col gap-1">
                     {groups.map((group) => {
@@ -265,7 +262,7 @@ function SettingControl({
     const errorId = error ? `${id}-error` : undefined;
     const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
     const text = typeof value === 'string' ? value : '';
-    const required = requiredKeys.includes(field.key);
+    const required = Boolean(field.required);
     const isRichText = field.kind === 'textarea';
 
     return (

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/spatie/laravel-medialibrary-go"
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 )
 
@@ -53,6 +54,9 @@ func FindPublishedNews(ctx context.Context, slugOrID string) (News, error) {
 		First(ctx)
 	if err == nil {
 		return item, nil
+	}
+	if !db.IsNotFound(err) {
+		return News{}, err
 	}
 	id, parseErr := strconv.ParseInt(slugOrID, 10, 64)
 	if parseErr != nil {

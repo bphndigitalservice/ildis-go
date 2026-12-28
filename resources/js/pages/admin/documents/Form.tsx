@@ -44,7 +44,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useUnsavedFormGuard } from '@/hooks/use-unsaved-form-guard';
+import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { DOCUMENT_TYPES, documentPath } from '@/lib/document-types';
 
 interface DocumentData {
@@ -163,7 +163,6 @@ export default function DocumentFormPage({
     const createTitle = form_context?.create_title || 'Tambah Dokumen';
 
     const [activeTab, setActiveTab] = useState<'detail' | 'relations' | 'statuses'>('detail');
-    const submittingRef = useRef(false);
     const errorSummaryRef = useRef<HTMLDivElement | null>(null);
 
     const serverLegalStatus = legal_status_name || regulation?.last_status || '';
@@ -204,28 +203,26 @@ export default function DocumentFormPage({
         }),
     );
 
+    const setFormData = form.setData;
+    const currentLegalStatus = form.data.legal_status;
     useEffect(() => {
         if (prevServerLegalStatusRef.current !== serverLegalStatus) {
-            const wasUntouched = form.data.legal_status === prevServerLegalStatusRef.current;
+            const wasUntouched = currentLegalStatus === prevServerLegalStatusRef.current;
             prevServerLegalStatusRef.current = serverLegalStatus;
             if (wasUntouched) {
-                form.setData('legal_status', serverLegalStatus);
+                setFormData('legal_status', serverLegalStatus);
             }
         }
-    }, [serverLegalStatus, form]);
+    }, [serverLegalStatus, currentLegalStatus, setFormData]);
 
     const submitWithMode = useCallback(
         (afterSave: 'edit' | 'new') => {
-            submittingRef.current = true;
             if (isEdit && document) {
                 form.put(`${attachmentsBaseUrl}/${document.id}`, {
                     forceFormData: true,
                     onError: () => {
                         setActiveTab('detail');
                         window.setTimeout(() => errorSummaryRef.current?.focus(), 50);
-                    },
-                    onFinish: () => {
-                        submittingRef.current = false;
                     },
                 });
                 return;
@@ -238,19 +235,52 @@ export default function DocumentFormPage({
                 },
                 onFinish: () => {
                     form.transform((data) => data);
-                    submittingRef.current = false;
                 },
             });
         },
         [isEdit, document, attachmentsBaseUrl, createSubmitUrl, form],
     );
 
-    const { leaveDialogOpen, cancelNavigation, confirmNavigation } = useUnsavedFormGuard({
-        isDirty: form.isDirty,
-        submittingRef,
-        shortcutEnabled: activeTab === 'detail' && !form.processing,
-        onSaveShortcut: () => submitWithMode('edit'),
-    });
+    const saveShortcutRef = useRef<() => void>(() => {});
+    saveShortcutRef.current = () => submitWithMode('edit');
+
+    const shortcutEnabled = activeTab === 'detail' && !form.processing;
+    useEffect(() => {
+        if (!shortcutEnabled) {
+            return;
+        }
+        function onKeyDown(event: KeyboardEvent) {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+                event.preventDefault();
+                saveShortcutRef.current();
+            }
+        }
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [shortcutEnabled]);
+
+    const staysOnPage = useCallback(
+        (pathname: string) => {
+            if (isEdit && document) {
+                const docPrefix = `${attachmentsBaseUrl}/${document.id}`;
+                const relPrefix = `${relationsBaseUrl}/${document.id}`;
+                return (
+                    pathname === docPrefix ||
+                    pathname.startsWith(`${docPrefix}/`) ||
+                    pathname === relPrefix ||
+                    pathname.startsWith(`${relPrefix}/`)
+                );
+            }
+            return pathname === createSubmitUrl.split('?')[0];
+        },
+        [isEdit, document, attachmentsBaseUrl, relationsBaseUrl, createSubmitUrl],
+    );
+
+    const {
+        leaving: leaveDialogOpen,
+        stay: cancelNavigation,
+        leave: confirmNavigation,
+    } = useUnsavedChanges(form.isDirty, staysOnPage);
 
     function submitDocument(e: FormEvent) {
         e.preventDefault();
@@ -353,11 +383,7 @@ export default function DocumentFormPage({
                             </AlertDescription>
                         </Alert>
                     ) : document ? (
-                        <AttachmentUploadCard
-                            documentId={document.id}
-                            attachmentsBaseUrl={attachmentsBaseUrl}
-                            submittingRef={submittingRef}
-                        />
+                        <AttachmentUploadCard documentId={document.id} attachmentsBaseUrl={attachmentsBaseUrl} />
                     ) : null}
                 </div>
             </div>
@@ -511,29 +537,6 @@ export default function DocumentFormPage({
             ) : (
                 detailGrid
             )}
-
-            <AlertDialog
-                open={leaveDialogOpen}
-                onOpenChange={(open) => {
-                    if (!open) cancelNavigation();
-                }}
-            >
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Tinggalkan halaman ini?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            Ada perubahan dokumen yang belum disimpan. Jika Anda keluar sekarang, perubahan tersebut
-                            akan hilang.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Tetap di Halaman</AlertDialogCancel>
-                        <AlertDialogAction variant="destructive" onClick={confirmNavigation}>
-                            Tinggalkan
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
 
             <AlertDialog
                 open={leaveDialogOpen}

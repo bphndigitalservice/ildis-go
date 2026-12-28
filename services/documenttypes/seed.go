@@ -8,15 +8,17 @@ import (
 )
 
 func Seed(ctx context.Context) error {
-	for _, entry := range Catalog() {
-		if err := upsertType(ctx, entry); err != nil {
+	return db.Transaction(ctx, func(txCtx context.Context) error {
+		for _, entry := range Catalog() {
+			if err := upsertType(txCtx, entry); err != nil {
+				return err
+			}
+		}
+		if err := upsertType(txCtx, InternalProgramType()); err != nil {
 			return err
 		}
-	}
-	if err := upsertType(ctx, InternalProgramType()); err != nil {
-		return err
-	}
-	return resetSequence(ctx)
+		return resetSequence(txCtx)
+	})
 }
 
 func upsertType(ctx context.Context, entry Entry) error {

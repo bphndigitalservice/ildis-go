@@ -257,82 +257,84 @@ func renderShow(r *web.Request, expectedCode int16) *web.Response {
 	})
 }
 
-func loadDocumentDetails(ctx context.Context, doc models.Document, regulation *models.DocumentRegulation, publication *models.DocumentPublication) DocumentDetails {
-	var details DocumentDetails
-
-	if doc.DocumentTypeID != nil {
-		if dt, err := model.Find[models.DocumentType](ctx, *doc.DocumentTypeID); err == nil {
-			details.DocumentTypeAbbreviation = strings.TrimSpace(dt.Abbreviation)
-			if dt.ParentID != nil {
-				if parent, err := model.Find[models.DocumentType](ctx, *dt.ParentID); err == nil && parent.ParentID != nil {
-					details.DocumentType = parent.Name
-					details.DocumentForm = dt.Name
-					if details.DocumentTypeAbbreviation == "" {
-						details.DocumentTypeAbbreviation = strings.TrimSpace(parent.Abbreviation)
-					}
-				} else {
-					details.DocumentType = dt.Name
-				}
-			} else {
-				details.DocumentType = dt.Name
-			}
-		}
-	}
-	if doc.PublisherID != nil {
-		if publisher, err := model.Find[models.Publisher](ctx, *doc.PublisherID); err == nil {
-			details.Publisher = publisher.Name
-		}
-	}
-	if doc.LanguageID != nil {
-		if language, err := model.Find[models.Language](ctx, *doc.LanguageID); err == nil {
-			details.Language = language.Name
-		}
-	}
-	if doc.LegalFieldID != nil {
-		if field, err := model.Find[models.LegalField](ctx, *doc.LegalFieldID); err == nil {
-			details.LegalField = field.Name
-		}
-	}
-	if doc.LegalStatusID != nil {
-		if status, err := model.Find[models.LegalStatus](ctx, *doc.LegalStatusID); err == nil {
-			details.LegalStatus = status.Name
-		}
+func loadDocumentDetails(ctx context.Context, doc models.Document, _ *models.DocumentRegulation, _ *models.DocumentPublication) DocumentDetails {
+	type detailRow struct {
+		TypeName             string `db:"type_name"`
+		TypeAbbreviation     string `db:"type_abbreviation"`
+		ParentName           string `db:"parent_name"`
+		ParentAbbreviation   string `db:"parent_abbreviation"`
+		ParentHasParent      bool   `db:"parent_has_parent"`
+		Publisher            string `db:"publisher"`
+		Language             string `db:"language"`
+		LegalField           string `db:"legal_field"`
+		LegalStatus          string `db:"legal_status"`
+		Initiator            string `db:"initiator"`
+		GovernmentAffair     string `db:"government_affair"`
+		Region               string `db:"region"`
+		Classification       string `db:"classification"`
+		MaterialDesignation  string `db:"material_designation"`
+		PublicationFrequency string `db:"publication_frequency"`
 	}
 
-	if regulation != nil {
-		if regulation.InitiatorID != nil {
-			if initiator, err := model.Find[models.Initiator](ctx, *regulation.InitiatorID); err == nil {
-				details.Initiator = initiator.Name
-			}
-		}
-		if regulation.GovernmentAffairID != nil {
-			if affair, err := model.Find[models.GovernmentAffair](ctx, *regulation.GovernmentAffairID); err == nil {
-				details.GovernmentAffair = affair.Name
-			}
-		}
-		if regulation.RegionID != nil {
-			if region, err := model.Find[models.Region](ctx, *regulation.RegionID); err == nil {
-				details.Region = region.Name
-			}
-		}
+	row, err := db.SelectOne[detailRow](ctx, `
+		SELECT
+			COALESCE(dt.name, '') AS type_name,
+			COALESCE(dt.abbreviation, '') AS type_abbreviation,
+			COALESCE(pdt.name, '') AS parent_name,
+			COALESCE(pdt.abbreviation, '') AS parent_abbreviation,
+			(pdt.parent_id IS NOT NULL) AS parent_has_parent,
+			COALESCE(pub.name, '') AS publisher,
+			COALESCE(lang.name, '') AS language,
+			COALESCE(lf.name, '') AS legal_field,
+			COALESCE(ls.name, '') AS legal_status,
+			COALESCE(init.name, '') AS initiator,
+			COALESCE(ga.name, '') AS government_affair,
+			COALESCE(reg.name, '') AS region,
+			COALESCE(cls.name, '') AS classification,
+			COALESCE(md.name, '') AS material_designation,
+			COALESCE(pf.name, '') AS publication_frequency
+		FROM documents d
+		LEFT JOIN document_types dt ON dt.id = d.document_type_id
+		LEFT JOIN document_types pdt ON pdt.id = dt.parent_id
+		LEFT JOIN publishers pub ON pub.id = d.publisher_id
+		LEFT JOIN languages lang ON lang.id = d.language_id
+		LEFT JOIN legal_fields lf ON lf.id = d.legal_field_id
+		LEFT JOIN legal_statuses ls ON ls.id = d.legal_status_id
+		LEFT JOIN document_regulations dr ON dr.document_id = d.id
+		LEFT JOIN initiators init ON init.id = dr.initiator_id
+		LEFT JOIN government_affairs ga ON ga.id = dr.government_affair_id
+		LEFT JOIN regions reg ON reg.id = dr.region_id
+		LEFT JOIN document_publications dp ON dp.document_id = d.id
+		LEFT JOIN classifications cls ON cls.id = dp.classification_id
+		LEFT JOIN material_designations md ON md.id = dp.material_designation_id
+		LEFT JOIN publication_frequencies pf ON pf.id = dp.publication_frequency_id
+		WHERE d.id = ?
+	`, doc.ID)
+	if err != nil {
+		return DocumentDetails{}
 	}
 
-	if publication != nil {
-		if publication.ClassificationID != nil {
-			if classification, err := model.Find[models.Classification](ctx, *publication.ClassificationID); err == nil {
-				details.Classification = classification.Name
-			}
+	details := DocumentDetails{
+		DocumentTypeAbbreviation: strings.TrimSpace(row.TypeAbbreviation),
+		Publisher:                row.Publisher,
+		Language:                 row.Language,
+		LegalField:               row.LegalField,
+		LegalStatus:              row.LegalStatus,
+		Initiator:                row.Initiator,
+		GovernmentAffair:         row.GovernmentAffair,
+		Region:                   row.Region,
+		Classification:           row.Classification,
+		MaterialDesignation:      row.MaterialDesignation,
+		PublicationFrequency:     row.PublicationFrequency,
+	}
+	if row.ParentName != "" && row.ParentHasParent {
+		details.DocumentType = row.ParentName
+		details.DocumentForm = row.TypeName
+		if details.DocumentTypeAbbreviation == "" {
+			details.DocumentTypeAbbreviation = strings.TrimSpace(row.ParentAbbreviation)
 		}
-		if publication.MaterialDesignationID != nil {
-			if material, err := model.Find[models.MaterialDesignation](ctx, *publication.MaterialDesignationID); err == nil {
-				details.MaterialDesignation = material.Name
-			}
-		}
-		if publication.PublicationFrequencyID != nil {
-			if frequency, err := model.Find[models.PublicationFrequency](ctx, *publication.PublicationFrequencyID); err == nil {
-				details.PublicationFrequency = frequency.Name
-			}
-		}
+	} else {
+		details.DocumentType = row.TypeName
 	}
 
 	return details

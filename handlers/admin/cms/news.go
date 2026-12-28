@@ -3,6 +3,7 @@ package cms
 import (
 	"context"
 	"html"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -105,18 +107,18 @@ func StoreNews(r *web.Request) *web.Response {
 		CreatedAt:     &now,
 		UpdatedAt:     &now,
 	}
-	if err := model.Create(r, &article); err != nil {
-		return web.Fail(err)
-	}
+	if err := db.Transaction(r, func(txCtx context.Context) error {
+		if err := model.Create(txCtx, &article); err != nil {
+			return err
+		}
 
-	uniqueSlug, err := slug.EnsureUnique(r, "news", slug.Normalize(article.Title, slug.DefaultMaxLen), article.ID)
-	if err != nil {
-		_ = model.Delete(r, &article)
-		return web.Fail(err)
-	}
-	article.Slug = &uniqueSlug
-	if err := model.Save(r, &article); err != nil {
-		_ = model.Delete(r, &article)
+		uniqueSlug, err := slug.EnsureUnique(txCtx, "news", slug.Normalize(article.Title, slug.DefaultMaxLen), article.ID)
+		if err != nil {
+			return err
+		}
+		article.Slug = &uniqueSlug
+		return model.Save(txCtx, &article)
+	}); err != nil {
 		return web.Fail(err)
 	}
 
@@ -188,15 +190,16 @@ func UpdateNews(r *web.Request) *web.Response {
 	item.IsPublished = in.IsPublished
 	item.UpdatedAt = &now
 
-	if titleChanged {
-		uniqueSlug, err := slug.EnsureUnique(r, "news", slug.Normalize(item.Title, slug.DefaultMaxLen), item.ID)
-		if err != nil {
-			return web.Fail(err)
+	if err := db.Transaction(r, func(txCtx context.Context) error {
+		if titleChanged {
+			uniqueSlug, err := slug.EnsureUnique(txCtx, "news", slug.Normalize(item.Title, slug.DefaultMaxLen), item.ID)
+			if err != nil {
+				return err
+			}
+			item.Slug = &uniqueSlug
 		}
-		item.Slug = &uniqueSlug
-	}
-
-	if err := model.Save(r, &item); err != nil {
+		return model.Save(txCtx, &item)
+	}); err != nil {
 		return web.Fail(err)
 	}
 
@@ -215,11 +218,11 @@ func DestroyNews(r *web.Request) *web.Response {
 		return resp
 	}
 
-	if err := newscover.Clear(r, &item); err != nil {
-		return web.Fail(err)
-	}
 	if err := model.Delete(r, &item); err != nil {
 		return web.Fail(err)
+	}
+	if err := newscover.Clear(r, &item); err != nil {
+		slog.WarnContext(r, "news: failed to clear media after delete", "news_id", item.ID, "error", err)
 	}
 
 	return web.Redirect("/admin/cms/news")
@@ -250,7 +253,10 @@ func findNews(r *web.Request) (models.News, *web.Response) {
 	}
 	item, err := model.Find[models.News](r, id)
 	if err != nil {
-		return models.News{}, web.Abort(http.StatusNotFound)
+		if db.IsNotFound(err) {
+			return models.News{}, web.Abort(http.StatusNotFound)
+		}
+		return models.News{}, web.Fail(err)
 	}
 
 	return item, nil

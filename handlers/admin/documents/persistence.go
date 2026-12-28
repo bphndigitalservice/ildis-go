@@ -23,6 +23,9 @@ func validateLegacyFields(in DocumentForm, requireFile bool) *web.Response {
 	if requireFile && in.File == nil {
 		return web.Invalid("file", "File dokumen hukum wajib diunggah.")
 	}
+	if strings.TrimSpace(in.PromulgatedDate) != "" && parseDate(in.PromulgatedDate) == nil {
+		return web.Invalid("promulgated_date", "Format tanggal pengundangan tidak valid.")
+	}
 	switch in.DocumentTypeCode {
 	case models.DocumentTypeRegulation:
 		if strings.TrimSpace(in.RegulationNumber) == "" {
@@ -91,7 +94,15 @@ func saveTypeDetails(ctx context.Context, doc models.Document, in DocumentForm, 
 		}
 	}
 	if doc.DocumentTypeCode == models.DocumentTypeMonograph {
-		classificationID, err := findOrCreateClassification(ctx, in.Classification)
+		if _, err := db.Exec(ctx, `DELETE FROM document_regulations WHERE document_id = ?`, doc.ID); err != nil {
+			return err
+		}
+		if _, err := db.Exec(ctx, `DELETE FROM document_court_decisions WHERE document_id = ?`, doc.ID); err != nil {
+			return err
+		}
+		classificationID, err := findOrCreateNamed[models.Classification](ctx, in.Classification, func(name string, now time.Time) models.Classification {
+			return models.Classification{Name: name, CreatedAt: &now, UpdatedAt: &now}
+		})
 		if err != nil {
 			return err
 		}
@@ -106,6 +117,9 @@ func saveTypeDetails(ctx context.Context, doc models.Document, in DocumentForm, 
 				classification_id = EXCLUDED.classification_id,
 				acquisition_source = EXCLUDED.acquisition_source
 		`, doc.ID, optStr(in.CallNumber), optStr(in.ISBN), optStr(in.PhysicalDescription), classificationID, optStr(in.AcquisitionSource))
+		return err
+	}
+	if _, err := db.Exec(ctx, `DELETE FROM document_publications WHERE document_id = ?`, doc.ID); err != nil {
 		return err
 	}
 	if doc.DocumentTypeCode == models.DocumentTypeCourtDecision {
@@ -123,16 +137,17 @@ func saveTypeDetails(ctx context.Context, doc models.Document, in DocumentForm, 
 		`, doc.ID, optStr(in.CourtInstitution), optStr(in.Applicant), optStr(in.Respondent), optStr(in.CaseClassification), optStr(in.SubClassification), optStr(in.VerdictStatus))
 		return err
 	}
-	return nil
+	_, err := db.Exec(ctx, `DELETE FROM document_court_decisions WHERE document_id = ?`, doc.ID)
+	return err
 }
 
-func storeDocumentFile(ctx context.Context, doc models.Document, file *web.Upload, title string, userID *int64, now time.Time) error {
+func storeDocumentFile(ctx context.Context, doc models.Document, file *web.Upload, title string, userID *int64, now time.Time) (string, error) {
 	if file == nil {
-		return fmt.Errorf("file dokumen hukum wajib diunggah")
+		return "", fmt.Errorf("file dokumen hukum wajib diunggah")
 	}
 	safeKey, err := putUpload(ctx, doc.ID, file)
 	if err != nil {
-		return err
+		return "", err
 	}
 	name := strings.TrimSpace(title)
 	if name == "" {
@@ -150,18 +165,18 @@ func storeDocumentFile(ctx context.Context, doc models.Document, file *web.Uploa
 		UpdatedAt:    &now,
 	}
 	if err := model.Create(ctx, &att); err != nil {
-		return err
+		return safeKey, err
 	}
-	return logActivity(ctx, &doc.ID, "documents", "upload", fmt.Sprintf("Uploaded attachment %s", safeKey), userID)
+	return safeKey, logActivity(ctx, &doc.ID, "documents", "upload", fmt.Sprintf("Uploaded attachment %s", safeKey), userID)
 }
 
-func storeAbstractFile(ctx context.Context, doc *models.Document, file *web.Upload, userID *int64, now time.Time) error {
+func storeAbstractFile(ctx context.Context, doc *models.Document, file *web.Upload, userID *int64, now time.Time) (string, error) {
 	if file == nil {
-		return nil
+		return "", nil
 	}
 	safeKey, err := putUpload(ctx, doc.ID, file)
 	if err != nil {
-		return err
+		return "", err
 	}
 	base := filepath.Base(safeKey)
 	doc.Abstract = &base
@@ -174,19 +189,27 @@ func storeAbstractFile(ctx context.Context, doc *models.Document, file *web.Uplo
 		CreatedAt:  &now,
 		UpdatedAt:  &now,
 	}
-	return model.Create(ctx, &row)
+	return safeKey, model.Create(ctx, &row)
 }
 
-func storeCoverFile(ctx context.Context, doc *models.Document, file *web.Upload) error {
+func storeCoverFile(ctx context.Context, doc *models.Document, file *web.Upload) (string, error) {
 	if file == nil {
-		return nil
+		return "", nil
 	}
 	safeKey, err := putUpload(ctx, doc.ID, file)
 	if err != nil {
-		return err
+		return "", err
 	}
 	doc.CoverImage = &safeKey
-	return nil
+	return safeKey, nil
+}
+
+func cleanupUploadedKeys(ctx context.Context, keys []string) {
+	for _, key := range keys {
+		if key != "" {
+			_ = appstorage.Delete(ctx, "", key)
+		}
+	}
 }
 
 func putUpload(ctx context.Context, docID int64, file *web.Upload) (string, error) {
@@ -210,74 +233,69 @@ func putUpload(ctx context.Context, docID int64, file *web.Upload) (string, erro
 	return safeKey, nil
 }
 
-func applyLegalStatus(ctx context.Context, doc *models.Document, name string) error {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		doc.LegalStatusID = nil
-		return nil
-	}
-	existing, err := model.Query[models.LegalStatus]().WhereEq("name", name).First(ctx)
-	if err == nil {
-		doc.LegalStatusID = &existing.ID
-		return nil
-	}
-	if !db.IsNotFound(err) {
-		return err
-	}
-	now := date.Now(ctx)
-	status := models.LegalStatus{Name: name, CreatedAt: &now, UpdatedAt: &now}
-	if err := model.Create(ctx, &status); err != nil {
-		return err
-	}
-	doc.LegalStatusID = &status.ID
-	return nil
-}
-
-func applyPublisher(ctx context.Context, doc *models.Document, name string) error {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		doc.PublisherID = nil
-		return nil
-	}
-	existing, err := model.Query[models.Publisher]().WhereEq("name", name).First(ctx)
-	if err == nil {
-		doc.PublisherID = &existing.ID
-		return nil
-	}
-	if !db.IsNotFound(err) {
-		return err
-	}
-	now := date.Now(ctx)
-	publisher := models.Publisher{Name: name, CreatedAt: &now, UpdatedAt: &now}
-	if err := model.Create(ctx, &publisher); err != nil {
-		return err
-	}
-	doc.PublisherID = &publisher.ID
-	return nil
-}
-
-func findOrCreateClassification(ctx context.Context, name string) (*int64, error) {
+func findOrCreateNamed[T any](ctx context.Context, name string, build func(string, time.Time) T) (*int64, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, nil
 	}
-	existing, err := model.Query[models.Classification]().WhereEq("name", name).First(ctx)
+	existing, err := model.Query[T]().
+		WhereRaw("LOWER(TRIM(name)) = ?", strings.ToLower(name)).
+		First(ctx)
 	if err == nil {
-		return &existing.ID, nil
+		id := extractModelID(existing)
+		return &id, nil
 	}
 	if !db.IsNotFound(err) {
 		return nil, err
 	}
 	now := date.Now(ctx)
-	classification := models.Classification{Name: name, CreatedAt: &now, UpdatedAt: &now}
-	if err := model.Create(ctx, &classification); err != nil {
+	item := build(name, now)
+	if err := model.Create(ctx, &item); err != nil {
 		return nil, err
 	}
-	return &classification.ID, nil
+	id := extractModelID(item)
+	return &id, nil
+}
+
+func extractModelID(v any) int64 {
+	switch m := v.(type) {
+	case models.LegalStatus:
+		return m.ID
+	case models.Publisher:
+		return m.ID
+	case models.Classification:
+		return m.ID
+	case models.Initiator:
+		return m.ID
+	default:
+		panic(fmt.Sprintf("unsupported named model %T", v))
+	}
+}
+
+func applyLegalStatus(ctx context.Context, doc *models.Document, name string) error {
+	id, err := findOrCreateNamed[models.LegalStatus](ctx, name, func(n string, now time.Time) models.LegalStatus {
+		return models.LegalStatus{Name: n, CreatedAt: &now, UpdatedAt: &now}
+	})
+	if err != nil {
+		return err
+	}
+	doc.LegalStatusID = id
+	return nil
+}
+
+func applyPublisher(ctx context.Context, doc *models.Document, name string) error {
+	id, err := findOrCreateNamed[models.Publisher](ctx, name, func(n string, now time.Time) models.Publisher {
+		return models.Publisher{Name: n, CreatedAt: &now, UpdatedAt: &now}
+	})
+	if err != nil {
+		return err
+	}
+	doc.PublisherID = id
+	return nil
 }
 
 func logActivity(ctx context.Context, docID *int64, controller, action, desc string, userID *int64) error {
-	now := time.Now()
+	now := date.Now(ctx)
 	entry := models.ActivityLog{
 		Controller:  &controller,
 		DocumentID:  docID,
@@ -292,35 +310,17 @@ func logActivity(ctx context.Context, docID *int64, controller, action, desc str
 }
 
 func findOrCreateInitiator(ctx context.Context, name string, userID *int64) (*int64, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return nil, nil
-	}
-	existing, err := model.Query[models.Initiator]().
-		WhereRaw("LOWER(TRIM(name)) = ?", strings.ToLower(name)).
-		First(ctx)
-	if err == nil {
-		id := existing.ID
-		return &id, nil
-	}
-	if !db.IsNotFound(err) {
-		return nil, err
-	}
-	now := date.Now(ctx)
-	status := "Publish"
-	item := models.Initiator{
-		Name:      name,
-		Status:    &status,
-		CreatedBy: userID,
-		UpdatedBy: userID,
-		CreatedAt: &now,
-		UpdatedAt: &now,
-	}
-	if err := model.Create(ctx, &item); err != nil {
-		return nil, err
-	}
-	id := item.ID
-	return &id, nil
+	return findOrCreateNamed[models.Initiator](ctx, name, func(n string, now time.Time) models.Initiator {
+		status := "Publish"
+		return models.Initiator{
+			Name:      n,
+			Status:    &status,
+			CreatedBy: userID,
+			UpdatedBy: userID,
+			CreatedAt: &now,
+			UpdatedAt: &now,
+		}
+	})
 }
 
 func optStr(s string) *string {

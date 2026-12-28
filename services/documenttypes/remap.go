@@ -41,26 +41,31 @@ func remap(ctx context.Context) error {
 		return Seed(ctx)
 	}
 
-	snapshot, err := snapshotTypes(ctx)
-	if err != nil {
-		return err
-	}
-	if err := shiftIDs(ctx); err != nil {
+	snapshot := snapshotTypes(rows)
+	shift := computeIDShift(rows)
+	if err := shiftIDs(ctx, shift); err != nil {
 		return err
 	}
 	if err := Seed(ctx); err != nil {
 		return err
 	}
-	if err := rewriteMappedIDs(ctx, snapshot); err != nil {
+	if err := rewriteMappedIDs(ctx, snapshot, shift); err != nil {
 		return err
 	}
 	if err := recomputeDocumentTypeCodes(ctx); err != nil {
 		return err
 	}
-	if err := deleteNonCanonical(ctx); err != nil {
-		return err
+	return deleteNonCanonical(ctx)
+}
+
+func computeIDShift(rows []typeRow) int64 {
+	shift := int64(IDShift)
+	for _, row := range rows {
+		if row.ID+1 > shift {
+			shift = row.ID + 1
+		}
 	}
-	return resetSequence(ctx)
+	return shift
 }
 
 func allCanonical(rows []typeRow) bool {
@@ -96,11 +101,7 @@ func canonicalIDs() map[int64]struct{} {
 	return keep
 }
 
-func snapshotTypes(ctx context.Context) ([]typeSnapshot, error) {
-	rows, err := db.Select[typeRow](ctx, `SELECT id, parent_id, name FROM document_types`)
-	if err != nil {
-		return nil, fmt.Errorf("snapshot document types: %w", err)
-	}
+func snapshotTypes(rows []typeRow) []typeSnapshot {
 	byID := make(map[int64]typeRow, len(rows))
 	for _, row := range rows {
 		byID[row.ID] = row
@@ -136,16 +137,16 @@ func snapshotTypes(ctx context.Context) ([]typeSnapshot, error) {
 			Name:       row.Name,
 		})
 	}
-	return snapshot, nil
+	return snapshot
 }
 
-func shiftIDs(ctx context.Context) error {
+func shiftIDs(ctx context.Context, shift int64) error {
 	fks, err := documentTypeForeignKeys(ctx)
 	if err != nil {
 		return err
 	}
 	for _, fk := range fks {
-		if _, err := db.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s DROP CONSTRAINT %s`, quoteIdent(fk.TableName), quoteIdent(fk.Name))); err != nil {
+		if _, err := db.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s DROP CONSTRAINT %s`, fk.TableName, fk.Name)); err != nil {
 			return fmt.Errorf("drop foreign key %s: %w", fk.Name, err)
 		}
 	}
@@ -154,28 +155,28 @@ func shiftIDs(ctx context.Context) error {
 		UPDATE document_types
 		SET id = id + ?,
 		    parent_id = parent_id + ?
-	`, IDShift, IDShift); err != nil {
+	`, shift, shift); err != nil {
 		return fmt.Errorf("shift document type ids: %w", err)
 	}
 	if _, err := db.Exec(ctx, `
 		UPDATE documents
 		SET document_type_id = document_type_id + ?
 		WHERE document_type_id IS NOT NULL
-	`, IDShift); err != nil {
+	`, shift); err != nil {
 		return fmt.Errorf("shift documents.document_type_id: %w", err)
 	}
 	if _, err := db.Exec(ctx, `
 		UPDATE draft_regulations
 		SET document_type_id = document_type_id + ?
 		WHERE document_type_id IS NOT NULL
-	`, IDShift); err != nil {
+	`, shift); err != nil {
 		return fmt.Errorf("shift draft_regulations.document_type_id: %w", err)
 	}
 
 	for _, fk := range fks {
 		if _, err := db.Exec(ctx, fmt.Sprintf(
 			`ALTER TABLE %s ADD CONSTRAINT %s %s`,
-			quoteIdent(fk.TableName), quoteIdent(fk.Name), fk.Def,
+			fk.TableName, fk.Name, fk.Def,
 		)); err != nil {
 			return fmt.Errorf("restore foreign key %s: %w", fk.Name, err)
 		}
@@ -185,12 +186,14 @@ func shiftIDs(ctx context.Context) error {
 
 func documentTypeForeignKeys(ctx context.Context) ([]foreignKey, error) {
 	fks, err := db.Select[foreignKey](ctx, `
-		SELECT conname AS name,
-		       conrelid::regclass::text AS table_name,
-		       pg_get_constraintdef(oid) AS def
-		FROM pg_constraint
-		WHERE confrelid = 'document_types'::regclass
-		  AND contype = 'f'
+		SELECT quote_ident(con.conname) AS name,
+		       quote_ident(ns.nspname) || '.' || quote_ident(cls.relname) AS table_name,
+		       pg_get_constraintdef(con.oid) AS def
+		FROM pg_constraint con
+		JOIN pg_class cls ON cls.oid = con.conrelid
+		JOIN pg_namespace ns ON ns.oid = cls.relnamespace
+		WHERE con.confrelid = 'document_types'::regclass
+		  AND con.contype = 'f'
 	`)
 	if err != nil {
 		return nil, fmt.Errorf("list document_types foreign keys: %w", err)
@@ -198,11 +201,7 @@ func documentTypeForeignKeys(ctx context.Context) ([]foreignKey, error) {
 	return fks, nil
 }
 
-func quoteIdent(name string) string {
-	return `"` + name + `"`
-}
-
-func rewriteMappedIDs(ctx context.Context, snapshot []typeSnapshot) error {
+func rewriteMappedIDs(ctx context.Context, snapshot []typeSnapshot, shift int64) error {
 	for _, old := range snapshot {
 		mapped := MapType(LegacyType{
 			ID:         old.ID,
@@ -212,7 +211,7 @@ func rewriteMappedIDs(ctx context.Context, snapshot []typeSnapshot) error {
 			RootName:   old.RootName,
 			Name:       old.Name,
 		})
-		shifted := old.ID + IDShift
+		shifted := old.ID + shift
 		if _, err := db.Exec(ctx, `
 			UPDATE documents SET document_type_id = ? WHERE document_type_id = ?
 		`, mapped, shifted); err != nil {
@@ -237,21 +236,16 @@ func recomputeDocumentTypeCodes(ctx context.Context) error {
 		byID[row.ID] = row
 	}
 
-	type documentRef struct {
-		ID             int64
-		DocumentTypeID *int64
+	idsByCode := make(map[int16][]int64, 4)
+	for _, row := range rows {
+		code := PublicCodeForRoot(walkRoot(row.ID, byID))
+		idsByCode[code] = append(idsByCode[code], row.ID)
 	}
-	docs, err := db.Select[documentRef](ctx, `
-		SELECT id, document_type_id FROM documents WHERE document_type_id IS NOT NULL
-	`)
-	if err != nil {
-		return fmt.Errorf("load documents for type codes: %w", err)
-	}
-	for _, doc := range docs {
-		rootID := walkRoot(*doc.DocumentTypeID, byID)
-		code := PublicCodeForRoot(rootID)
-		if _, err := db.Exec(ctx, `UPDATE documents SET document_type_code = ? WHERE id = ?`, code, doc.ID); err != nil {
-			return fmt.Errorf("recompute document_type_code for document %d: %w", doc.ID, err)
+	for code, typeIDs := range idsByCode {
+		if _, err := db.Table("documents").
+			WhereIn("document_type_id", typeIDs).
+			Update(ctx, db.Values{"document_type_code": code}); err != nil {
+			return fmt.Errorf("recompute document_type_code %d: %w", code, err)
 		}
 	}
 	return nil

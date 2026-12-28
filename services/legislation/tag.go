@@ -12,28 +12,32 @@ import (
 // TagFormationTypes tags catalog document_types rows that belong to the
 // legislation formation cluster and ensures the internal program type exists.
 func TagFormationTypes(ctx context.Context) error {
+	return db.Transaction(ctx, tagFormationTypes)
+}
+
+func tagFormationTypes(ctx context.Context) error {
 	tagged := []struct {
-		name string
+		id   int64
 		slug string
 	}{
-		{"NASKAH AKADEMIK", "naskah-akademik"},
-		{"PENELITIAN HUKUM", "penelitian-hukum"},
-		{"PENELITIAN HUKUM DAN HAM", "penelitian-hukum-dan-ham"},
-		{"PENGKAJIAN HUKUM", "pengkajian-hukum"},
-		{"PENGKAJIAN KONSTITUSI", "pengkajian-konstitusi"},
-		{"ANALISIS DAN EVALUASI", "analisis-dan-evaluasi"},
-		{"RANCANGAN", "rancangan-puu"},
-		{"RISALAH SIDANG", "risalah-sidang"},
-		{"RISALAH DPRD", "risalah-dprd"},
-		{"PROGRAM PENYUSUNAN PUU", "program-penyusunan-puu"},
+		{79, "naskah-akademik"},
+		{624, "penelitian-hukum"},
+		{80, "penelitian-hukum-dan-ham"},
+		{81, "pengkajian-hukum"},
+		{82, "pengkajian-konstitusi"},
+		{85, "analisis-dan-evaluasi"},
+		{94, "rancangan-puu"},
+		{688, "risalah-sidang"},
+		{720, "risalah-dprd"},
+		{documenttypes.InternalProgramTypeID, "program-penyusunan-puu"},
 	}
 	for _, item := range tagged {
 		if _, err := db.Exec(ctx, `
 			UPDATE document_types
 			SET document_group_label = ?,
 			    slug = ?
-			WHERE UPPER(name) = ?
-		`, models.DocumentGroupLegislationFormation, item.slug, item.name); err != nil {
+			WHERE id = ?
+		`, models.DocumentGroupLegislationFormation, item.slug, item.id); err != nil {
 			return err
 		}
 	}
@@ -50,7 +54,7 @@ func ensureInternalProgramType(ctx context.Context) error {
 		_, err := db.Exec(ctx, `
 			UPDATE document_types
 			SET document_group_label = ?,
-			    slug = COALESCE(slug, 'program-penyusunan-puu')
+			    slug = COALESCE(NULLIF(slug, ''), 'program-penyusunan-puu')
 			WHERE id = ?
 		`, models.DocumentGroupLegislationFormation, documenttypes.InternalProgramTypeID)
 		return err

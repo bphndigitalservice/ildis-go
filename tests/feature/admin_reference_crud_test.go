@@ -38,10 +38,10 @@ func TestAdminReferenceNamesCanBeCreatedUpdatedAndDeleted(t *testing.T) {
 	adminUser := client.Create(factories.User)
 	tests.AssignRole(t, client, &adminUser, "superadmin")
 
-	assertNamedCRUD[models.Language, *models.Language](t, client, &adminUser, "languages", "languages", "Bahasa Uji")
-	assertNamedCRUD[models.Publisher, *models.Publisher](t, client, &adminUser, "publishers", "publishers", "Penerbit Uji")
-	assertNamedCRUD[models.Initiator, *models.Initiator](t, client, &adminUser, "initiators", "initiators", "Pemrakarsa Uji")
-	assertNamedCRUD[models.LegalField, *models.LegalField](t, client, &adminUser, "legal-fields", "legal_fields", "Bidang Uji")
+	assertNamedCRUD(t, client, &adminUser, "languages", "languages", "Bahasa Uji")
+	assertNamedCRUD(t, client, &adminUser, "publishers", "publishers", "Penerbit Uji")
+	assertNamedCRUD(t, client, &adminUser, "initiators", "initiators", "Pemrakarsa Uji")
+	assertNamedCRUD(t, client, &adminUser, "legal-fields", "legal_fields", "Bidang Uji")
 }
 
 func TestAdminDeletingInstitutionInitiatorDoesNotResurrectOnIndex(t *testing.T) {
@@ -129,10 +129,7 @@ func TestAdminReferenceDeleteIsBlockedWhenUsedByDocuments(t *testing.T) {
 	client.AssertDatabaseHas("initiators", db.Values{"id": initiator.ID})
 }
 
-func assertNamedCRUD[T any, PT interface {
-	*T
-	models.NamedReference
-}](t *testing.T, client *laraveltest.Client, admin *models.User, path, table, name string) {
+func assertNamedCRUD(t *testing.T, client *laraveltest.Client, admin *models.User, path, table, name string) {
 	t.Helper()
 	ctx := client.Context()
 
@@ -150,11 +147,10 @@ func assertNamedCRUD[T any, PT interface {
 		"status": "Publish",
 	})
 
-	item, err := model.Query[T]().WhereEq("name", name).First(ctx)
+	id, err := db.SelectOne[int64](ctx, "SELECT id FROM "+table+" WHERE name = ?", name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := PT(&item).RefID()
 
 	client.ActingAs(admin).Post("/admin/reference/"+path, url.Values{
 		"name": {name},

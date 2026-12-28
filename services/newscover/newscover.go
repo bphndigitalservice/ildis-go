@@ -6,6 +6,7 @@ import (
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -21,9 +22,12 @@ import (
 )
 
 const (
-	Collection = "cover"
-	Thumb      = "thumb"
+	Collection  = "cover"
+	Thumb       = "thumb"
+	MaxFileSize = 10 << 20
 )
+
+var AllowedMIMETypes = []string{"image/jpeg", "image/png", "image/webp"}
 
 type Payload struct {
 	HasCover bool    `json:"has_cover"`
@@ -39,12 +43,21 @@ func Attach(ctx context.Context, item *models.News, upload *web.Upload) error {
 	}
 	defer file.Close()
 
-	if _, err := medialibrary.AddMediaFromStream(ctx, item, upload.Name, file).
-		ToMediaCollection(ctx, Collection); err != nil {
+	media, err := medialibrary.AddMediaFromStream(ctx, item, upload.Name, file).
+		ToMediaCollection(ctx, Collection)
+	if err != nil {
 		return err
 	}
 
-	return RememberBlurhash(ctx, item)
+	if item.ImagePath != nil {
+		item.ImagePath = nil
+		if err := model.Save(ctx, item); err != nil {
+			slog.WarnContext(ctx, "newscover: failed to clear legacy image_path", "news_id", item.ID, "error", err)
+		}
+	}
+
+	rememberBlurhash(ctx, media)
+	return nil
 }
 
 func RememberBlurhash(ctx context.Context, item *models.News) error {
@@ -56,17 +69,24 @@ func RememberBlurhash(ctx context.Context, item *models.News) error {
 		return nil
 	}
 
+	rememberBlurhash(ctx, media)
+	return nil
+}
+
+func rememberBlurhash(ctx context.Context, media medialibrary.Media) {
 	hash, err := blurhashFromOriginal(ctx, media)
-	if err != nil || hash == "" {
-		return nil
+	if err != nil {
+		slog.WarnContext(ctx, "newscover: blurhash encode failed", "media_id", media.ID, "error", err)
+		return
+	}
+	if hash == "" {
+		return
 	}
 
 	media.SetCustomProperty("blurhash", hash)
 	if err := medialibrary.From(ctx).Save(ctx, &media); err != nil {
-		return nil
+		slog.WarnContext(ctx, "newscover: blurhash save failed", "media_id", media.ID, "error", err)
 	}
-
-	return nil
 }
 
 func Clear(ctx context.Context, item *models.News) error {
@@ -171,10 +191,14 @@ func buildPayload(item models.News, media medialibrary.Media, hasMedia bool, url
 		version = "?v=" + strconv.FormatInt(media.ID, 10)
 	}
 
+	thumbURL := url
+	if hasMedia {
+		thumbURL = url + "/thumb" + version
+	}
 	out := Payload{
 		HasCover: true,
 		URL:      url + version,
-		ThumbURL: url + "/thumb" + version,
+		ThumbURL: thumbURL,
 	}
 	if hasMedia {
 		if hash, ok := media.CustomProperty("blurhash"); ok {

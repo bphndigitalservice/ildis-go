@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -161,34 +162,18 @@ func HandleSearchRelationTargets(r *web.Request, guard TypeGuard) *web.Response 
 	}
 	ctx := r.Context()
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	pattern := "%" + likeEscaper.Replace(q) + "%"
 
-	var (
-		items []relationTargetItem
-		err   error
-	)
-	if q == "" {
-		items, err = db.Select[relationTargetItem](ctx, `
-			SELECT d.id, d.title, d.is_published, d.document_type_code, d.publication_year, dr.regulation_number
-			FROM documents d
-			LEFT JOIN document_regulations dr ON dr.document_id = d.id
-			WHERE d.is_published = true
-				AND d.id <> ?
-			ORDER BY d.id DESC
-			LIMIT 20
-		`, doc.ID)
-	} else {
-		pattern := "%" + likeEscaper.Replace(q) + "%"
-		items, err = db.Select[relationTargetItem](ctx, `
-			SELECT d.id, d.title, d.is_published, d.document_type_code, d.publication_year, dr.regulation_number
-			FROM documents d
-			LEFT JOIN document_regulations dr ON dr.document_id = d.id
-			WHERE d.is_published = true
-				AND d.id <> ?
-				AND (d.title ILIKE ? ESCAPE '\' OR CAST(d.id AS TEXT) ILIKE ? ESCAPE '\' OR COALESCE(dr.regulation_number, '') ILIKE ? ESCAPE '\')
-			ORDER BY d.id DESC
-			LIMIT 20
-		`, doc.ID, pattern, pattern, pattern)
-	}
+	items, err := db.Select[relationTargetItem](ctx, `
+		SELECT d.id, d.title, d.is_published, d.document_type_code, d.publication_year, dr.regulation_number
+		FROM documents d
+		LEFT JOIN document_regulations dr ON dr.document_id = d.id
+		WHERE d.is_published = true
+			AND d.id <> ?
+			AND (? = '' OR d.title ILIKE ? ESCAPE '\' OR CAST(d.id AS TEXT) ILIKE ? ESCAPE '\' OR COALESCE(dr.regulation_number, '') ILIKE ? ESCAPE '\')
+		ORDER BY d.id DESC
+		LIMIT 20
+	`, doc.ID, q, pattern, pattern, pattern)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -208,7 +193,7 @@ func HandleStoreRelation(r *web.Request, redirectPattern string, guard TypeGuard
 		return invalidResp
 	}
 
-	now := time.Now()
+	now := date.Now(r.Context())
 	userID := models.CurrentUserID(r)
 	label := models.DocumentRelationTypeLabel(relType)
 	targetTitle := target.Title
@@ -259,7 +244,7 @@ func HandleUpdateRelation(r *web.Request, redirectPattern string, guard TypeGuar
 		return invalidResp
 	}
 
-	now := time.Now()
+	now := date.Now(ctx)
 	label := models.DocumentRelationTypeLabel(relType)
 	targetTitle := target.Title
 	rel.RelationType = relType
