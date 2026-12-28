@@ -162,9 +162,25 @@ export function childrenOf(types: DocumentTypeOption[], parentId: number): Docum
     return types.filter((type) => type.parent_id === parentId);
 }
 
-export function rootIdForCode(types: DocumentTypeOption[], code: number): number {
-    const roots = types.filter((type) => type.parent_id == null);
-    return roots.find((type) => type.id === code)?.id ?? roots.find((type) => type.code === String(code))?.id ?? code;
+const ROOTS_BY_CODE: Record<number, number[]> = {
+    1: [1, 2, 3, 102, 1102, 1294],
+    2: [4],
+    3: [5, 1109],
+    4: [6],
+};
+
+export function rootsForCode(types: DocumentTypeOption[], code: number): number[] {
+    const allowed = new Set(ROOTS_BY_CODE[code] ?? []);
+    return types.filter((type) => type.parent_id == null && allowed.has(type.id)).map((type) => type.id);
+}
+
+export function jenisOptionsForCode(types: DocumentTypeOption[], code: number): DocumentTypeOption[] {
+    const roots = new Set(rootsForCode(types, code));
+    const parents = new Set(types.flatMap((type) => (type.parent_id == null ? [] : [type.parent_id])));
+    return types.filter((type) => {
+        if (type.parent_id != null) return roots.has(type.parent_id);
+        return roots.has(type.id) && !parents.has(type.id);
+    });
 }
 
 export function selectionFromTypeId(
@@ -175,8 +191,8 @@ export function selectionFromTypeId(
     if (!typeId) return { jenisId: 0, bentukId: 0 };
     const selected = types.find((type) => type.id === typeId);
     if (!selected) return { jenisId: typeId, bentukId: 0 };
-    const rootId = rootIdForCode(types, code);
-    if (selected.parent_id === rootId || selected.parent_id == null) {
+    const roots = new Set(rootsForCode(types, code));
+    if ((selected.parent_id != null && roots.has(selected.parent_id)) || selected.parent_id == null) {
         return { jenisId: selected.id, bentukId: 0 };
     }
     return { jenisId: selected.parent_id ?? 0, bentukId: selected.id };
@@ -184,6 +200,27 @@ export function selectionFromTypeId(
 
 export function namedItems(options: NamedOption[]) {
     return options.map((option) => ({ label: option.name, value: String(option.id) }));
+}
+
+export function duplicateJenisNames(options: { name: string }[]): Set<string> {
+    const counts = new Map<string, number>();
+    for (const option of options) {
+        counts.set(option.name, (counts.get(option.name) ?? 0) + 1);
+    }
+    const duplicates = new Set<string>();
+    for (const [name, count] of counts) {
+        if (count > 1) {
+            duplicates.add(name);
+        }
+    }
+    return duplicates;
+}
+
+export function jenisOptionLabel(name: string, parentName: string | undefined, duplicate: boolean): string {
+    if (duplicate && parentName) {
+        return `${name} (${parentName})`;
+    }
+    return name;
 }
 
 export function composeRegulationTitle(prefix: string, number: string, year: string): string {

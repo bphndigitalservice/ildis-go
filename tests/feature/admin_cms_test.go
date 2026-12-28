@@ -50,6 +50,7 @@ func TestAdminCmsAuthCrudUploadPublishAndFeedTrigger(t *testing.T) {
 	// Create document via POST /admin/documents -> generates slug, search_vector, and activity_logs
 	client.ActingAs(&adminUser).Upload("/admin/documents", url.Values{
 		"document_type_code": {"1"},
+		"document_type_id":   {"27"},
 		"title":              {"Peraturan Menteri Keuangan Tentang Audit Digital"},
 		"publication_year":   {"2026"},
 		"regulation_number":  {"PMK-10/2026"},
@@ -102,6 +103,7 @@ func TestAdminCmsAuthCrudUploadPublishAndFeedTrigger(t *testing.T) {
 
 	client.ActingAs(&adminUser).Put(fmt.Sprintf("/admin/documents/%d", doc.ID), url.Values{
 		"document_type_code": {"1"},
+		"document_type_id":   {"27"},
 		"title":              {"Peraturan Menteri Keuangan Tentang Audit Digital"},
 		"publication_year":   {"2026"},
 		"regulation_number":  {"PMK-10/2026"},
@@ -166,56 +168,20 @@ func TestAdminLegislationFormationParity(t *testing.T) {
 	adminUser := client.Create(factories.User)
 	tests.AssignRole(t, client, &adminUser, "superadmin")
 
-	monoRoot := models.DocumentType{
-		Code:         "2",
-		Name:         "MONOGRAFI HUKUM",
-		Abbreviation: "MONOGRAFI",
-	}
-	if err := model.Create(ctx, &monoRoot); err != nil {
+	naType, err := model.Find[models.DocumentType](ctx, 79)
+	if err != nil {
 		t.Fatal(err)
 	}
-
-	group := models.DocumentGroupLegislationFormation
-	slugNA := "naskah-akademik"
-	slugRancangan := "rancangan-puu"
-
-	naType := models.DocumentType{
-		Code:               "2:77",
-		ParentID:           &monoRoot.ID,
-		Name:               "NASKAH AKADEMIK",
-		Abbreviation:       "NASKAH AKADEMIK",
-		DocumentGroupLabel: &group,
-		Slug:               &slugNA,
-	}
-	if err := model.Create(ctx, &naType); err != nil {
+	rancanganType, err := model.Find[models.DocumentType](ctx, 94)
+	if err != nil {
 		t.Fatal(err)
 	}
-	rancanganType := models.DocumentType{
-		Code:               "1:84",
-		ParentID:           &monoRoot.ID,
-		Name:               "RANCANGAN PERATURAN PERUNDANG-UNDANGAN",
-		Abbreviation:       "RANCANGAN",
-		DocumentGroupLabel: &group,
-		Slug:               &slugRancangan,
-	}
-	if err := model.Create(ctx, &rancanganType); err != nil {
+	rancanganChild, err := model.Find[models.DocumentType](ctx, 95)
+	if err != nil {
 		t.Fatal(err)
 	}
-	rancanganChild := models.DocumentType{
-		Code:         "2:84:93",
-		ParentID:     &rancanganType.ID,
-		Name:         "RANCANGAN PERATURAN DAERAH",
-		Abbreviation: "RAPERDA",
-	}
-	if err := model.Create(ctx, &rancanganChild); err != nil {
-		t.Fatal(err)
-	}
-	otherType := models.DocumentType{
-		Code:         "2:75",
-		Name:         "BUKU HUKUM",
-		Abbreviation: "BUKU HUKUM",
-	}
-	if err := model.Create(ctx, &otherType); err != nil {
+	otherType, err := model.Find[models.DocumentType](ctx, 77)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -272,8 +238,8 @@ func TestAdminLegislationFormationParity(t *testing.T) {
 	client.ActingAs(&adminUser).Get("/admin/legislation").
 		AssertOK().
 		AssertInertia("admin/legislation/Index").
-		AssertPropCount("legislationTypes", 2).
-		AssertPropCount("clustered_types", 2).
+		AssertPropCount("legislationTypes", 10).
+		AssertPropCount("clustered_types", 10).
 		AssertProp("draft_count", float64(1)).
 		AssertProp("published_count", float64(1)).
 		AssertProp("documents.total", float64(2)).

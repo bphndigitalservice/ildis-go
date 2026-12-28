@@ -1,23 +1,14 @@
-import { Link, router, useForm } from '@inertiajs/react';
-import { FolderTreeIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { Link } from '@inertiajs/react';
+import { FolderTreeIcon } from 'lucide-react';
 
 import { AdminLayout } from '@/components/AdminLayout';
-import { ConfirmDelete } from '@/components/ConfirmDelete';
-import { CreateSheet } from '@/components/CreateSheet';
 import { Button } from '@/components/ui/button';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatDateTime } from '@/lib/datetime';
 
-import {
-    DocumentTypeFormFields,
-    type DocumentTypeFormValues,
-    type DocumentTypeNode,
-    DocumentTypeStatusBadge,
-    type ParentOption,
-} from './shared';
+import { type DocumentTypeNode, DocumentTypeStatusBadge, type ParentOption } from './shared';
 
 interface DocumentTypeData {
     id: number;
@@ -39,7 +30,6 @@ export default function DocumentTypeShow({
     documents_count = 0,
     created_by_name = '',
     updated_by_name = '',
-    parent_options = [],
 }: {
     document_type: DocumentTypeData;
     parent?: { id: number; name: string } | null;
@@ -49,23 +39,7 @@ export default function DocumentTypeShow({
     documents_count?: number;
     created_by_name?: string;
     updated_by_name?: string;
-    parent_options?: ParentOption[];
 }) {
-    const [deleteOpen, setDeleteOpen] = useState(false);
-    const [deleting, setDeleting] = useState(false);
-    const [subTypeOpen, setSubTypeOpen] = useState(false);
-
-    const form = useForm<DocumentTypeFormValues>({
-        code: '',
-        parent_id: document_type.id,
-        name: '',
-        abbreviation: '',
-        status: 'Publish',
-        return_to: 'parent',
-    });
-
-    const deleteBlocked = children_count > 0 || documents_count > 0;
-
     const crumbs = [
         { href: '/admin/document-types', label: 'Tipe Dokumen' },
         ...ancestors.map((ancestor) => ({
@@ -74,73 +48,20 @@ export default function DocumentTypeShow({
         })),
     ];
 
-    function openSubTypeSheet() {
-        form.clearErrors();
-        form.setData({
-            code: '',
-            parent_id: document_type.id,
-            name: '',
-            abbreviation: '',
-            status: 'Publish',
-            return_to: 'parent',
-        });
-        setSubTypeOpen(true);
-    }
-
-    function closeSubTypeSheet() {
-        setSubTypeOpen(false);
-        form.clearErrors();
-        form.reset();
-    }
-
-    function submitSubType(e: FormEvent) {
-        e.preventDefault();
-        form.post('/admin/document-types', {
-            preserveScroll: true,
-            onSuccess: () => closeSubTypeSheet(),
-        });
-    }
-
     return (
         <AdminLayout
             title={document_type.name}
-            description={
-                parent
-                    ? `Sub-tipe di bawah ${parent.name}`
-                    : 'Kategori utama taksonomi dokumen JDIH'
-            }
+            description={parent ? `Sub-tipe di bawah ${parent.name}` : 'Kategori utama taksonomi dokumen JDIH'}
             crumbs={crumbs}
             actions={
-                <>
-                    <Button
-                        variant="outline"
-                        className="dark:bg-background"
-                        render={<Link href="/admin/document-types" />}
-                        nativeButton={false}
-                    >
-                        Kembali
-                    </Button>
-                    <Button type="button" variant="outline" onClick={openSubTypeSheet}>
-                        <PlusIcon data-icon="inline-start" />
-                        Tambah Sub-tipe
-                    </Button>
-                    <Button
-                        render={<Link href={`/admin/document-types/${document_type.id}/edit`} />}
-                        nativeButton={false}
-                    >
-                        <PencilIcon data-icon="inline-start" />
-                        Ubah
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        className="text-destructive hover:text-destructive dark:bg-background"
-                        onClick={() => setDeleteOpen(true)}
-                    >
-                        <Trash2Icon data-icon="inline-start" />
-                        Hapus
-                    </Button>
-                </>
+                <Button
+                    variant="outline"
+                    className="dark:bg-background"
+                    render={<Link href="/admin/document-types" />}
+                    nativeButton={false}
+                >
+                    Kembali
+                </Button>
             }
         >
             <div className="flex flex-col gap-6">
@@ -180,7 +101,7 @@ export default function DocumentTypeShow({
                                     </dd>
                                 </div>
                                 <div className="flex justify-between gap-4 border-b py-2.5">
-                                    <dt className="text-muted-foreground">Status Publikasi</dt>
+                                    <dt className="text-muted-foreground">Status</dt>
                                     <dd className="text-right">
                                         <DocumentTypeStatusBadge status={document_type.status} />
                                     </dd>
@@ -232,15 +153,7 @@ export default function DocumentTypeShow({
                 <Card>
                     <CardHeader>
                         <CardTitle>Daftar Sub-tipe</CardTitle>
-                        <CardDescription>
-                            Sub-tipe yang berada langsung di bawah {document_type.name}.
-                        </CardDescription>
-                        <CardAction>
-                            <Button type="button" size="sm" variant="outline" onClick={openSubTypeSheet}>
-                                <PlusIcon data-icon="inline-start" />
-                                Tambah Sub-tipe
-                            </Button>
-                        </CardAction>
+                        <CardDescription>Sub-tipe yang berada langsung di bawah {document_type.name}.</CardDescription>
                     </CardHeader>
                     <CardContent>
                         {children.length === 0 ? (
@@ -251,16 +164,9 @@ export default function DocumentTypeShow({
                                     </EmptyMedia>
                                     <EmptyTitle>Belum ada sub-tipe</EmptyTitle>
                                     <EmptyDescription>
-                                        Tambahkan sub-tipe di bawah {document_type.name} jika kategori ini memiliki
-                                        klasifikasi turunan.
+                                        Tidak ada sub-tipe di bawah {document_type.name}.
                                     </EmptyDescription>
                                 </EmptyHeader>
-                                <EmptyContent>
-                                    <Button type="button" size="sm" onClick={openSubTypeSheet}>
-                                        <PlusIcon data-icon="inline-start" />
-                                        Tambah Sub-tipe
-                                    </Button>
-                                </EmptyContent>
                             </Empty>
                         ) : (
                             <Table>
@@ -306,64 +212,6 @@ export default function DocumentTypeShow({
                     </CardContent>
                 </Card>
             </div>
-
-            <CreateSheet
-                open={subTypeOpen}
-                onOpenChange={(open) => {
-                    if (!open) closeSubTypeSheet();
-                }}
-                title="Tambah Sub-tipe Dokumen"
-                description={`Menambahkan sub-tipe baru di bawah "${document_type.name}".`}
-                formId="document-type-subtype-form"
-                submitLabel="Simpan Sub-tipe"
-                processing={form.processing}
-            >
-                <form id="document-type-subtype-form" onSubmit={submitSubType}>
-                    <DocumentTypeFormFields
-                        idPrefix="subtype"
-                        data={form.data}
-                        errors={form.errors}
-                        parents={parent_options}
-                        onChange={(patch) => form.setData((prev) => ({ ...prev, ...patch }))}
-                    />
-                </form>
-            </CreateSheet>
-
-            <ConfirmDelete
-                open={deleteOpen}
-                title={deleteBlocked ? 'Tipe dokumen tidak dapat dihapus' : 'Hapus tipe dokumen?'}
-                description={
-                    deleteBlocked ? (
-                        <span>
-                            <strong>{document_type.name}</strong> tidak dapat dihapus karena masih memiliki{' '}
-                            {children_count > 0 ? <strong>{children_count} sub-tipe</strong> : null}
-                            {children_count > 0 && documents_count > 0 ? ' dan ' : null}
-                            {documents_count > 0 ? <strong>{documents_count} dokumen terkait</strong> : null}. Pindahkan
-                            atau hapus relasi tersebut terlebih dahulu.
-                        </span>
-                    ) : (
-                        <span>
-                            Yakin akan menghapus <strong>{document_type.name}</strong> ({document_type.code})? Tindakan
-                            ini tidak dapat dibatalkan.
-                        </span>
-                    )
-                }
-                pending={deleting}
-                confirmDisabled={deleteBlocked}
-                onOpenChange={(open) => {
-                    if (!open && !deleting) setDeleteOpen(false);
-                }}
-                onConfirm={() => {
-                    if (deleteBlocked) return;
-                    setDeleting(true);
-                    router.delete(`/admin/document-types/${document_type.id}`, {
-                        onFinish: () => {
-                            setDeleting(false);
-                            setDeleteOpen(false);
-                        },
-                    });
-                }}
-            />
         </AdminLayout>
     );
 }

@@ -6,12 +6,14 @@ import {
     childrenOf,
     composeRegulationTitle,
     documentTypeItems,
+    duplicateJenisNames,
     emptyLookups,
     emptyRegulationNaming,
+    jenisOptionLabel,
+    jenisOptionsForCode,
     legalStatusItems,
     namedItems,
     pinnedJenis,
-    rootIdForCode,
     selectionFromTypeId,
     subtypeLabels,
     yearItems,
@@ -55,8 +57,7 @@ export function DocumentMetaFields({
     idPrefix: string;
     onChange: (patch: Partial<DocumentFormData>) => void;
 }) {
-    const rootId = rootIdForCode(documentTypes, data.document_type_code);
-    const jenisOptions = childrenOf(documentTypes, rootId);
+    const jenisOptions = jenisOptionsForCode(documentTypes, data.document_type_code);
     const { jenisId, bentukId } = selectionFromTypeId(documentTypes, data.document_type_id, data.document_type_code);
     const bentukOptions = jenisId ? childrenOf(documentTypes, jenisId) : [];
 
@@ -68,11 +69,21 @@ export function DocumentMetaFields({
         if (defaultPin !== -1) return instPinned.length + defaultPin;
         return instPinned.length + pinnedJenis.length;
     };
+    const duplicateNames = duplicateJenisNames(jenisOptions);
+    const typeNameById = new Map(documentTypes.map((type) => [type.id, type.name]));
     const jenisItems = jenisOptions
-        .map((type) => ({ label: type.name, value: String(type.id) }))
+        .map((type) => ({
+            label: jenisOptionLabel(
+                type.name,
+                type.parent_id != null ? typeNameById.get(type.parent_id) : undefined,
+                duplicateNames.has(type.name),
+            ),
+            value: String(type.id),
+            name: type.name,
+        }))
         .sort((left, right) => {
-            const leftRank = rankJenis(left.label);
-            const rightRank = rankJenis(right.label);
+            const leftRank = rankJenis(left.name);
+            const rightRank = rankJenis(right.name);
             return leftRank !== rightRank ? leftRank - rightRank : left.label.localeCompare(right.label, 'id');
         });
     const bentukItems = bentukOptions.map((type) => ({ label: type.name, value: String(type.id) }));

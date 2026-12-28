@@ -52,6 +52,9 @@ export const DOCUMENT_TYPE_STATUS_OPTIONS = [
 ] as const;
 
 export function DocumentTypeStatusBadge({ status }: { status?: string | null }) {
+    if (status === 'master') {
+        return <Badge variant="secondary">Master</Badge>;
+    }
     if (status === 'Publish') {
         return <Badge variant="default">Publik</Badge>;
     }

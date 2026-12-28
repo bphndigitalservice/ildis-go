@@ -3,7 +3,6 @@ package feature_test
 import (
 	"fmt"
 	"net/url"
-	"strconv"
 	"testing"
 
 	"go.laravel.com/db"
@@ -47,29 +46,9 @@ func TestAdminDocumentStoreSavesPemrakarsaAndInitiator(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	root := models.DocumentType{
-		Code:         "1",
-		Name:         "Peraturan Perundang-undangan",
-		Abbreviation: "PUU",
-		IsIntegrated: true,
-	}
-	if err := model.Create(ctx, &root); err != nil {
-		t.Fatal(err)
-	}
-	jenis := models.DocumentType{
-		Code:         "PERBUP",
-		ParentID:     &root.ID,
-		Name:         "Peraturan Bupati",
-		Abbreviation: "PERBUP",
-		IsIntegrated: true,
-	}
-	if err := model.Create(ctx, &jenis); err != nil {
-		t.Fatal(err)
-	}
-
 	client.ActingAs(&admin).Upload("/admin/documents", url.Values{
 		"document_type_code": {"1"},
-		"document_type_id":   {strconv.FormatInt(jenis.ID, 10)},
+		"document_type_id":   {"64"},
 		"title":              {"Peraturan Bupati tentang Pemrakarsa"},
 		"publication_year":   {"2026"},
 		"regulation_number":  {"12"},

@@ -16,13 +16,8 @@ func TestDocumentSearchAndSlugUniqueness(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 
-	docType := models.DocumentType{
-		Code:         "UU",
-		Name:         "Undang-Undang",
-		Abbreviation: "UU",
-		IsIntegrated: true,
-	}
-	if err := model.Create(ctx, &docType); err != nil {
+	docType, err := model.Find[models.DocumentType](ctx, 9)
+	if err != nil {
 		t.Fatal(err)
 	}
 

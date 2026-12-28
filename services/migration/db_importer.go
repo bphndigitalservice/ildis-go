@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"app/models"
+	"app/services/documenttypes"
+	"app/services/legislation"
 )
 
 type DBOptions struct {
@@ -317,6 +319,13 @@ func RunDB(ctx context.Context, pgPool *pgxpool.Pool, mysqlDB *sql.DB, opts DBOp
 
 	if err := tx.Commit(ctx); err != nil {
 		return report, fmt.Errorf("commit postgres transaction: %w", err)
+	}
+
+	if err := documenttypes.Remap(ctx); err != nil {
+		return report, fmt.Errorf("remap document types: %w", err)
+	}
+	if err := legislation.TagFormationTypes(ctx); err != nil {
+		return report, fmt.Errorf("tag formation types: %w", err)
 	}
 
 	return report, nil

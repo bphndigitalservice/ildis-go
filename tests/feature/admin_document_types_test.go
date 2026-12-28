@@ -34,13 +34,8 @@ func TestLegacyTipeDokumenUrlsRedirect(t *testing.T) {
 	adminUser := client.Create(factories.User)
 	tests.AssignRole(t, client, &adminUser, "superadmin")
 
-	item := models.DocumentType{
-		Code:         "LEGACY",
-		Name:         "Tipe Legacy",
-		Abbreviation: "LEG",
-		IsIntegrated: true,
-	}
-	if err := model.Create(ctx, &item); err != nil {
+	item, err := model.Query[models.DocumentType]().WhereEq("name", "UNDANG-UNDANG").First(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -54,188 +49,107 @@ func TestLegacyTipeDokumenUrlsRedirect(t *testing.T) {
 		AssertInertia("admin/document-types/Index")
 	client.ActingAs(&adminUser).Get("/tipe-dokumen/create").
 		AssertRedirect("/admin/document-types/create").
-		AssertOK().
-		AssertInertia("admin/document-types/Form")
+		AssertStatus(http.StatusForbidden)
 	client.ActingAs(&adminUser).Get(fmt.Sprintf("/tipe-dokumen/view?id=%d", item.ID)).
 		AssertRedirect(fmt.Sprintf("/admin/document-types/%d", item.ID)).
 		AssertOK().
 		AssertInertia("admin/document-types/Show")
 	client.ActingAs(&adminUser).Get(fmt.Sprintf("/tipe-dokumen/update?id=%d", item.ID)).
 		AssertRedirect(fmt.Sprintf("/admin/document-types/%d/edit", item.ID)).
-		AssertOK().
-		AssertInertia("admin/document-types/Form")
+		AssertStatus(http.StatusForbidden)
 }
 
-func TestAdminDocumentTypesCrudSearchAndDeleteGuard(t *testing.T) {
+func TestAdminDocumentTypesAreViewOnly(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 
 	adminUser := client.Create(factories.User)
 	tests.AssignRole(t, client, &adminUser, "superadmin")
 
-	root := models.DocumentType{
-		Code:         "PERATURAN",
-		Name:         "Peraturan Perundang-undangan",
-		Abbreviation: "PUU",
-		IsIntegrated: true,
-	}
-	if err := model.Create(ctx, &root); err != nil {
+	item, err := model.Query[models.DocumentType]().WhereEq("name", "UNDANG-UNDANG").First(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
+
+	client.ActingAs(&adminUser).Get("/admin/document-types").AssertOK()
+	client.ActingAs(&adminUser).Post("/admin/document-types", url.Values{
+		"code": {"UU"}, "name": {"Undang-Undang"}, "abbreviation": {"UU"},
+	}).AssertStatus(http.StatusForbidden)
+	client.AssertDatabaseMissing("document_types", db.Values{"name": "Undang-Undang"})
 
 	client.ActingAs(&adminUser).Get("/admin/document-types").
 		AssertOK().
 		AssertInertia("admin/document-types/Index").
 		AssertProp("filters.q", "")
 
-	client.ActingAs(&adminUser).Get("/admin/document-types/create").
+	client.ActingAs(&adminUser).Get("/admin/document-types?q=UNDANG-UNDANG").
 		AssertOK().
-		AssertInertia("admin/document-types/Form")
+		AssertInertia("admin/document-types/Index").
+		AssertProp("filters.q", "UNDANG-UNDANG")
 
-	client.ActingAs(&adminUser).Post("/admin/document-types", url.Values{
-		"code":         {""},
-		"name":         {""},
-		"abbreviation": {""},
-	}).AssertInvalid("code")
-
-	createResponse := client.ActingAs(&adminUser).Post("/admin/document-types", url.Values{
-		"code":         {"UU"},
-		"parent_id":    {fmt.Sprintf("%d", root.ID)},
-		"name":         {"Undang-Undang"},
-		"abbreviation": {"UU"},
-		"status":       {"Publish"},
-	})
-
-	created, err := model.Query[models.DocumentType]().WhereEq("code", "UU").First(ctx)
-	if err != nil {
-		t.Fatalf("created document type not found: %v", err)
-	}
-	createResponse.AssertRedirect(fmt.Sprintf("/admin/document-types/%d", created.ID))
-	if created.ParentID == nil || *created.ParentID != root.ID {
-		t.Fatalf("expected parent_id %d, got %#v", root.ID, created.ParentID)
-	}
-	if created.Name != "Undang-Undang" || created.Abbreviation != "UU" {
-		t.Fatalf("unexpected created document type: %+v", created)
-	}
-
-	client.ActingAs(&adminUser).Get(fmt.Sprintf("/admin/document-types/%d", created.ID)).
+	client.ActingAs(&adminUser).Get(fmt.Sprintf("/admin/document-types/%d", item.ID)).
 		AssertOK().
 		AssertInertia("admin/document-types/Show").
-		AssertProp("document_type.name", "Undang-Undang")
+		AssertProp("document_type.name", "UNDANG-UNDANG")
 
-	client.ActingAs(&adminUser).Get(fmt.Sprintf("/admin/document-types/%d/edit", created.ID)).
-		AssertOK().
-		AssertInertia("admin/document-types/Form")
+	client.ActingAs(&adminUser).Get("/admin/document-types/create").
+		AssertStatus(http.StatusForbidden)
+	client.ActingAs(&adminUser).Get(fmt.Sprintf("/admin/document-types/%d/edit", item.ID)).
+		AssertStatus(http.StatusForbidden)
 
-	client.ActingAs(&adminUser).Put(fmt.Sprintf("/admin/document-types/%d", created.ID), url.Values{
-		"code":         {"UU"},
-		"parent_id":    {fmt.Sprintf("%d", root.ID)},
+	client.ActingAs(&adminUser).Put(fmt.Sprintf("/admin/document-types/%d", item.ID), url.Values{
+		"code":         {item.Code},
 		"name":         {"Undang-Undang Dasar"},
 		"abbreviation": {"UUD"},
 		"status":       {"Tidak Publish"},
-	}).AssertRedirect(fmt.Sprintf("/admin/document-types/%d", created.ID))
-
-	client.Refresh(&created)
-	if created.Name != "Undang-Undang Dasar" || created.Abbreviation != "UUD" {
-		t.Fatalf("expected updated document type, got %+v", created)
-	}
-	if created.Status == nil || *created.Status != "Tidak Publish" {
-		t.Fatalf("expected status Tidak Publish, got %#v", created.Status)
+	}).AssertStatus(http.StatusForbidden)
+	client.Refresh(&item)
+	if item.Name != "UNDANG-UNDANG" {
+		t.Fatalf("expected catalog name to stay UNDANG-UNDANG, got %q", item.Name)
 	}
 
-	client.ActingAs(&adminUser).Get("/admin/document-types?q=UUD").
-		AssertOK().
-		AssertInertia("admin/document-types/Index").
-		AssertProp("filters.q", "UUD").
-		AssertProp("summary.total", float64(2)).
-		AssertProp("document_types.0.name", "Peraturan Perundang-undangan").
-		AssertProp("document_types.0.children_count", float64(1)).
-		AssertProp("document_types.1.name", "Undang-Undang Dasar").
-		AssertProp("document_types.1.depth", float64(1))
-
-	doc := models.Document{
-		DocumentTypeCode: models.DocumentTypeRegulation,
-		DocumentTypeID:   &created.ID,
-		Title:            "UU Administrasi",
-		IsPublished:      true,
-	}
-	if err := model.Create(ctx, &doc); err != nil {
-		t.Fatal(err)
-	}
-
-	client.ActingAs(&adminUser).Delete(fmt.Sprintf("/admin/document-types/%d", created.ID)).
-		AssertRedirect("/admin/document-types")
-	client.AssertDatabaseHas("document_types", db.Values{"id": created.ID})
-
-	if err := model.Delete(ctx, &doc); err != nil {
-		t.Fatal(err)
-	}
-
-	client.ActingAs(&adminUser).Delete(fmt.Sprintf("/admin/document-types/%d", created.ID)).
-		AssertRedirect("/admin/document-types")
-	client.AssertDatabaseMissing("document_types", db.Values{"id": created.ID})
+	client.ActingAs(&adminUser).Delete(fmt.Sprintf("/admin/document-types/%d", item.ID)).
+		AssertStatus(http.StatusForbidden)
+	client.AssertDatabaseHas("document_types", db.Values{"id": item.ID, "name": "UNDANG-UNDANG"})
 }
 
-func TestAdminDocumentTypesRejectSelfParentAndChildDelete(t *testing.T) {
+func TestAdminDocumentTypesIndexReflectsMasterStatus(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 
 	adminUser := client.Create(factories.User)
 	tests.AssignRole(t, client, &adminUser, "superadmin")
 
-	root := models.DocumentType{Code: "MONOGRAFI", Name: "Monografi Hukum", Abbreviation: "MH", IsIntegrated: true}
-	if err := model.Create(ctx, &root); err != nil {
+	total, err := model.Query[models.DocumentType]().Count(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
-	child := models.DocumentType{Code: "BUKU", ParentID: &root.ID, Name: "Buku Hukum", Abbreviation: "BH", IsIntegrated: true}
-	if err := model.Create(ctx, &child); err != nil {
+	masterCount, err := model.Query[models.DocumentType]().WhereEq("status", "master").Count(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
-
-	client.ActingAs(&adminUser).Put(fmt.Sprintf("/admin/document-types/%d", root.ID), url.Values{
-		"code":         {"MONOGRAFI"},
-		"parent_id":    {fmt.Sprintf("%d", root.ID)},
-		"name":         {"Monografi Hukum"},
-		"abbreviation": {"MH"},
-		"status":       {"Publish"},
-	}).AssertInvalid("parent_id")
-
-	grandchild := models.DocumentType{Code: "BUKU-REF", ParentID: &child.ID, Name: "Buku Referensi", Abbreviation: "BR", IsIntegrated: true}
-	if err := model.Create(ctx, &grandchild); err != nil {
-		t.Fatal(err)
+	if total == 0 || masterCount != total {
+		t.Fatalf("expected every seeded catalog row to use status master, total=%d master=%d", total, masterCount)
 	}
 
-	client.ActingAs(&adminUser).Put(fmt.Sprintf("/admin/document-types/%d", root.ID), url.Values{
-		"code":         {"MONOGRAFI"},
-		"parent_id":    {fmt.Sprintf("%d", child.ID)},
-		"name":         {"Monografi Hukum"},
-		"abbreviation": {"MH"},
-		"status":       {"Publish"},
-	}).AssertInvalid("parent_id")
+	item, err := model.Query[models.DocumentType]().WhereEq("name", "UNDANG-UNDANG").First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Status == nil || *item.Status != "master" {
+		t.Fatalf("expected UNDANG-UNDANG status master, got %#v", item.Status)
+	}
 
-	client.ActingAs(&adminUser).Put(fmt.Sprintf("/admin/document-types/%d", root.ID), url.Values{
-		"code":         {"MONOGRAFI"},
-		"parent_id":    {fmt.Sprintf("%d", grandchild.ID)},
-		"name":         {"Monografi Hukum"},
-		"abbreviation": {"MH"},
-		"status":       {"Publish"},
-	}).AssertInvalid("parent_id")
+	client.ActingAs(&adminUser).Get("/admin/document-types").
+		AssertOK().
+		AssertInertia("admin/document-types/Index").
+		AssertProp("summary.total", float64(total)).
+		AssertProp("summary.published", float64(masterCount)).
+		AssertProp("summary.unpublished", float64(0)).
+		AssertProp("document_types.0.status", "master")
 
-	client.ActingAs(&adminUser).Post("/admin/document-types", url.Values{
-		"code":         {"JURNAL"},
-		"parent_id":    {fmt.Sprintf("%d", root.ID)},
-		"name":         {"Jurnal Hukum"},
-		"abbreviation": {"JH"},
-		"status":       {"Publish"},
-		"return_to":    {"index"},
-	}).AssertRedirect("/admin/document-types")
-
-	client.ActingAs(&adminUser).Get(fmt.Sprintf("/admin/document-types/%d", root.ID)).
+	client.ActingAs(&adminUser).Get(fmt.Sprintf("/admin/document-types/%d", item.ID)).
 		AssertOK().
 		AssertInertia("admin/document-types/Show").
-		AssertProp("children_count", float64(2))
-
-	client.ActingAs(&adminUser).Delete(fmt.Sprintf("/admin/document-types/%d", root.ID)).
-		AssertRedirect("/admin/document-types")
-	client.AssertDatabaseHas("document_types", db.Values{"id": root.ID})
+		AssertProp("document_type.status", "master")
 }

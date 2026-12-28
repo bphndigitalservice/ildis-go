@@ -4,73 +4,88 @@ import (
 	"context"
 
 	"go.laravel.com/db"
+
+	"app/models"
+	"app/services/documenttypes"
 )
 
-// TagFormationTypes tags legacy document_types rows that belong to the
-// legislation formation cluster and ensures the default program type exists.
+// TagFormationTypes tags catalog document_types rows that belong to the
+// legislation formation cluster and ensures the internal program type exists.
 func TagFormationTypes(ctx context.Context) error {
-	if _, err := db.Exec(ctx, `
-		UPDATE document_types
-		SET name = 'NASKAH AKADEMIK KEMENKUM',
-		    abbreviation = 'NASKAH AKADEMIK KEMENKUM',
-		    document_group_label = 'legislation_formation',
-		    slug = 'naskah-akademik-kemenkum'
-		WHERE id = 76
-	`); err != nil {
-		return err
-	}
-
 	tagged := []struct {
-		id   int64
+		name string
 		slug string
 	}{
-		{77, "naskah-akademik"},
-		{78, "penelitian-hukum"},
-		{79, "pengkajian-hukum"},
-		{80, "pengkajian-konstitusi"},
-		{83, "analisis-dan-evaluasi"},
-		{84, "rancangan-puu"},
+		{"NASKAH AKADEMIK", "naskah-akademik"},
+		{"PENELITIAN HUKUM", "penelitian-hukum"},
+		{"PENELITIAN HUKUM DAN HAM", "penelitian-hukum-dan-ham"},
+		{"PENGKAJIAN HUKUM", "pengkajian-hukum"},
+		{"PENGKAJIAN KONSTITUSI", "pengkajian-konstitusi"},
+		{"ANALISIS DAN EVALUASI", "analisis-dan-evaluasi"},
+		{"RANCANGAN", "rancangan-puu"},
+		{"RISALAH SIDANG", "risalah-sidang"},
+		{"RISALAH DPRD", "risalah-dprd"},
+		{"PROGRAM PENYUSUNAN PUU", "program-penyusunan-puu"},
 	}
 	for _, item := range tagged {
 		if _, err := db.Exec(ctx, `
 			UPDATE document_types
-			SET document_group_label = 'legislation_formation',
+			SET document_group_label = ?,
 			    slug = ?
-			WHERE id = ?
-		`, item.slug, item.id); err != nil {
+			WHERE UPPER(name) = ?
+		`, models.DocumentGroupLegislationFormation, item.slug, item.name); err != nil {
 			return err
 		}
 	}
 
-	if _, err := db.Exec(ctx, `
-		UPDATE document_types
-		SET name = 'RISALAH PEMBAHASAN',
-		    abbreviation = 'RISALAH PEMBAHASAN',
-		    document_group_label = 'legislation_formation',
-		    slug = 'risalah-pembahasan'
-		WHERE id = 147 AND LOWER(name) IN ('risalah rapat', 'risalah pembahasan')
-	`); err != nil {
-		return err
-	}
+	return ensureInternalProgramType(ctx)
+}
 
-	hasMonographRoot, err := db.SelectOne[bool](ctx, `SELECT EXISTS (SELECT 1 FROM document_types WHERE id = 2)`)
+func ensureInternalProgramType(ctx context.Context) error {
+	hasID, err := db.SelectOne[bool](ctx, `SELECT EXISTS (SELECT 1 FROM document_types WHERE id = ?)`, documenttypes.InternalProgramTypeID)
 	if err != nil {
 		return err
 	}
-	if hasMonographRoot {
-		hasProgram, err := db.SelectOne[bool](ctx, `SELECT EXISTS (SELECT 1 FROM document_types WHERE slug = 'program-penyusunan-puu' OR UPPER(name) = 'PROGRAM PENYUSUNAN PUU')`)
-		if err != nil {
-			return err
-		}
-		if !hasProgram {
-			if _, err := db.Exec(ctx, `
-				INSERT INTO document_types (code, parent_id, name, abbreviation, document_group_label, slug, is_integrated)
-				VALUES ('2:148', 2, 'PROGRAM PENYUSUNAN PUU', 'PROGRAM PENYUSUNAN PUU', 'legislation_formation', 'program-penyusunan-puu', true)
-			`); err != nil {
-				return err
-			}
-		}
+	if hasID {
+		_, err := db.Exec(ctx, `
+			UPDATE document_types
+			SET document_group_label = ?,
+			    slug = COALESCE(slug, 'program-penyusunan-puu')
+			WHERE id = ?
+		`, models.DocumentGroupLegislationFormation, documenttypes.InternalProgramTypeID)
+		return err
 	}
 
-	return nil
+	hasProgram, err := db.SelectOne[bool](ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM document_types
+			WHERE slug = 'program-penyusunan-puu' OR UPPER(name) = 'PROGRAM PENYUSUNAN PUU'
+		)
+	`)
+	if err != nil {
+		return err
+	}
+	if hasProgram {
+		return nil
+	}
+
+	hasMonographRoot, err := db.SelectOne[bool](ctx, `SELECT EXISTS (SELECT 1 FROM document_types WHERE id = 4)`)
+	if err != nil {
+		return err
+	}
+	if !hasMonographRoot {
+		return nil
+	}
+
+	program := documenttypes.InternalProgramType()
+	if _, err := db.Exec(ctx, `
+		INSERT INTO document_types (id, code, parent_id, name, abbreviation, status, document_group_label, slug, is_integrated)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'program-penyusunan-puu', true)
+	`, program.ID, program.Code, program.ParentID, program.Name, program.Abbreviation, program.Status, models.DocumentGroupLegislationFormation); err != nil {
+		return err
+	}
+	_, err = db.Exec(ctx, `
+		SELECT setval(pg_get_serial_sequence('document_types', 'id'), COALESCE((SELECT MAX(id) FROM document_types), 1), true)
+	`)
+	return err
 }

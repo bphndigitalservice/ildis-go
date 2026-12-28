@@ -89,30 +89,45 @@ func TestCompleteFreshSeedsAdminSettingsAndRegulationTypes(t *testing.T) {
 		}
 	}
 
-	// Verify institution + national regulation types exist under root 1
-	types, err := model.Query[models.DocumentType]().WhereEq("parent_id", 1).Get(ctx)
+	types, err := model.Query[models.DocumentType]().Get(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	names := map[string]bool{}
 	for _, dt := range types {
 		names[dt.Name] = true
+		if dt.Name == "NASKAH AKADEMIK KEMENKUMHAM" || dt.Name == "PERATURAN MENTERI" {
+			t.Errorf("fresh install seeded non-canonical type %q", dt.Name)
+		}
 	}
 	for _, mustHave := range []string{
 		"PERATURAN DAERAH KABUPATEN",
 		"PERATURAN BUPATI",
-		"KEPUTUSAN BUPATI",
-		"INSTRUKSI BUPATI",
+		"PERATURAN KEMENTERIAN",
 		"UNDANG-UNDANG",
-		"PERATURAN PEMERINTAH",
-		"PERATURAN PRESIDEN",
+		"PROGRAM PENYUSUNAN PUU",
 	} {
 		if !names[mustHave] {
-			t.Errorf("expected seeded document_type %q, got %v", mustHave, names)
+			t.Errorf("expected seeded document_type %q", mustHave)
 		}
 	}
-	if names["PERATURAN WALIKOTA"] || names["PERATURAN GUBERNUR"] {
-		t.Errorf("unexpected unrelated regulation type seeded: %v", names)
+
+	staatsblad, err := model.Find[models.DocumentType](ctx, 76)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if staatsblad.Name != "STAATSBLAD" {
+		t.Errorf("expected id 76 to remain STAATSBLAD, got %q", staatsblad.Name)
+	}
+	if names["NASKAH AKADEMIK KEMENKUM"] || names["NASKAH AKADEMIK KEMENKUMHAM"] {
+		t.Errorf("fresh install seeded non-canonical naskah akademik name")
+	}
+	naskah, err := model.Query[models.DocumentType]().WhereEq("name", "NASKAH AKADEMIK").First(ctx)
+	if err != nil {
+		t.Fatalf("expected NASKAH AKADEMIK: %v", err)
+	}
+	if naskah.DocumentGroupLabel == nil || *naskah.DocumentGroupLabel != models.DocumentGroupLegislationFormation {
+		t.Errorf("expected NASKAH AKADEMIK tagged %q, got %#v", models.DocumentGroupLegislationFormation, naskah.DocumentGroupLabel)
 	}
 
 	initiator, err := model.Query[models.Initiator]().WhereEq("name", "JDIH Pemerintah Kabupaten Bogor").First(ctx)

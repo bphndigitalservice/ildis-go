@@ -284,36 +284,12 @@ func TestAdminDocumentRelationsLegacyAndLegislationScoping(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 
-	legGroup := models.DocumentGroupLegislationFormation
-	legType := models.DocumentType{
-		Code:               "4",
-		Name:               "Pembentukan PUU",
-		Abbreviation:       "PUU",
-		DocumentGroupLabel: &legGroup,
-		IsIntegrated:       true,
-	}
-	if err := model.Create(ctx, &legType); err != nil {
+	legSubtype, err := model.Find[models.DocumentType](ctx, 79)
+	if err != nil {
 		t.Fatal(err)
 	}
-
-	legSubtype := models.DocumentType{
-		Code:         "NA",
-		ParentID:     &legType.ID,
-		Name:         "Naskah Akademik",
-		Abbreviation: "NA",
-		IsIntegrated: true,
-	}
-	if err := model.Create(ctx, &legSubtype); err != nil {
-		t.Fatal(err)
-	}
-
-	regType := models.DocumentType{
-		Code:         "1",
-		Name:         "Peraturan Perundang-undangan",
-		Abbreviation: "PUU1",
-		IsIntegrated: true,
-	}
-	if err := model.Create(ctx, &regType); err != nil {
+	regType, err := model.Find[models.DocumentType](ctx, 58)
+	if err != nil {
 		t.Fatal(err)
 	}
 

@@ -51,10 +51,10 @@ var memberTypes = []MemberType{
 		ExamplePlaceholder: "Contoh: Hukum atau Kementerian Hukum",
 		StripPrefixes:      []string{"JDIH ", "Kementerian "},
 		Regulations: []RegulationTypeSpec{
-			{Name: "PERATURAN MENTERI", Abbreviation: "PERMEN", TitleTemplate: "Peraturan Menteri {{short}}"},
-			{Name: "KEPUTUSAN MENTERI", Abbreviation: "KEPMEN", TitleTemplate: "Keputusan Menteri {{short}}"},
-			{Name: "INSTRUKSI MENTERI", Abbreviation: "INMEN", TitleTemplate: "Instruksi Menteri {{short}}"},
-			{Name: "PERATURAN BERSAMA MENTERI", Abbreviation: "PBM", TitleTemplate: "Peraturan Bersama Menteri {{short}}"},
+			{Name: "PERATURAN KEMENTERIAN", Abbreviation: "PERMEN", TitleTemplate: "Peraturan Menteri {{short}}"},
+			{Name: "KEPUTUSAN KEMENTERIAN", Abbreviation: "KEPMEN", TitleTemplate: "Keputusan Menteri {{short}}"},
+			{Name: "INSTRUKSI KEMENTERIAN", Abbreviation: "INMEN", TitleTemplate: "Instruksi Menteri {{short}}"},
+			{Name: "PERATURAN BERSAMA", Abbreviation: "PBM", TitleTemplate: "Peraturan Bersama Menteri {{short}}"},
 			{Name: "PERATURAN ESELON 1", Abbreviation: "PERATURAN ESELON 1", TitleTemplate: "Peraturan Eselon 1 Kementerian {{short}}"},
 			{Name: "KEPUTUSAN ESELON 1", Abbreviation: "KEPUTUSAN ESELON 1", TitleTemplate: "Keputusan Eselon 1 Kementerian {{short}}"},
 		},
@@ -67,7 +67,7 @@ var memberTypes = []MemberType{
 		StripPrefixes:      []string{"JDIH ", "Sekretariat Jenderal ", "Sekretariat "},
 		Regulations: []RegulationTypeSpec{
 			{Name: "PERATURAN LEMBAGA NEGARA", Abbreviation: "PERATURAN LEMBAGA NEGARA", TitleTemplate: "Peraturan {{short}}"},
-			{Name: "KEPUTUSAN", Abbreviation: "KEPUTUSAN", TitleTemplate: "Keputusan {{short}}"},
+			{Name: "KEPUTUSAN LEMBAGA NEGARA", Abbreviation: "KEPUTUSAN", TitleTemplate: "Keputusan {{short}}"},
 			{Name: "PERATURAN SEKRETARIS JENDERAL", Abbreviation: "PERSEKJEN", TitleTemplate: "Peraturan Sekretaris Jenderal {{short}}"},
 		},
 	},
@@ -78,10 +78,9 @@ var memberTypes = []MemberType{
 		ExamplePlaceholder: "Contoh: Badan Kepegawaian Negara",
 		StripPrefixes:      []string{"JDIH "},
 		Regulations: []RegulationTypeSpec{
-			{Name: "PERATURAN BADAN", Abbreviation: "PERBAN", TitleTemplate: "Peraturan {{short}}"},
 			{Name: "PERATURAN LEMBAGA", Abbreviation: "PERLEM", TitleTemplate: "Peraturan {{short}}"},
 			{Name: "PERATURAN KEPALA", Abbreviation: "PERKA", TitleTemplate: "Peraturan Kepala {{short}}"},
-			{Name: "KEPUTUSAN", Abbreviation: "KEPUTUSAN", TitleTemplate: "Keputusan Kepala {{short}}"},
+			{Name: "KEPUTUSAN LEMBAGA PEMERINTAH NON KEMENTERIAN", Abbreviation: "KEPUTUSAN", TitleTemplate: "Keputusan Kepala {{short}}"},
 		},
 	},
 	{
@@ -167,8 +166,8 @@ var memberTypes = []MemberType{
 		StripPrefixes:      []string{"JDIH ", "Perpustakaan Hukum "},
 		Regulations: []RegulationTypeSpec{
 			{Name: "PERATURAN REKTOR", Abbreviation: "PERREK", TitleTemplate: "Peraturan Rektor {{short}}"},
-			{Name: "KEPUTUSAN REKTOR", Abbreviation: "KEPREK", TitleTemplate: "Keputusan Rektor {{short}}"},
-			{Name: "PERATURAN SENAT", Abbreviation: "PERSENAT", TitleTemplate: "Peraturan Senat {{short}}"},
+			{Name: "KEPUTUSAN PERGURUAN TINGGI", Abbreviation: "KEPREK", TitleTemplate: "Keputusan Rektor {{short}}"},
+			{Name: "PERATURAN PERGURUAN TINGGI", Abbreviation: "PERSENAT", TitleTemplate: "Peraturan Senat {{short}}"},
 		},
 	},
 	{
@@ -179,8 +178,8 @@ var memberTypes = []MemberType{
 		StripPrefixes:      []string{"JDIH "},
 		Regulations: []RegulationTypeSpec{
 			{Name: "PERATURAN LEMBAGA", Abbreviation: "PERLEM", TitleTemplate: "Peraturan {{short}}"},
-			{Name: "KEPUTUSAN", Abbreviation: "KEPUTUSAN", TitleTemplate: "Keputusan {{short}}"},
-			{Name: "INSTRUKSI", Abbreviation: "INSTRUKSI", TitleTemplate: "Instruksi {{short}}"},
+			{Name: "KEPUTUSAN LEMBAGA NON STRUKTURAL", Abbreviation: "KEPUTUSAN", TitleTemplate: "Keputusan {{short}}"},
+			{Name: "INSTRUKSI LEMBAGA NON STRUKTURAL", Abbreviation: "INSTRUKSI", TitleTemplate: "Instruksi {{short}}"},
 		},
 	},
 	{
@@ -192,7 +191,7 @@ var memberTypes = []MemberType{
 		Regulations: []RegulationTypeSpec{
 			{Name: "PERATURAN ESELON 1", Abbreviation: "PERATURAN ESELON 1", TitleTemplate: "Peraturan {{short}}"},
 			{Name: "KEPUTUSAN ESELON 1", Abbreviation: "KEPUTUSAN ESELON 1", TitleTemplate: "Keputusan {{short}}"},
-			{Name: "SURAT EDARAN", Abbreviation: "SE", TitleTemplate: "Surat Edaran {{short}}"},
+			{Name: "SURAT EDARAN KEMENTERIAN", Abbreviation: "SE", TitleTemplate: "Surat Edaran {{short}}"},
 		},
 	},
 	{
@@ -202,8 +201,8 @@ var memberTypes = []MemberType{
 		ExamplePlaceholder: "Contoh: Jawa Barat",
 		StripPrefixes:      []string{"JDIH ", "Kantor Wilayah ", "Kanwil ", "Kemenkumham "},
 		Regulations: []RegulationTypeSpec{
-			{Name: "KEPUTUSAN KEPALA KANTOR WILAYAH", Abbreviation: "KEPKANWIL", TitleTemplate: "Keputusan Kepala Kantor Wilayah Kemenkumham {{short}}"},
-			{Name: "SURAT EDARAN", Abbreviation: "SE", TitleTemplate: "Surat Edaran Kepala Kantor Wilayah Kemenkumham {{short}}"},
+			{Name: "KEPUTUSAN KEMENTERIAN", Abbreviation: "KEPKANWIL", TitleTemplate: "Keputusan Kepala Kantor Wilayah Kemenkumham {{short}}"},
+			{Name: "SURAT EDARAN KEMENTERIAN", Abbreviation: "SE", TitleTemplate: "Surat Edaran Kepala Kantor Wilayah Kemenkumham {{short}}"},
 		},
 	},
 	{
@@ -213,12 +212,11 @@ var memberTypes = []MemberType{
 		ExamplePlaceholder: "Contoh: Komisi Pemilihan Umum",
 		StripPrefixes:      []string{"JDIH "},
 		Regulations: []RegulationTypeSpec{
-			{Name: "PERATURAN BADAN", Abbreviation: "PERBAN", TitleTemplate: "Peraturan {{short}}"},
+			{Name: "PERATURAN LEMBAGA", Abbreviation: "PERLEM", TitleTemplate: "Peraturan {{short}}"},
 			{Name: "PERATURAN KOMISI", Abbreviation: "PERKOM", TitleTemplate: "Peraturan {{short}}"},
 			{Name: "PERATURAN DEWAN", Abbreviation: "PERWAN", TitleTemplate: "Peraturan {{short}}"},
-			{Name: "PERATURAN LEMBAGA", Abbreviation: "PERLEM", TitleTemplate: "Peraturan {{short}}"},
 			{Name: "PERATURAN KOMITE", Abbreviation: "PERKOMITE", TitleTemplate: "Peraturan {{short}}"},
-			{Name: "KEPUTUSAN", Abbreviation: "KEPUTUSAN", TitleTemplate: "Keputusan {{short}}"},
+			{Name: "KEPUTUSAN LEMBAGA NON STRUKTURAL", Abbreviation: "KEPUTUSAN", TitleTemplate: "Keputusan {{short}}"},
 		},
 	},
 	{
@@ -228,8 +226,8 @@ var memberTypes = []MemberType{
 		ExamplePlaceholder: "Contoh: Kantor Imigrasi Kelas I Khusus TPI Soekarno-Hatta",
 		StripPrefixes:      []string{"JDIH "},
 		Regulations: []RegulationTypeSpec{
-			{Name: "KEPUTUSAN KEPALA UPT", Abbreviation: "KEPKA UPT", TitleTemplate: "Keputusan Kepala {{short}}"},
-			{Name: "SURAT EDARAN", Abbreviation: "SE", TitleTemplate: "Surat Edaran Kepala {{short}}"},
+			{Name: "KEPUTUSAN KEMENTERIAN", Abbreviation: "KEPKA UPT", TitleTemplate: "Keputusan Kepala {{short}}"},
+			{Name: "SURAT EDARAN KEMENTERIAN", Abbreviation: "SE", TitleTemplate: "Surat Edaran Kepala {{short}}"},
 		},
 	},
 }

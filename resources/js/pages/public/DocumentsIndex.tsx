@@ -22,6 +22,28 @@ import { Separator } from '@/components/ui/separator';
 interface NamedOption {
     id: number;
     name: string;
+    parent_name?: string;
+}
+
+function duplicateJenisNames(options: NamedOption[]): Set<string> {
+    const counts = new Map<string, number>();
+    for (const option of options) {
+        counts.set(option.name, (counts.get(option.name) ?? 0) + 1);
+    }
+    const duplicates = new Set<string>();
+    for (const [name, count] of counts) {
+        if (count > 1) {
+            duplicates.add(name);
+        }
+    }
+    return duplicates;
+}
+
+function jenisFilterLabel(option: NamedOption, duplicates: Set<string>): string {
+    if (duplicates.has(option.name) && option.parent_name) {
+        return `${option.name} (${option.parent_name})`;
+    }
+    return option.name;
 }
 
 interface FilterOptions {
@@ -110,6 +132,7 @@ export default function DocumentsIndex({ heading, typeCode = 0, filters, filterO
     ]);
 
     const docTypes = filterOptions?.document_types ?? [];
+    const duplicateTypeNames = duplicateJenisNames(docTypes);
     const legalFields = filterOptions?.legal_fields ?? [];
     const legalStatuses = filterOptions?.legal_statuses ?? [];
 
@@ -118,7 +141,8 @@ export default function DocumentsIndex({ heading, typeCode = 0, filters, filterO
     if (filters?.subject) activeChips.push({ key: 'subject', label: 'Subjek', value: filters.subject });
     if (filters?.author) activeChips.push({ key: 'author', label: 'Pengarang', value: filters.author });
     if (filters?.type_id) {
-        const name = docTypes.find((t) => t.id === filters.type_id)?.name ?? `#${filters.type_id}`;
+        const selected = docTypes.find((t) => t.id === filters.type_id);
+        const name = selected ? jenisFilterLabel(selected, duplicateTypeNames) : `#${filters.type_id}`;
         activeChips.push({ key: 'type_id', label: 'Jenis', value: name });
     }
     if (filters?.legal_field_id) {
@@ -143,7 +167,7 @@ export default function DocumentsIndex({ heading, typeCode = 0, filters, filterO
 
     const typeSelectItems = [
         { value: '', label: 'Semua jenis' },
-        ...docTypes.map((item) => ({ value: String(item.id), label: item.name })),
+        ...docTypes.map((item) => ({ value: String(item.id), label: jenisFilterLabel(item, duplicateTypeNames) })),
     ];
     const fieldSelectItems = [
         { value: '', label: 'Semua bidang' },

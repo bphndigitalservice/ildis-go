@@ -89,26 +89,17 @@ func TestReferenceSchema(t *testing.T) {
 		t.Fatal("expected FK violation for invalid regency_id on districts")
 	}
 
-	// Verify document_types self-referencing parent_id FK
-	root := models.DocumentType{
-		Code:         "PERATURAN",
-		Name:         "Peraturan Perundang-undangan",
-		Abbreviation: "PUU",
-		IsIntegrated: true,
+	// Verify document_types self-referencing parent_id FK against the seeded catalog
+	root, err := model.Find[models.DocumentType](ctx, 1)
+	if err != nil {
+		t.Fatalf("catalog root document_type: %v", err)
 	}
-	if err := model.Create(ctx, &root); err != nil {
-		t.Fatalf("create root document_type: %v", err)
+	child, err := model.Find[models.DocumentType](ctx, 9)
+	if err != nil {
+		t.Fatalf("catalog child document_type: %v", err)
 	}
-
-	child := models.DocumentType{
-		Code:         "UU",
-		ParentID:     &root.ID,
-		Name:         "Undang-Undang",
-		Abbreviation: "UU",
-		IsIntegrated: true,
-	}
-	if err := model.Create(ctx, &child); err != nil {
-		t.Fatalf("create child document_type: %v", err)
+	if child.ParentID == nil || *child.ParentID != root.ID {
+		t.Fatalf("expected UNDANG-UNDANG parent_id %d, got %#v", root.ID, child.ParentID)
 	}
 
 	// Invalid parent_id must fail FK check

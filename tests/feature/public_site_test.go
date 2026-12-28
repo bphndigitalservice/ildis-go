@@ -1,7 +1,9 @@
 package feature_test
 
 import (
+	"context"
 	"encoding/xml"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -17,6 +19,7 @@ import (
 	"app/bootstrap"
 	"app/database/factories"
 	"app/models"
+	"app/services/documenttypes"
 	"app/services/newscover"
 	"app/tests"
 )
@@ -299,25 +302,12 @@ func TestPublicDocumentShowIncludesFullTypeSpecificMetadata(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 
-	rootReg := models.DocumentType{Code: "1", Name: "Peraturan Perundang-undangan", Abbreviation: "PUU"}
-	if err := model.Create(ctx, &rootReg); err != nil {
+	bentukReg, err := model.Find[models.DocumentType](ctx, 27)
+	if err != nil {
 		t.Fatal(err)
 	}
-	jenisReg := models.DocumentType{Code: "1.1", ParentID: &rootReg.ID, Name: "PERATURAN PEMERINTAH", Abbreviation: "PP"}
-	if err := model.Create(ctx, &jenisReg); err != nil {
-		t.Fatal(err)
-	}
-	bentukReg := models.DocumentType{Code: "1.1.1", ParentID: &jenisReg.ID, Name: "Peraturan Pemerintah Pengganti UU", Abbreviation: "PERPPU"}
-	if err := model.Create(ctx, &bentukReg); err != nil {
-		t.Fatal(err)
-	}
-
-	rootMono := models.DocumentType{Code: "2", Name: "Monografi Hukum", Abbreviation: "MONO"}
-	if err := model.Create(ctx, &rootMono); err != nil {
-		t.Fatal(err)
-	}
-	jenisMono := models.DocumentType{Code: "2.1", ParentID: &rootMono.ID, Name: "Buku Hukum", Abbreviation: "BUKU"}
-	if err := model.Create(ctx, &jenisMono); err != nil {
+	jenisMono, err := model.Find[models.DocumentType](ctx, 77)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -406,9 +396,9 @@ func TestPublicDocumentShowIncludesFullTypeSpecificMetadata(t *testing.T) {
 	}
 
 	client.Get("/peraturan/12-2026-okokok").AssertOK().AssertInertia("public/DocumentShow").
-		AssertProp("details.document_type", "PERATURAN PEMERINTAH").
-		AssertProp("details.document_form", "Peraturan Pemerintah Pengganti UU").
-		AssertProp("details.document_type_abbreviation", "PERPPU").
+		AssertProp("details.document_type", "KEMENTERIAN").
+		AssertProp("details.document_form", "PERATURAN KEMENTERIAN").
+		AssertProp("details.document_type_abbreviation", "PERATURAN KEMENTERIAN").
 		AssertProp("details.language", "Indonesia").
 		AssertProp("details.legal_field", "Hukum Administrasi Negara").
 		AssertProp("details.legal_status", "Berlaku").
@@ -456,7 +446,7 @@ func TestPublicDocumentShowIncludesFullTypeSpecificMetadata(t *testing.T) {
 	}
 
 	client.Get("/monografi/buku-hukum-2026").AssertOK().AssertInertia("public/DocumentShow").
-		AssertProp("details.document_type", "Buku Hukum").
+		AssertProp("details.document_type", "BUKU HUKUM").
 		AssertProp("details.publisher", "BPHN Press").
 		AssertProp("details.classification", "340").
 		AssertProp("publication.call_number", "340 BUD p").
@@ -511,30 +501,20 @@ func TestRegulationRichFilters(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 
-	root := models.DocumentType{
-		Code:         "1",
-		Name:         "Peraturan Perundang-undangan",
-		Abbreviation: "PUU",
-	}
-	if err := model.Create(ctx, &root); err != nil {
+	uuType, err := model.Find[models.DocumentType](ctx, 9)
+	if err != nil {
 		t.Fatal(err)
 	}
-	uuType := models.DocumentType{
-		ParentID:     &root.ID,
-		Code:         "UU",
-		Name:         "Undang-Undang",
-		Abbreviation: "UU",
-	}
-	if err := model.Create(ctx, &uuType); err != nil {
+	ppType, err := model.Find[models.DocumentType](ctx, 11)
+	if err != nil {
 		t.Fatal(err)
 	}
-	ppType := models.DocumentType{
-		ParentID:     &root.ID,
-		Code:         "PP",
-		Name:         "Peraturan Pemerintah",
-		Abbreviation: "PP",
+	bupatiType, err := model.Find[models.DocumentType](ctx, 64)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := model.Create(ctx, &ppType); err != nil {
+	sekjenType, err := model.Find[models.DocumentType](ctx, 1294)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -603,12 +583,31 @@ func TestRegulationRichFilters(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.Get("/peraturan").AssertOK().AssertInertia("public/DocumentsIndex").
+	slug3 := "perbup-8-2026-contoh"
+	year3 := "2026"
+	doc3 := models.Document{
+		DocumentTypeCode: models.DocumentTypeRegulation,
+		DocumentTypeID:   &bupatiType.ID,
+		Title:            "Peraturan Bupati Contoh",
+		Slug:             &slug3,
+		PublicationYear:  &year3,
+		IsPublished:      true,
+	}
+	if err := model.Create(ctx, &doc3); err != nil {
+		t.Fatal(err)
+	}
+
+	jenis := regulationJenisOptions(t, ctx)
+	page := client.Get("/peraturan").AssertOK().AssertInertia("public/DocumentsIndex").
 		AssertProp("typeCode", float64(models.DocumentTypeRegulation)).
-		AssertPropCount("filterOptions.document_types", 2).
+		AssertPropCount("filterOptions.document_types", len(jenis)).
 		AssertPropCount("filterOptions.legal_fields", 1).
 		AssertPropCount("filterOptions.legal_statuses", 1).
-		AssertProp("result.total", float64(2))
+		AssertProp("result.total", float64(3))
+	assertNamedOptions(t, page, "filterOptions.document_types", jenis)
+	assertNamedOptionPresent(t, jenis, bupatiType)
+	assertNamedOptionPresent(t, jenis, uuType)
+	assertNamedOptionPresent(t, jenis, sekjenType)
 
 	query := url.Values{
 		"type_id":         {strconv.FormatInt(uuType.ID, 10)},
@@ -627,6 +626,65 @@ func TestRegulationRichFilters(t *testing.T) {
 	client.Get("/peraturan?author=Presiden").AssertOK().AssertInertia("public/DocumentsIndex").
 		AssertProp("result.total", float64(1)).
 		AssertProp("result.items.0.title", "Undang-Undang Agraria Nasional")
+
+	client.Get("/peraturan?type_id="+strconv.FormatInt(bupatiType.ID, 10)).AssertOK().AssertInertia("public/DocumentsIndex").
+		AssertProp("result.total", float64(1)).
+		AssertProp("result.items.0.title", "Peraturan Bupati Contoh")
+}
+
+func regulationJenisOptions(t *testing.T, ctx context.Context) []models.DocumentType {
+	t.Helper()
+
+	allTypes, err := model.Query[models.DocumentType]().OrderBy("name").Get(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	roots := make(map[int64]struct{})
+	for _, rootID := range documenttypes.RootsForPublicCode(models.DocumentTypeRegulation) {
+		roots[rootID] = struct{}{}
+	}
+	parents := make(map[int64]struct{})
+	for _, item := range allTypes {
+		if item.ParentID != nil {
+			parents[*item.ParentID] = struct{}{}
+		}
+	}
+
+	out := make([]models.DocumentType, 0)
+	for _, item := range allTypes {
+		if item.ParentID != nil {
+			if _, ok := roots[*item.ParentID]; ok {
+				out = append(out, item)
+			}
+			continue
+		}
+		if _, isRoot := roots[item.ID]; !isRoot {
+			continue
+		}
+		if _, hasChildren := parents[item.ID]; !hasChildren {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+func assertNamedOptions(t *testing.T, page *webtest.Response, path string, want []models.DocumentType) {
+	t.Helper()
+	for i, item := range want {
+		page.AssertProp(fmt.Sprintf("%s.%d.id", path, i), float64(item.ID)).
+			AssertProp(fmt.Sprintf("%s.%d.name", path, i), item.Name)
+	}
+}
+
+func assertNamedOptionPresent(t *testing.T, items []models.DocumentType, want models.DocumentType) {
+	t.Helper()
+	for _, item := range items {
+		if item.ID == want.ID && item.Name == want.Name {
+			return
+		}
+	}
+	t.Fatalf("expected jenis %q id %d in public peraturan filters", want.Name, want.ID)
 }
 
 func TestHomeShowsTopTenLatestAndPopularDocumentsWithCounts(t *testing.T) {
@@ -680,60 +738,16 @@ func TestPembentukanPuuClusteredDocumentTypesFilter(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 
-	group := models.DocumentGroupLegislationFormation
-	slugNA := "naskah-akademik"
-	slugRancangan := "rancangan-puu"
-	slugPenelitian := "penelitian-hukum"
-
-	naType := models.DocumentType{
-		Code:               "2:77",
-		Name:               "NASKAH AKADEMIK",
-		Abbreviation:       "NASKAH AKADEMIK",
-		DocumentGroupLabel: &group,
-		Slug:               &slugNA,
-	}
-	if err := model.Create(ctx, &naType); err != nil {
+	naType, err := model.Find[models.DocumentType](ctx, 79)
+	if err != nil {
 		t.Fatal(err)
 	}
-
-	rancanganType := models.DocumentType{
-		Code:               "1:84",
-		Name:               "RANCANGAN PERATURAN PERUNDANG-UNDANGAN",
-		Abbreviation:       "RANCANGAN",
-		DocumentGroupLabel: &group,
-		Slug:               &slugRancangan,
-	}
-	if err := model.Create(ctx, &rancanganType); err != nil {
+	rancanganChild, err := model.Find[models.DocumentType](ctx, 95)
+	if err != nil {
 		t.Fatal(err)
 	}
-
-	rancanganChild := models.DocumentType{
-		Code:         "2:84:93",
-		ParentID:     &rancanganType.ID,
-		Name:         "RANCANGAN PERATURAN DAERAH",
-		Abbreviation: "RAPERDA",
-	}
-	if err := model.Create(ctx, &rancanganChild); err != nil {
-		t.Fatal(err)
-	}
-
-	penelitianType := models.DocumentType{
-		Code:               "2:78",
-		Name:               "PENELITIAN HUKUM",
-		Abbreviation:       "PENELITIAN HUKUM",
-		DocumentGroupLabel: &group,
-		Slug:               &slugPenelitian,
-	}
-	if err := model.Create(ctx, &penelitianType); err != nil {
-		t.Fatal(err)
-	}
-
-	otherType := models.DocumentType{
-		Code:         "2:75",
-		Name:         "BUKU HUKUM",
-		Abbreviation: "BUKU HUKUM",
-	}
-	if err := model.Create(ctx, &otherType); err != nil {
+	otherType, err := model.Find[models.DocumentType](ctx, 77)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -760,7 +774,7 @@ func TestPembentukanPuuClusteredDocumentTypesFilter(t *testing.T) {
 
 	// Unfiltered lists all clustered documents (including descendant types) and excludes non-clustered types
 	client.Get("/pembentukan-puu").AssertOK().AssertInertia("public/LegislationIndex").
-		AssertPropCount("clusteredTypes", 3).
+		AssertPropCount("clusteredTypes", 10).
 		AssertProp("totalClusterCount", float64(2)).
 		AssertProp("result.total", float64(2))
 

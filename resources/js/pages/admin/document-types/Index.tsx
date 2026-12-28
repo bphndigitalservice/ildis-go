@@ -1,4 +1,4 @@
-import { Link, router, useForm } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import {
     ChevronDownIcon,
     ChevronRightIcon,
@@ -7,88 +7,47 @@ import {
     CornerDownRightIcon,
     EyeIcon,
     FolderTreeIcon,
-    MoreHorizontalIcon,
-    PencilIcon,
-    PlusIcon,
     RotateCcwIcon,
     SearchIcon,
-    Trash2Icon,
     XIcon,
 } from 'lucide-react';
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { AdminLayout } from '@/components/AdminLayout';
-import { ConfirmDelete } from '@/components/ConfirmDelete';
-import { CreateSheet } from '@/components/CreateSheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 
-import {
-    computeExcludedParentIds,
-    DocumentTypeFormFields,
-    type DocumentTypeFormValues,
-    type DocumentTypeNode,
-    DocumentTypeStatusBadge,
-    type DocumentTypeSummary,
-    type ParentOption,
-} from './shared';
-
-type SheetMode =
-    | { kind: 'closed' }
-    | { kind: 'create'; parentId: number; parentName?: string }
-    | { kind: 'edit'; node: DocumentTypeNode };
+import { type DocumentTypeNode, DocumentTypeStatusBadge, type DocumentTypeSummary } from './shared';
 
 const STATUS_FILTER_OPTIONS = [
     { label: 'Semua status', value: 'all' },
-    { label: 'Publik', value: 'Publish' },
-    { label: 'Tidak Publik', value: 'Tidak Publish' },
+    { label: 'Master', value: 'master' },
 ];
 
 export default function DocumentTypesIndex({
-    document_types = [],
+    document_types,
     summary,
-    parent_options = [],
     filters,
 }: {
     document_types: DocumentTypeNode[];
     summary?: DocumentTypeSummary;
-    parent_options: ParentOption[];
     filters: { q?: string; parent_id?: string; status?: string };
 }) {
     const [q, setQ] = useState(filters?.q ?? '');
     const [parentFilter, setParentFilter] = useState(filters?.parent_id || 'all');
     const [statusFilter, setStatusFilter] = useState(filters?.status || 'all');
     const [collapsedIds, setCollapsedIds] = useState<Set<number>>(() => new Set());
-    const [sheet, setSheet] = useState<SheetMode>({ kind: 'closed' });
-    const [pendingDelete, setPendingDelete] = useState<DocumentTypeNode | null>(null);
-    const [deleting, setDeleting] = useState(false);
 
     useEffect(() => {
         setQ(filters?.q ?? '');
         setParentFilter(filters?.parent_id || 'all');
         setStatusFilter(filters?.status || 'all');
     }, [filters?.q, filters?.parent_id, filters?.status]);
-
-    const form = useForm<DocumentTypeFormValues>({
-        code: '',
-        parent_id: 0,
-        name: '',
-        abbreviation: '',
-        status: 'Publish',
-        return_to: 'index',
-    });
 
     const nodesById = useMemo(() => {
         const map = new Map<number, DocumentTypeNode>();
@@ -98,10 +57,7 @@ export default function DocumentTypesIndex({
         return map;
     }, [document_types]);
 
-    const rootNodes = useMemo(
-        () => document_types.filter((node) => !node.parent_id),
-        [document_types],
-    );
+    const rootNodes = useMemo(() => document_types.filter((node) => !node.parent_id), [document_types]);
 
     const parentFilterOptions = useMemo(
         () => [
@@ -143,13 +99,7 @@ export default function DocumentTypesIndex({
                 }
             }
             if (query !== '') {
-                const haystack = [
-                    node.name,
-                    node.code,
-                    node.abbreviation,
-                    node.parent_name,
-                    ...(node.path ?? []),
-                ]
+                const haystack = [node.name, node.code, node.abbreviation, node.parent_name, ...(node.path ?? [])]
                     .join(' ')
                     .toLowerCase();
                 if (!haystack.includes(query)) {
@@ -208,14 +158,6 @@ export default function DocumentTypesIndex({
     );
     const allCollapsed = expandableIds.length > 0 && expandableIds.every((id) => collapsedIds.has(id));
 
-    const sheetParentOptions = useMemo(() => {
-        if (sheet.kind !== 'edit') {
-            return parent_options;
-        }
-        const excluded = computeExcludedParentIds(document_types, sheet.node.id);
-        return parent_options.filter((option) => !excluded.has(option.id));
-    }, [sheet, document_types, parent_options]);
-
     function toggleBranch(id: number) {
         setCollapsedIds((prev) => {
             const next = new Set(prev);
@@ -236,57 +178,6 @@ export default function DocumentTypesIndex({
         setCollapsedIds(new Set(expandableIds));
     }
 
-    function openCreateSheet(parent?: DocumentTypeNode) {
-        form.clearErrors();
-        form.setData({
-            code: '',
-            parent_id: parent?.id ?? 0,
-            name: '',
-            abbreviation: '',
-            status: 'Publish',
-            return_to: 'index',
-        });
-        setSheet({
-            kind: 'create',
-            parentId: parent?.id ?? 0,
-            parentName: parent?.name,
-        });
-    }
-
-    function openEditSheet(node: DocumentTypeNode) {
-        form.clearErrors();
-        form.setData({
-            code: node.code,
-            parent_id: node.parent_id ?? 0,
-            name: node.name,
-            abbreviation: node.abbreviation,
-            status: node.status || 'Publish',
-            return_to: 'index',
-        });
-        setSheet({ kind: 'edit', node });
-    }
-
-    function closeSheet() {
-        setSheet({ kind: 'closed' });
-        form.clearErrors();
-        form.reset();
-    }
-
-    function submitSheet(e: FormEvent) {
-        e.preventDefault();
-        if (sheet.kind === 'edit') {
-            form.put(`/admin/document-types/${sheet.node.id}`, {
-                preserveScroll: true,
-                onSuccess: () => closeSheet(),
-            });
-            return;
-        }
-        form.post('/admin/document-types', {
-            preserveScroll: true,
-            onSuccess: () => closeSheet(),
-        });
-    }
-
     function resetFilters() {
         setQ('');
         setParentFilter('all');
@@ -300,23 +191,14 @@ export default function DocumentTypesIndex({
         total: document_types.length,
         root_count: rootNodes.length,
         sub_count: document_types.length - rootNodes.length,
-        published: document_types.filter((d) => d.status === 'Publish').length,
-        unpublished: document_types.filter((d) => d.status !== 'Publish').length,
+        published: document_types.filter((d) => d.status === 'master' || d.status === 'Publish').length,
+        unpublished: document_types.filter((d) => d.status !== 'master' && d.status !== 'Publish').length,
     };
-
-    const deleteBlocked =
-        pendingDelete !== null && (pendingDelete.children_count > 0 || pendingDelete.documents_count > 0);
 
     return (
         <AdminLayout
             title="Tipe Dokumen"
-            description="Kelola struktur hierarki tipe dokumen JDIH beserta sub-tipe dan status publikasinya."
-            actions={
-                <Button type="button" onClick={() => openCreateSheet()}>
-                    <PlusIcon data-icon="inline-start" />
-                    Tambah Tipe Dokumen
-                </Button>
-            }
+            description="Struktur hierarki tipe dokumen JDIHN beserta sub-tipe dan status katalog."
         >
             <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b pb-3 text-xs text-muted-foreground">
@@ -332,7 +214,7 @@ export default function DocumentTypesIndex({
                         sub-tipe
                     </span>
                     <span>
-                        <strong className="font-semibold text-foreground tabular-nums">{stats.published}</strong> publik
+                        <strong className="font-semibold text-foreground tabular-nums">{stats.published}</strong> master
                     </span>
                     {stats.unpublished > 0 ? (
                         <span>
@@ -392,7 +274,7 @@ export default function DocumentTypesIndex({
                         value={statusFilter}
                         onValueChange={(value) => setStatusFilter(value ?? 'all')}
                     >
-                        <SelectTrigger aria-label="Filter status publikasi" className="w-full sm:w-40">
+                        <SelectTrigger aria-label="Filter status katalog" className="w-full sm:w-40">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -444,29 +326,22 @@ export default function DocumentTypesIndex({
                                     <FolderTreeIcon />
                                 </EmptyMedia>
                                 <EmptyTitle>
-                                    {hasActiveFilter
-                                        ? 'Tidak ada tipe dokumen yang cocok'
-                                        : 'Belum ada tipe dokumen'}
+                                    {hasActiveFilter ? 'Tidak ada tipe dokumen yang cocok' : 'Belum ada tipe dokumen'}
                                 </EmptyTitle>
                                 <EmptyDescription>
                                     {hasActiveFilter
                                         ? 'Ubah kata kunci pencarian atau reset filter untuk melihat seluruh hierarki.'
-                                        : 'Tambahkan kategori utama dan sub-tipe untuk mulai menyusun taksonomi dokumen JDIH.'}
+                                        : 'Katalog tipe dokumen JDIHN belum tersedia.'}
                                 </EmptyDescription>
                             </EmptyHeader>
-                            <EmptyContent>
-                                {hasActiveFilter ? (
+                            {hasActiveFilter ? (
+                                <EmptyContent>
                                     <Button type="button" variant="outline" size="sm" onClick={resetFilters}>
                                         <RotateCcwIcon data-icon="inline-start" />
                                         Reset Filter
                                     </Button>
-                                ) : (
-                                    <Button type="button" size="sm" onClick={() => openCreateSheet()}>
-                                        <PlusIcon data-icon="inline-start" />
-                                        Tambah Tipe Dokumen
-                                    </Button>
-                                )}
-                            </EmptyContent>
+                                </EmptyContent>
+                            ) : null}
                         </Empty>
                     ) : (
                         <Table>
@@ -478,7 +353,7 @@ export default function DocumentTypesIndex({
                                     <TableHead className="w-24 text-right">Sub-tipe</TableHead>
                                     <TableHead className="w-24 text-right">Dokumen</TableHead>
                                     <TableHead className="w-28">Status</TableHead>
-                                    <TableHead className="w-40 pr-3 text-right">Aksi</TableHead>
+                                    <TableHead className="w-28 pr-3 text-right">Aksi</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -527,7 +402,10 @@ export default function DocumentTypesIndex({
                                                             <CornerDownRightIcon className="size-3.5" />
                                                         </span>
                                                     ) : (
-                                                        <span className="inline-block size-6 shrink-0" aria-hidden="true" />
+                                                        <span
+                                                            className="inline-block size-6 shrink-0"
+                                                            aria-hidden="true"
+                                                        />
                                                     )}
 
                                                     <div className="min-w-0">
@@ -536,7 +414,9 @@ export default function DocumentTypesIndex({
                                                                 href={`/admin/document-types/${node.id}`}
                                                                 className={cn(
                                                                     'hover:underline',
-                                                                    isRoot ? 'font-semibold text-foreground' : 'font-medium',
+                                                                    isRoot
+                                                                        ? 'font-semibold text-foreground'
+                                                                        : 'font-medium',
                                                                 )}
                                                             >
                                                                 {node.name}
@@ -583,59 +463,15 @@ export default function DocumentTypesIndex({
                                             </TableCell>
 
                                             <TableCell className="pr-3 text-right">
-                                                <div className="inline-flex items-center justify-end gap-1">
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="xs"
-                                                        aria-label={`Tambah sub-tipe di bawah ${node.name}`}
-                                                        onClick={() => openCreateSheet(node)}
-                                                    >
-                                                        <PlusIcon className="size-3" />
-                                                        Sub-tipe
-                                                    </Button>
-
-                                                    <DropdownMenu>
-                                                        <DropdownMenuTrigger
-                                                            render={
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="ghost"
-                                                                    size="icon-xs"
-                                                                    aria-label={`Menu aksi untuk ${node.name}`}
-                                                                />
-                                                            }
-                                                        >
-                                                            <MoreHorizontalIcon className="size-4" />
-                                                        </DropdownMenuTrigger>
-                                                        <DropdownMenuContent align="end" className="w-44">
-                                                            <DropdownMenuItem
-                                                                render={
-                                                                    <Link href={`/admin/document-types/${node.id}`} />
-                                                                }
-                                                            >
-                                                                <EyeIcon />
-                                                                Lihat Detail
-                                                            </DropdownMenuItem>
-                                                            <DropdownMenuItem onClick={() => openCreateSheet(node)}>
-                                                                <PlusIcon />
-                                                                Tambah Sub-tipe
-                                                            </DropdownMenuItem>
-                                                            <DropdownMenuItem onClick={() => openEditSheet(node)}>
-                                                                <PencilIcon />
-                                                                Ubah
-                                                            </DropdownMenuItem>
-                                                            <DropdownMenuSeparator />
-                                                            <DropdownMenuItem
-                                                                variant="destructive"
-                                                                onClick={() => setPendingDelete(node)}
-                                                            >
-                                                                <Trash2Icon />
-                                                                Hapus
-                                                            </DropdownMenuItem>
-                                                        </DropdownMenuContent>
-                                                    </DropdownMenu>
-                                                </div>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="xs"
+                                                    render={<Link href={`/admin/document-types/${node.id}`} />}
+                                                    nativeButton={false}
+                                                >
+                                                    <EyeIcon data-icon="inline-start" />
+                                                    Lihat
+                                                </Button>
                                             </TableCell>
                                         </TableRow>
                                     );
@@ -652,96 +488,6 @@ export default function DocumentTypesIndex({
                     </p>
                 ) : null}
             </div>
-
-            <CreateSheet
-                open={sheet.kind !== 'closed'}
-                onOpenChange={(open) => {
-                    if (!open) closeSheet();
-                }}
-                title={
-                    sheet.kind === 'edit'
-                        ? `Ubah ${sheet.node.name}`
-                        : sheet.kind === 'create' && sheet.parentName
-                          ? 'Tambah Sub-tipe Dokumen'
-                          : 'Tambah Tipe Dokumen'
-                }
-                description={
-                    sheet.kind === 'edit'
-                        ? 'Perbarui nama, kode, singkatan, induk, atau status publikasi tipe dokumen.'
-                        : sheet.kind === 'create' && sheet.parentName
-                          ? `Menambahkan sub-tipe baru di bawah "${sheet.parentName}".`
-                          : 'Tambahkan kategori utama atau sub-tipe baru ke dalam taksonomi dokumen JDIH.'
-                }
-                formId="document-type-sheet-form"
-                submitLabel={sheet.kind === 'edit' ? 'Simpan Perubahan' : 'Simpan Tipe Dokumen'}
-                processing={form.processing}
-            >
-                <form id="document-type-sheet-form" onSubmit={submitSheet}>
-                    <DocumentTypeFormFields
-                        idPrefix="sheet"
-                        data={form.data}
-                        errors={form.errors}
-                        parents={sheetParentOptions}
-                        onChange={(patch) => form.setData((prev) => ({ ...prev, ...patch }))}
-                    />
-                </form>
-            </CreateSheet>
-
-            <ConfirmDelete
-                open={pendingDelete !== null}
-                title={deleteBlocked ? 'Tipe dokumen tidak dapat dihapus' : 'Hapus tipe dokumen?'}
-                description={
-                    pendingDelete ? (
-                        deleteBlocked ? (
-                            <span className="flex flex-col gap-2">
-                                <span>
-                                    <strong>{pendingDelete.name}</strong> tidak dapat dihapus karena masih memiliki{' '}
-                                    {pendingDelete.children_count > 0 ? (
-                                        <strong>{pendingDelete.children_count} sub-tipe</strong>
-                                    ) : null}
-                                    {pendingDelete.children_count > 0 && pendingDelete.documents_count > 0
-                                        ? ' dan '
-                                        : null}
-                                    {pendingDelete.documents_count > 0 ? (
-                                        <strong>{pendingDelete.documents_count} dokumen terkait</strong>
-                                    ) : null}
-                                    . Pindahkan atau hapus relasi tersebut terlebih dahulu.
-                                </span>
-                                <Link
-                                    href={`/admin/document-types/${pendingDelete.id}`}
-                                    className="text-primary underline underline-offset-4"
-                                    onClick={() => setPendingDelete(null)}
-                                >
-                                    Lihat detail &amp; daftar sub-tipe →
-                                </Link>
-                            </span>
-                        ) : (
-                            <span>
-                                Yakin akan menghapus <strong>{pendingDelete.name}</strong> ({pendingDelete.code})?
-                                Tindakan ini tidak dapat dibatalkan.
-                            </span>
-                        )
-                    ) : (
-                        ''
-                    )
-                }
-                pending={deleting}
-                confirmDisabled={deleteBlocked}
-                onOpenChange={(open) => {
-                    if (!open && !deleting) setPendingDelete(null);
-                }}
-                onConfirm={() => {
-                    if (!pendingDelete || deleteBlocked) return;
-                    setDeleting(true);
-                    router.delete(`/admin/document-types/${pendingDelete.id}`, {
-                        preserveScroll: true,
-                        onFinish: () => {
-                            setDeleting(false);
-                            setPendingDelete(null);
-                        },
-                    });
-                }}
-            />
         </AdminLayout>
     );
 }

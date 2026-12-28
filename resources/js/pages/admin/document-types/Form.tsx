@@ -1,12 +1,10 @@
-import { Link, useForm } from '@inertiajs/react';
-import { type FormEvent } from 'react';
+import { Link } from '@inertiajs/react';
 
 import { AdminLayout } from '@/components/AdminLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Spinner } from '@/components/ui/spinner';
 
-import { DocumentTypeFormFields, type DocumentTypeFormValues, type ParentOption } from './shared';
+import { type ParentOption } from './shared';
 
 interface DocumentTypeData {
     id: number;
@@ -19,38 +17,16 @@ interface DocumentTypeData {
 
 export default function DocumentTypeFormPage({
     document_type,
-    parents = [],
 }: {
     document_type?: DocumentTypeData | null;
-    parents: ParentOption[];
+    parents?: ParentOption[];
 }) {
     const isEdit = Boolean(document_type);
-    const form = useForm<DocumentTypeFormValues>({
-        code: document_type?.code ?? '',
-        parent_id: document_type?.parent_id ?? 0,
-        name: document_type?.name ?? '',
-        abbreviation: document_type?.abbreviation ?? '',
-        status: document_type?.status || 'Publish',
-        return_to: '',
-    });
-
-    function submit(e: FormEvent) {
-        e.preventDefault();
-        if (isEdit && document_type) {
-            form.put(`/admin/document-types/${document_type.id}`);
-            return;
-        }
-        form.post('/admin/document-types');
-    }
 
     return (
         <AdminLayout
-            title={isEdit ? 'Ubah Tipe Dokumen' : 'Tambah Tipe Dokumen'}
-            description={
-                isEdit
-                    ? `Perbarui informasi dan posisi hierarki untuk ${document_type?.name ?? 'tipe dokumen'}.`
-                    : 'Tambahkan kategori utama atau sub-tipe baru ke dalam taksonomi dokumen JDIH.'
-            }
+            title="Tipe Dokumen"
+            description="Katalog tipe dokumen JDIHN hanya dapat dilihat."
             crumbs={
                 isEdit && document_type
                     ? [
@@ -62,43 +38,27 @@ export default function DocumentTypeFormPage({
         >
             <Card className="max-w-2xl">
                 <CardHeader>
-                    <CardTitle>{isEdit ? 'Detail Tipe Dokumen' : 'Tipe Dokumen Baru'}</CardTitle>
+                    <CardTitle>Katalog terkunci</CardTitle>
                     <CardDescription>
-                        Tentukan induk kategori, kode unik, nama, singkatan, dan status publikasi.
+                        Tipe dokumen mengikuti katalog JDIHN dan tidak dapat ditambah, diubah, atau dihapus.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <form onSubmit={submit} className="flex flex-col gap-6">
-                        <DocumentTypeFormFields
-                            idPrefix="form"
-                            data={form.data}
-                            errors={form.errors}
-                            parents={parents}
-                            onChange={(patch) => form.setData((prev) => ({ ...prev, ...patch }))}
-                        />
-
-                        <div className="flex gap-2">
-                            <Button type="submit" disabled={form.processing}>
-                                {form.processing ? <Spinner data-icon="inline-start" /> : null}
-                                {isEdit ? 'Simpan Perubahan' : 'Simpan Tipe Dokumen'}
-                            </Button>
-                            <Button
-                                variant="outline"
-                                render={
-                                    <Link
-                                        href={
-                                            isEdit && document_type
-                                                ? `/admin/document-types/${document_type.id}`
-                                                : '/admin/document-types'
-                                        }
-                                    />
+                    <Button
+                        variant="outline"
+                        render={
+                            <Link
+                                href={
+                                    isEdit && document_type
+                                        ? `/admin/document-types/${document_type.id}`
+                                        : '/admin/document-types'
                                 }
-                                nativeButton={false}
-                            >
-                                Batal
-                            </Button>
-                        </div>
-                    </form>
+                            />
+                        }
+                        nativeButton={false}
+                    >
+                        Kembali
+                    </Button>
                 </CardContent>
             </Card>
         </AdminLayout>

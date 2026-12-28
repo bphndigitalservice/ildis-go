@@ -13,6 +13,7 @@ import (
 
 	"app/actions"
 	"app/models"
+	"app/services/documenttypes"
 	"app/services/legislation"
 	"app/services/migration"
 	"app/services/search"
@@ -85,6 +86,11 @@ func legacy(ctx context.Context) error {
 			return fmt.Errorf("missing table spec %s", name)
 		}
 		source := dump[spec.SourceTable]
+		if name == "document_types" {
+			if err := clearSeededDocumentTypes(ctx); err != nil {
+				return err
+			}
+		}
 		if err := seedSpec(ctx, spec, rowsForSpec(spec, source.Rows), tc); err != nil {
 			return fmt.Errorf("seed %s: %w", name, err)
 		}
@@ -98,6 +104,9 @@ func legacy(ctx context.Context) error {
 		}
 	}
 
+	if err := documenttypes.Remap(ctx); err != nil {
+		return err
+	}
 	if err := legislation.TagFormationTypes(ctx); err != nil {
 		return err
 	}
@@ -390,6 +399,20 @@ func uniquifyNewsSlugs(ctx context.Context) error {
 			if err := model.Save(ctx, &item); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+func clearSeededDocumentTypes(ctx context.Context) error {
+	for _, stmt := range []string{
+		`UPDATE documents SET document_type_id = NULL WHERE document_type_id IS NOT NULL`,
+		`UPDATE draft_regulations SET document_type_id = NULL WHERE document_type_id IS NOT NULL`,
+		`UPDATE document_types SET parent_id = NULL WHERE parent_id IS NOT NULL`,
+		`DELETE FROM document_types`,
+	} {
+		if _, err := db.Exec(ctx, stmt); err != nil {
+			return err
 		}
 	}
 	return nil

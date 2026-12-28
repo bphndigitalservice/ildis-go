@@ -2,12 +2,12 @@ package documents
 
 import (
 	"context"
-	"strconv"
 
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/models"
+	"app/services/documenttypes"
 )
 
 type documentTypeOption struct {
@@ -88,16 +88,12 @@ func documentTypeOptions(ctx context.Context) ([]documentTypeOption, error) {
 }
 
 func resolveDocumentTypeID(r *web.Request, in DocumentForm) (*int64, *web.Response) {
-	rootID, err := rootTypeID(r, in.DocumentTypeCode)
-	if err != nil {
-		return nil, web.Fail(err)
-	}
-	childCount, err := model.Query[models.DocumentType]().WhereEq("parent_id", rootID).Count(r.Context())
-	if err != nil {
-		return nil, web.Fail(err)
-	}
 	if in.DocumentTypeID == 0 {
-		if childCount > 0 {
+		hasJenis, err := catalogHasJenis(r, in.DocumentTypeCode)
+		if err != nil {
+			return nil, web.Fail(err)
+		}
+		if hasJenis {
 			return nil, web.Invalid("document_type_id", "Pilih jenis dokumen.")
 		}
 		return nil, nil
@@ -107,46 +103,46 @@ func resolveDocumentTypeID(r *web.Request, in DocumentForm) (*int64, *web.Respon
 	if err != nil {
 		return nil, web.Invalid("document_type_id", "Jenis dokumen tidak ditemukan.")
 	}
-	if item.ID == rootID || !typeBelongsToRoot(r, item, rootID) {
+	if !typeBelongsToPublicCode(r, item, in.DocumentTypeCode) {
 		return nil, web.Invalid("document_type_id", "Jenis dokumen tidak sesuai dengan tipe yang dipilih.")
 	}
-	grandChildren, err := model.Query[models.DocumentType]().WhereEq("parent_id", item.ID).Count(r.Context())
+	children, err := model.Query[models.DocumentType]().WhereEq("parent_id", item.ID).Count(r.Context())
 	if err != nil {
 		return nil, web.Fail(err)
 	}
-	if grandChildren > 0 {
+	if children > 0 {
 		return nil, web.Invalid("document_type_id", "Pilih bentuk dokumen.")
 	}
 	id := item.ID
 	return &id, nil
 }
 
-func rootTypeID(r *web.Request, code int16) (int64, error) {
-	item, err := model.Find[models.DocumentType](r.Context(), int64(code))
-	if err == nil && item.ParentID == nil {
-		return item.ID, nil
+func catalogHasJenis(r *web.Request, code int16) (bool, error) {
+	for _, rootID := range documenttypes.RootsForPublicCode(code) {
+		count, err := model.Query[models.DocumentType]().WhereEq("parent_id", rootID).Count(r.Context())
+		if err != nil {
+			return false, err
+		}
+		if count > 0 {
+			return true, nil
+		}
 	}
-	root, err := model.Query[models.DocumentType]().
-		WhereNull("parent_id").
-		WhereEq("code", strconv.Itoa(int(code))).
-		First(r.Context())
-	if err == nil {
-		return root.ID, nil
-	}
-	return int64(code), nil
+	return false, nil
 }
 
-func typeBelongsToRoot(r *web.Request, item models.DocumentType, rootID int64) bool {
+func typeBelongsToPublicCode(r *web.Request, item models.DocumentType, code int16) bool {
 	current := item
 	for range 8 {
-		if current.ID == rootID {
-			return true
-		}
 		if current.ParentID == nil {
+			if documenttypes.PublicCodeForRoot(current.ID) != code {
+				return false
+			}
+			for _, rootID := range documenttypes.RootsForPublicCode(code) {
+				if current.ID == rootID {
+					return true
+				}
+			}
 			return false
-		}
-		if *current.ParentID == rootID {
-			return true
 		}
 		parent, err := model.Find[models.DocumentType](r.Context(), *current.ParentID)
 		if err != nil {

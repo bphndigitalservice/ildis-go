@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/db"
 
 	"app/models"
+	"app/services/documenttypes"
 	appstorage "app/services/storage"
 )
 
@@ -65,6 +66,7 @@ type Options struct {
 type rawFeedRow struct {
 	ID                     int64
 	DocumentTypeCode       int16
+	DocumentTypeID         *int64
 	Title                  string
 	Slug                   *string
 	TEU                    *string
@@ -133,6 +135,7 @@ func QueryItems(ctx context.Context, opts Options) ([]JDIHNItem, error) {
 		SELECT
 			d.id,
 			d.document_type_code,
+			d.document_type_id,
 			d.title,
 			d.slug,
 			d.teu,
@@ -174,6 +177,10 @@ func QueryItems(ctx context.Context, opts Options) ([]JDIHNItem, error) {
 
 	items := make([]JDIHNItem, 0, len(rows))
 	for _, r := range rows {
+		if r.DocumentTypeID == nil || !documenttypes.IsFeedTypeID(*r.DocumentTypeID) {
+			continue
+		}
+
 		seg := models.DocumentTypeRouteSegment(r.DocumentTypeCode)
 		detailPath := fmt.Sprintf("/%s/%d", seg, r.ID)
 		if r.Slug != nil && strings.TrimSpace(*r.Slug) != "" {

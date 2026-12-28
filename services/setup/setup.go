@@ -21,7 +21,9 @@ import (
 
 	"app/actions"
 	"app/models"
+	"app/services/documenttypes"
 	"app/services/institution"
+	"app/services/legislation"
 	"app/services/migration"
 	"app/services/site"
 )
@@ -460,77 +462,12 @@ func EnsureBaseReferenceData(ctx context.Context, memberTypeKey string, actorID 
 		}
 	}
 
-	// Ensure the 4 root document_types (IDs 1..4) exist.
-	roots := []struct {
-		id   int64
-		code string
-		name string
-	}{
-		{1, "1", "PERATURAN PERUNDANG-UNDANGAN"},
-		{2, "2", "MONOGRAFI HUKUM"},
-		{3, "3", "ARTIKEL/MAJALAH HUKUM"},
-		{4, "4", "PUTUSAN"},
+	if err := documenttypes.Seed(ctx); err != nil {
+		return err
 	}
-	for _, root := range roots {
-		if _, err := db.Exec(ctx, `
-			INSERT INTO document_types (id, code, parent_id, name, abbreviation, is_integrated, created_by, updated_by, created_at, updated_at)
-			VALUES (?, ?, NULL, ?, ?, true, ?, ?, ?, ?)
-			ON CONFLICT (id) DO NOTHING
-		`, root.id, root.code, root.name, root.name, actorID, actorID, now, now); err != nil {
-			return err
-		}
-	}
-	if _, err := db.Exec(ctx, `
-		SELECT setval(pg_get_serial_sequence('document_types', 'id'), COALESCE((SELECT MAX(id) FROM document_types), 4), true)
-	`); err != nil {
+	if err := legislation.TagFormationTypes(ctx); err != nil {
 		return err
 	}
 
-	if err := site.EnsureInstitutionInitiator(ctx, actorID); err != nil {
-		return err
-	}
-
-	mt, ok := institution.FindMemberType(memberTypeKey)
-	if !ok {
-		return nil
-	}
-
-	rootID := int64(1)
-	specs := make([]institution.RegulationTypeSpec, 0, len(mt.Regulations)+len(institution.NationalRegulations()))
-	specs = append(specs, mt.Regulations...)
-	specs = append(specs, institution.NationalRegulations()...)
-
-	for _, spec := range specs {
-		existing, err := model.Query[models.DocumentType]().
-			WhereEq("parent_id", rootID).
-			WhereEq("name", spec.Name).
-			First(ctx)
-		if err == nil && existing.ID > 0 {
-			continue
-		}
-		if err != nil && !db.IsNotFound(err) {
-			return err
-		}
-
-		dt := models.DocumentType{
-			Code:         "1",
-			ParentID:     &rootID,
-			Name:         spec.Name,
-			Abbreviation: spec.Abbreviation,
-			IsIntegrated: true,
-			CreatedBy:    actorID,
-			UpdatedBy:    actorID,
-			CreatedAt:    &now,
-			UpdatedAt:    &now,
-		}
-		if err := model.Create(ctx, &dt); err != nil {
-			return err
-		}
-		dt.Code = fmt.Sprintf("1:%d", dt.ID)
-		if err := model.Save(ctx, &dt); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return site.EnsureInstitutionInitiator(ctx, actorID)
 }

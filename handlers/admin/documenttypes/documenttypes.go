@@ -2,40 +2,18 @@ package documenttypes
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
-	"go.laravel.com/validation"
-	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/models"
 )
-
-type DocumentTypeForm struct {
-	Code         string `json:"code"`
-	ParentID     *int64 `json:"parent_id"`
-	Name         string `json:"name"`
-	Abbreviation string `json:"abbreviation"`
-	Status       string `json:"status"`
-	ReturnTo     string `json:"return_to"`
-}
-
-func (f *DocumentTypeForm) Rules() validation.Rules {
-	return validation.For(f,
-		rule.Field(&f.Code, rule.Required, rule.Max(255)),
-		rule.Field(&f.Name, rule.Required, rule.Max(255)),
-		rule.Field(&f.Abbreviation, rule.Required, rule.Max(255)),
-		rule.Field(&f.Status, rule.In("Publish", "Tidak Publish")),
-	)
-}
 
 type DocumentTypeFilters struct {
 	Q        string `json:"q"`
@@ -141,52 +119,11 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Create(r *web.Request) *web.Response {
-	all, err := model.Query[models.DocumentType]().OrderBy("name").Get(r.Context())
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	return inertia.Render("admin/document-types/Form", inertia.Props{
-		"document_type": nil,
-		"parents":       buildParentOptions(all, 0),
-	})
+	return web.Abort(http.StatusForbidden)
 }
 
 func Store(r *web.Request) *web.Response {
-	in, err := r.Validate[DocumentTypeForm]()
-	if err != nil {
-		return web.Fail(err)
-	}
-	if err := normalizeParent(r, &in, 0); err != nil {
-		return err
-	}
-
-	now := time.Now()
-	userID := models.CurrentUserID(r)
-	item := models.DocumentType{
-		Code:         strings.TrimSpace(in.Code),
-		ParentID:     in.ParentID,
-		Name:         strings.TrimSpace(in.Name),
-		Abbreviation: strings.TrimSpace(in.Abbreviation),
-		Status:       optStr(in.Status),
-		IsIntegrated: true,
-		CreatedBy:    userID,
-		UpdatedBy:    userID,
-		CreatedAt:    &now,
-		UpdatedAt:    &now,
-	}
-	if err := model.Create(r.Context(), &item); err != nil {
-		return web.Fail(err)
-	}
-
-	inertia.Flash(r, "toast", "Tipe dokumen berhasil ditambahkan")
-	if strings.TrimSpace(in.ReturnTo) == "index" {
-		return web.Redirect("/admin/document-types")
-	}
-	if strings.TrimSpace(in.ReturnTo) == "parent" && item.ParentID != nil {
-		return web.Redirect("/admin/document-types/" + strconv.FormatInt(*item.ParentID, 10))
-	}
-	return web.Redirect("/admin/document-types/" + strconv.FormatInt(item.ID, 10))
+	return web.Abort(http.StatusForbidden)
 }
 
 func Show(r *web.Request) *web.Response {
@@ -243,78 +180,15 @@ func Show(r *web.Request) *web.Response {
 }
 
 func Edit(r *web.Request) *web.Response {
-	item, resp := findType(r)
-	if resp != nil {
-		return resp
-	}
-
-	all, err := model.Query[models.DocumentType]().OrderBy("name").Get(r.Context())
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	return inertia.Render("admin/document-types/Form", inertia.Props{
-		"document_type": item,
-		"parents":       buildParentOptions(all, item.ID),
-	})
+	return web.Abort(http.StatusForbidden)
 }
 
 func Update(r *web.Request) *web.Response {
-	item, resp := findType(r)
-	if resp != nil {
-		return resp
-	}
-
-	in, err := r.Validate[DocumentTypeForm]()
-	if err != nil {
-		return web.Fail(err)
-	}
-	if err := normalizeParent(r, &in, item.ID); err != nil {
-		return err
-	}
-
-	now := time.Now()
-	item.Code = strings.TrimSpace(in.Code)
-	item.ParentID = in.ParentID
-	item.Name = strings.TrimSpace(in.Name)
-	item.Abbreviation = strings.TrimSpace(in.Abbreviation)
-	item.Status = optStr(in.Status)
-	item.UpdatedBy = models.CurrentUserID(r)
-	item.UpdatedAt = &now
-
-	if err := model.Save(r.Context(), item); err != nil {
-		return web.Fail(err)
-	}
-
-	inertia.Flash(r, "toast", "Tipe dokumen berhasil diubah")
-	if strings.TrimSpace(in.ReturnTo) == "index" {
-		return web.Redirect("/admin/document-types")
-	}
-	return web.Redirect("/admin/document-types/" + strconv.FormatInt(item.ID, 10))
+	return web.Abort(http.StatusForbidden)
 }
 
 func Destroy(r *web.Request) *web.Response {
-	item, resp := findType(r)
-	if resp != nil {
-		return resp
-	}
-
-	childCount, docCount, err := documentTypeUsage(r, item.ID)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if childCount > 0 || docCount > 0 {
-		inertia.Flash(r, "error", formatDeleteBlockedMessage(childCount, docCount))
-		return web.Redirect("/admin/document-types")
-	}
-
-	if err := model.Delete(r.Context(), item); err != nil {
-		inertia.Flash(r, "error", "Tipe dokumen tidak dapat dihapus karena masih digunakan oleh data lain.")
-		return web.Redirect("/admin/document-types")
-	}
-
-	inertia.Flash(r, "toast", "Tipe dokumen berhasil dihapus")
-	return web.Redirect("/admin/document-types")
+	return web.Abort(http.StatusForbidden)
 }
 
 func findType(r *web.Request) (*models.DocumentType, *web.Response) {
@@ -474,13 +348,20 @@ func buildSummary(items []documentTypeItem) documentTypeSummary {
 		} else {
 			s.SubCount++
 		}
-		if item.Status != nil && *item.Status == "Publish" {
+		if isCatalogStatus(item.Status) {
 			s.Published++
 		} else {
 			s.Unpublished++
 		}
 	}
 	return s
+}
+
+func isCatalogStatus(status *string) bool {
+	if status == nil {
+		return false
+	}
+	return *status == "master" || *status == "Publish"
 }
 
 func buildParentOptions(all []models.DocumentType, excludeID int64) []parentOption {
@@ -562,92 +443,4 @@ func resolveUserName(ctx context.Context, userID *int64) string {
 		return user.Name
 	}
 	return user.Username
-}
-
-func normalizeParent(r *web.Request, in *DocumentTypeForm, selfID int64) *web.Response {
-	if in.ParentID != nil && *in.ParentID <= 0 {
-		in.ParentID = nil
-	}
-	if in.ParentID == nil {
-		return nil
-	}
-	if selfID > 0 && *in.ParentID == selfID {
-		return web.Invalid("parent_id", "Tipe dokumen tidak boleh menjadi induk dirinya sendiri.")
-	}
-
-	all, err := model.Query[models.DocumentType]().Get(r.Context())
-	if err != nil {
-		return web.Fail(err)
-	}
-	byID := make(map[int64]models.DocumentType, len(all))
-	for _, dt := range all {
-		byID[dt.ID] = dt
-	}
-
-	target, ok := byID[*in.ParentID]
-	if !ok {
-		return web.Invalid("parent_id", "Induk tipe dokumen tidak ditemukan.")
-	}
-
-	if selfID > 0 {
-		visited := map[int64]bool{target.ID: true}
-		curr := target.ParentID
-		for curr != nil && *curr > 0 {
-			if *curr == selfID {
-				return web.Invalid("parent_id", "Induk yang dipilih akan membentuk hierarki melingkar.")
-			}
-			if visited[*curr] {
-				break
-			}
-			visited[*curr] = true
-			next, exists := byID[*curr]
-			if !exists {
-				break
-			}
-			curr = next.ParentID
-		}
-	}
-
-	return nil
-}
-
-func documentTypeUsage(r *web.Request, id int64) (int, int, error) {
-	childCount, err := model.Query[models.DocumentType]().WhereEq("parent_id", id).Count(r.Context())
-	if err != nil {
-		return 0, 0, err
-	}
-	docCount, err := model.Query[models.Document]().WhereEq("document_type_id", id).Count(r.Context())
-	if err != nil {
-		return 0, 0, err
-	}
-	return childCount, docCount, nil
-}
-
-func formatDeleteBlockedMessage(childCount, docCount int) string {
-	switch {
-	case childCount > 0 && docCount > 0:
-		return fmt.Sprintf(
-			"Tipe dokumen tidak dapat dihapus karena masih memiliki %d sub-tipe dan %d dokumen terkait.",
-			childCount,
-			docCount,
-		)
-	case childCount > 0:
-		return fmt.Sprintf(
-			"Tipe dokumen tidak dapat dihapus karena masih memiliki %d sub-tipe. Pindahkan atau hapus sub-tipe terlebih dahulu.",
-			childCount,
-		)
-	default:
-		return fmt.Sprintf(
-			"Tipe dokumen tidak dapat dihapus karena masih digunakan oleh %d dokumen.",
-			docCount,
-		)
-	}
-}
-
-func optStr(s string) *string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return nil
-	}
-	return &s
 }

@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/model"
 
 	"app/models"
+	"app/services/documenttypes"
 )
 
 type NavType struct {
@@ -232,13 +233,7 @@ func ResolveRootDocumentTypeCode(ctx context.Context, typeID int64) (models.Docu
 		}
 		curr = parent
 	}
-	if code, err := strconv.Atoi(strings.TrimSpace(curr.Code)); err == nil && code >= 1 && code <= 4 {
-		return dt, int16(code), nil
-	}
-	if curr.ID >= 1 && curr.ID <= 4 {
-		return dt, int16(curr.ID), nil
-	}
-	return dt, models.DocumentTypeMonograph, nil
+	return dt, documenttypes.PublicCodeForRoot(curr.ID), nil
 }
 
 func collectDescendants(rootID int64, childrenByParent map[int64][]int64) []int64 {

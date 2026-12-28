@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/models"
+	"app/services/documenttypes"
 	"app/services/search"
 )
 
@@ -39,8 +40,9 @@ type DocumentAuthorItem struct {
 }
 
 type NamedOption struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	ParentName string `json:"parent_name,omitempty"`
 }
 
 type FilterOptions struct {
@@ -114,26 +116,45 @@ func renderIndex(r *web.Request, typeCode int16, heading string) *web.Response {
 }
 
 func loadRegulationFilterOptions(ctx context.Context) (FilterOptions, error) {
-	rootID := int64(models.DocumentTypeRegulation)
-	if root, err := model.Find[models.DocumentType](ctx, rootID); err != nil || root.ParentID != nil {
-		if byCode, err := model.Query[models.DocumentType]().
-			WhereNull("parent_id").
-			WhereEq("code", strconv.Itoa(int(models.DocumentTypeRegulation))).
-			First(ctx); err == nil {
-			rootID = byCode.ID
-		}
-	}
-
-	typeRows, err := model.Query[models.DocumentType]().
-		WhereEq("parent_id", rootID).
-		OrderBy("name").
-		Get(ctx)
+	allTypes, err := model.Query[models.DocumentType]().OrderBy("name").Get(ctx)
 	if err != nil {
 		return FilterOptions{}, err
 	}
-	docTypes := make([]NamedOption, 0, len(typeRows))
-	for _, row := range typeRows {
-		docTypes = append(docTypes, NamedOption{ID: row.ID, Name: row.Name})
+
+	roots := make(map[int64]struct{})
+	for _, rootID := range documenttypes.RootsForPublicCode(models.DocumentTypeRegulation) {
+		roots[rootID] = struct{}{}
+	}
+	parents := make(map[int64]struct{})
+	for _, item := range allTypes {
+		if item.ParentID != nil {
+			parents[*item.ParentID] = struct{}{}
+		}
+	}
+
+	byID := make(map[int64]models.DocumentType, len(allTypes))
+	for _, item := range allTypes {
+		byID[item.ID] = item
+	}
+
+	docTypes := make([]NamedOption, 0)
+	for _, item := range allTypes {
+		if item.ParentID != nil {
+			if _, ok := roots[*item.ParentID]; ok {
+				parentName := ""
+				if parent, found := byID[*item.ParentID]; found {
+					parentName = parent.Name
+				}
+				docTypes = append(docTypes, NamedOption{ID: item.ID, Name: item.Name, ParentName: parentName})
+			}
+			continue
+		}
+		if _, isRoot := roots[item.ID]; !isRoot {
+			continue
+		}
+		if _, hasChildren := parents[item.ID]; !hasChildren {
+			docTypes = append(docTypes, NamedOption{ID: item.ID, Name: item.Name})
+		}
 	}
 
 	fieldRows, err := model.Query[models.LegalField]().OrderBy("name").Get(ctx)

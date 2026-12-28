@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/storage"
 
 	"app/models"
+	"app/services/documenttypes"
 	"app/services/feed"
 	appstorage "app/services/storage"
 	"app/tests"
@@ -42,8 +43,11 @@ func TestFeedGenerateExactJDIHNKeysAndEmptySafety(t *testing.T) {
 	}
 
 	// Create a published regulation with subtype, attachment, subject, and abstract
-	dt := models.DocumentType{Code: "UU", Name: "Undang-Undang", Abbreviation: "UU", IsIntegrated: true}
-	if err := model.Create(ctx, &dt); err != nil {
+	if err := documenttypes.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	dt, err := model.Find[models.DocumentType](ctx, 9)
+	if err != nil {
 		t.Fatal(err)
 	}
 	lang := models.Language{Name: "Indonesia"}
@@ -148,5 +152,51 @@ func TestFeedGenerateExactJDIHNKeysAndEmptySafety(t *testing.T) {
 	detailURL, _ := items[0]["urlDetailPeraturan"].(string)
 	if !strings.HasSuffix(detailURL, "/peraturan/"+docSlug) {
 		t.Fatalf("expected canonical urlDetailPeraturan ending in /peraturan/%s, got %q", docSlug, detailURL)
+	}
+}
+
+func TestFeedOmitsInternalAndNonCanonicalTypes(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	if err := documenttypes.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	canonicalID := int64(9)
+	internalID := documenttypes.InternalProgramTypeID
+	canonical := models.Document{
+		DocumentTypeCode: models.DocumentTypeRegulation,
+		DocumentTypeID:   &canonicalID,
+		Title:            "Undang-Undang Canonical",
+		IsPublished:      true,
+		IsIntegrated:     true,
+	}
+	if err := model.Create(ctx, &canonical); err != nil {
+		t.Fatal(err)
+	}
+	internal := models.Document{
+		DocumentTypeCode: models.DocumentTypeMonograph,
+		DocumentTypeID:   &internalID,
+		Title:            "Program Penyusunan PUU",
+		IsPublished:      true,
+		IsIntegrated:     true,
+	}
+	if err := model.Create(ctx, &internal); err != nil {
+		t.Fatal(err)
+	}
+
+	items, err := feed.QueryItems(ctx, feed.Options{BaseURL: "https://jdih.example.go.id"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("expected only the canonical document in the feed, got %d items", len(items))
+	}
+	if items[0].Judul != canonical.Title {
+		t.Fatalf("expected canonical document %q, got %q", canonical.Title, items[0].Judul)
+	}
+	if items[0].Jenis != "UNDANG-UNDANG" {
+		t.Fatalf("expected jenis UNDANG-UNDANG, got %q", items[0].Jenis)
 	}
 }

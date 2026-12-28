@@ -124,6 +124,51 @@ func TestLegacySeederLoadsRolesReferenceAndAdmin(t *testing.T) {
 	client.ActingAs(&admin).Get("/admin/users").AssertOK().AssertInertia("admin/users/Index")
 }
 
+func TestLegacySeederRemapsDumpPeraturanPemerintahDocuments(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	client.Seed("legacy")
+
+	// Dump document_type id 9 is PERATURAN PEMERINTAH; catalog id 9 is UNDANG-UNDANG.
+	// Dump document 1 was UNDANG-UNDANG (dump type 7); catalog id 7 is UNDANG-UNDANG DASAR.
+	doc, err := model.Find[models.Document](ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.DocumentTypeID == nil {
+		t.Fatal("expected dump document 1 to keep a document_type_id")
+	}
+	got, err := model.Find[models.DocumentType](ctx, *doc.DocumentTypeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "UNDANG-UNDANG" {
+		t.Fatalf("dump UNDANG-UNDANG document mapped to %q (id %d), want UNDANG-UNDANG", got.Name, got.ID)
+	}
+
+	pp, err := model.Query[models.DocumentType]().WhereEq("name", "PERATURAN PEMERINTAH").First(ctx)
+	if err != nil {
+		t.Fatalf("expected remapped PERATURAN PEMERINTAH type: %v", err)
+	}
+	if pp.ID == 9 {
+		t.Fatal("PERATURAN PEMERINTAH remained on catalog id 9, which is named UNDANG-UNDANG")
+	}
+
+	stuck, err := model.Query[models.Document]().WhereEq("document_type_id", 9).Get(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range stuck {
+		mapped, err := model.Find[models.DocumentType](ctx, 9)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mapped.Name == "UNDANG-UNDANG" && item.Title != "Tesla" {
+			t.Fatalf("dump PERATURAN PEMERINTAH document %d left on catalog id 9 named UNDANG-UNDANG", item.ID)
+		}
+	}
+}
+
 func TestGuestCannotCreateUsers(t *testing.T) {
 	client := tests.New(t)
 	client.Post("/admin/users", url.Values{

@@ -72,6 +72,7 @@ func TestAdminDocumentsIndexPaginatesSearchesNomorAndFlashes(t *testing.T) {
 
 	client.ActingAs(&adminUser).Upload("/admin/documents", url.Values{
 		"document_type_code": {"1"},
+		"document_type_id":   {"9"},
 		"title":              {"Peraturan Uji Flash Draft"},
 		"publication_year":   {"2026"},
 		"regulation_number":  {"UJI-FLASH-1"},
